@@ -90,5 +90,7 @@
   "folio.settings.clean": "세팅 데이터 정리",
   "folio.settings.exposureCount": "노출 개수",
   "folio.settings.rows": "세로 줄 수",
-  "folio.unit.rows": "{0}줄"
+  "folio.unit.rows": "{0}줄",
+  "folio.error.cleanup": "Folio 데이터 정리를 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.",
+  "folio.action.retry": "다시 시도"
 }

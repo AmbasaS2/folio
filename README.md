@@ -17,7 +17,7 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 
 ## 📥 Installation
 
-**Current version: 1.5.7.**
+**Current version: 1.5.8.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -116,6 +116,8 @@ Folio does not change SillyTavern's **Recent Chats** settings or make the base w
 | **After a character click** | Only that character's chat filenames are requested for the drawer. |
 | **Not fetched or parsed by Folio** | Chat JSONL contents, message previews, per-chat statistics, file sizes, and timestamps. |
 
+Explicit rename/delete actions verify the affected character’s filenames before updating pins. Native chat changes synchronize only relevant pins or an already-open drawer; no polling or library-wide scan is used. A settings reset checks the saved result once and preserves the in-memory data if confirmation fails.
+
 Opening a selected chat is handed back to SillyTavern's normal chat-opening flow. Folio itself does not generate summaries or call a language model.
 
 ## 💾 Storage and cleanup
@@ -146,7 +148,7 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## 📥 설치 방법
 
-**현재 버전: 1.5.7.**
+**현재 버전: 1.5.8.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -244,6 +246,8 @@ Folio 자체가 SillyTavern의 **Recent Chats** 설정을 바꾸거나 기본 �
 | **시작 화면의 캐릭터 선반** | SillyTavern이 이미 불러온 캐릭터 배열과 캐릭터 정보 안의 메타데이터만 사용합니다. 채팅 목록을 요청하지 않습니다. |
 | **캐릭터를 직접 누른 뒤** | 서랍에 표시할 해당 캐릭터의 채팅 파일명만 요청합니다. |
 | **Folio가 가져오거나 분석하지 않는 정보** | 채팅 JSONL 내용, 메시지 미리보기, 채팅별 통계, 파일 크기와 시각 정보입니다. |
+
+이름 변경·삭제 작업에서는 해당 캐릭터의 파일명을 확인한 뒤 고정 정보를 갱신합니다. 기본 채팅 관리 기능의 변경은 관련 고정 정보 또는 이미 열린 서랍에만 반영하며, 주기적 조회나 전체 채팅 목록 검색은 하지 않습니다. 세팅 데이터 정리는 저장 결과를 한 번 확인하고 확인 실패 시 메모리의 기존 데이터를 보존합니다.
 
 선택한 채팅을 실제로 여는 일은 SillyTavern의 기본 채팅 열기 흐름에 넘깁니다. Folio 자체는 요약을 만들거나 언어 모델을 호출하지 않습니다.
 

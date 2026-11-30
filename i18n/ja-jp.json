@@ -90,5 +90,7 @@
   "folio.settings.clean": "保存データを整理",
   "folio.settings.exposureCount": "表示数",
   "folio.settings.rows": "縦の行数",
-  "folio.unit.rows": "{0}行"
+  "folio.unit.rows": "{0}行",
+  "folio.error.cleanup": "Folio のデータ消去を確認できませんでした。接続を確認して再試行してください。",
+  "folio.action.retry": "再試行"
 }

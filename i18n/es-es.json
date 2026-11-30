@@ -90,5 +90,7 @@
   "folio.settings.clean": "Limpiar datos guardados",
   "folio.settings.exposureCount": "Cantidad visible",
   "folio.settings.rows": "Filas verticales",
-  "folio.unit.rows": "{0} filas"
+  "folio.unit.rows": "{0} filas",
+  "folio.error.cleanup": "No se pudo confirmar la eliminación de los datos de Folio. Comprueba la conexión e inténtalo de nuevo.",
+  "folio.action.retry": "Reintentar"
 }

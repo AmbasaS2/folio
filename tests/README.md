@@ -28,7 +28,12 @@ running the tests. Do not commit node_modules.
 - Only the chosen character's filenames are fetched (simple: true).
 - Local chat title search, pin ordering, pagination and native chat opening.
 - Deferred out-of-order responses, drawer closure and welcome replacement.
-- Duplicate/invalid filenames and a refused native character switch.
+- Exact server file IDs (including whitespace and repeated suffixes), unsafe imported filenames, and a refused native character switch.
+- Native rename/delete success, cancellation, silent failure, sanitized targets, and correct pin/default-chat updates.
+- Native rename events including chained renames; ambiguous filename-only deletion verifies only matching characters.
+- HTTP-200 list errors, retry, and authoritative empty lists.
+- Explicit cleanup cancellation, server save failure, and successful retry.
+- Menu focus release and touch-press cancellation during disable/re-enable.
 - Disable, enable and preference toggles: abort outstanding requests, release
   Folio-owned observers and restore native welcome shortcuts, with no duplicate
   host event bindings.
@@ -41,6 +46,7 @@ This suite does not certify the live SillyTavern server, iOS Safari, other
 extensions, or real user storage. Native integration and real-device smoke
 tests are still needed when those areas change.
 
-Baseline: Folio 1.5.7, b363c1767656ca92a55d67d42f9a6dd676ab7738.
-Verified locally in Google Chrome 153 on Linux: 14/14 passed, with 390px and
-1000px viewport coverage. Runtime files and manifest are unchanged.
+Historical baseline: Folio 1.5.7, b363c1767656ca92a55d67d42f9a6dd676ab7738,
+14/14 tests passed locally in Google Chrome 153 on Linux (390px and 1000px).
+The 1.5.8 suite expands the coverage above. GitHub Actions uses Ubuntu 24.04
+with Playwright 1.57.0; inspect the current commit's Actions run for results.

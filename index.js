@@ -9,7 +9,7 @@ import {
 } from '../../../../script.js';
 
 /*
- * Folio v1.5.7
+ * Folio v1.5.8
  * A lightweight, character-first doorway to existing SillyTavern chats.
  *
  * Performance contract:
@@ -152,6 +152,9 @@ let lifecycleRevision = 0;
 let pendingCharacterRefresh = false;
 let portraitPageMediaQuery = null;
 let enabledSaveQueue = null;
+let ownChatMutation = null;
+const nativeRenameTasks = new Map();
+const pendingPressTimers = new Set();
 const sessionRecentByAvatar = new Map();
 const randomOrderByAvatar = new Map();
 
@@ -236,6 +239,8 @@ const UI_ENGLISH = Object.freeze({
   "error.rename": "Could not rename the chat.",
   "error.delete": "Could not delete the chat.",
   "error.loadChats": "Could not load chats.",
+  "error.cleanup": "Could not confirm that Folio data was cleared. Please check the connection and try again.",
+  "action.retry": "Retry",
   "error.startChat": "Could not start a new chat.",
   "error.openChat": "Could not open the chat.",
   "loading.chats": "Loading chats…",
@@ -692,9 +697,36 @@ async function clearStoredFolioData(contextValue = context(), shouldContinue = n
     if (enabledSaveQueue) await enabledSaveQueue;
     if (typeof shouldContinue === 'function' && !shouldContinue()) return null;
     if (!Object.hasOwn(extensionSettings, MODULE_NAME)) return false;
+    const previous = extensionSettings[MODULE_NAME];
     delete extensionSettings[MODULE_NAME];
-    await saveSettings();
-    return true;
+    try {
+        await saveSettings();
+        // The native save helper returns void even on failure. Verify only
+        // during an explicit cleanup, never during normal shelf rendering.
+        const response = await fetch('/api/settings/get', {
+            method: 'POST',
+            headers: contextValue.getRequestHeaders(),
+            body: JSON.stringify({}),
+            cache: 'no-cache',
+        });
+        if (!response.ok) throw new Error('Could not verify saved settings.');
+        const result = await response.json();
+        const saved = typeof result?.settings === 'string' ? JSON.parse(result.settings) : null;
+        if (!saved?.extension_settings || typeof saved.extension_settings !== 'object'
+            || Object.hasOwn(saved.extension_settings, MODULE_NAME)
+            || Object.hasOwn(extensionSettings, MODULE_NAME)) {
+            throw new Error('Folio cleanup was not confirmed.');
+        }
+        return true;
+    } catch (error) {
+        // Restore only our own snapshot, and never overwrite a newer setting.
+        if (contextValue.extensionSettings === extensionSettings
+            && safeContext()?.extensionSettings === extensionSettings
+            && !Object.hasOwn(extensionSettings, MODULE_NAME)) {
+            extensionSettings[MODULE_NAME] = previous;
+        }
+        throw error;
+    }
 }
 
 function saveNote(avatar, rawValue) {
@@ -927,7 +959,7 @@ function positionMenu(menu, anchor, point) {
 
 function openMenu({ anchor = null, point = null, label = tr('menu.default'), items = [], closeOnSelect = true, compact = false } = {}) {
     closeMenu();
-    if (!folioRuntimeActive || !items.length) return;
+    if (!folioRuntimeActive || cleaningFolioData || !items.length) return;
 
     const menu = createElement('div', compact ? 'folio-menu folio-menu-compact' : 'folio-menu');
     menu.setAttribute('role', 'menu');
@@ -979,7 +1011,11 @@ function openMenu({ anchor = null, point = null, label = tr('menu.default'), ite
         closeMenu();
     };
     const handleKeydown = event => {
-        if (!activeMenuElement) return;
+        if (activeMenuElement !== menu) return;
+        if (!menu.contains(document.activeElement)) {
+            closeMenu();
+            return;
+        }
         const buttons = Array.from(menu.querySelectorAll('.folio-menu-item'));
         const index = buttons.indexOf(document.activeElement);
         if (event.key === 'Escape') {
@@ -1000,6 +1036,9 @@ function openMenu({ anchor = null, point = null, label = tr('menu.default'), ite
             buttons.at(-1)?.focus();
         }
     };
+    menu.addEventListener('focusout', event => {
+        if (activeMenuElement === menu && event.relatedTarget && !menu.contains(event.relatedTarget)) closeMenu();
+    });
     const handleViewportChange = () => closeMenu();
     const handleScroll = event => {
         if (menu.contains(event.target)) return;
@@ -1018,6 +1057,26 @@ function openMenu({ anchor = null, point = null, label = tr('menu.default'), ite
     menu.querySelector('.folio-menu-item')?.focus();
 }
 
+function schedulePressTimer(callback, delay) {
+    const id = window.setTimeout(() => {
+        pendingPressTimers.delete(id);
+        callback();
+    }, delay);
+    pendingPressTimers.add(id);
+    return id;
+}
+
+function cancelPressTimer(id) {
+    if (id === null) return;
+    window.clearTimeout(id);
+    pendingPressTimers.delete(id);
+}
+
+function clearPressTimers() {
+    for (const id of pendingPressTimers) window.clearTimeout(id);
+    pendingPressTimers.clear();
+}
+
 function attachLongPress(element, callback) {
     let timer = null;
     let resetTimer = null;
@@ -1026,11 +1085,11 @@ function attachLongPress(element, callback) {
     let triggered = false;
 
     const clear = () => {
-        if (timer !== null) window.clearTimeout(timer);
+        cancelPressTimer(timer);
         timer = null;
     };
     const cancelReset = () => {
-        if (resetTimer !== null) window.clearTimeout(resetTimer);
+        cancelPressTimer(resetTimer);
         resetTimer = null;
     };
     const finish = () => {
@@ -1039,7 +1098,7 @@ function attachLongPress(element, callback) {
         cancelReset();
         // A synthesized click follows pointerup in the same event turn. Keep the
         // flag alive until that click has had a chance to consume it.
-        resetTimer = window.setTimeout(() => {
+        resetTimer = schedulePressTimer(() => {
             resetTimer = null;
             triggered = false;
         }, 0);
@@ -1052,7 +1111,7 @@ function attachLongPress(element, callback) {
         triggered = false;
         startX = event.clientX;
         startY = event.clientY;
-        timer = window.setTimeout(() => {
+        timer = schedulePressTimer(() => {
             timer = null;
             if (!isRuntimeCurrent(pressRevision) || !element.isConnected) return;
             triggered = true;
@@ -1718,7 +1777,7 @@ async function confirmFolioDataCleanup() {
 }
 
 async function requestFolioDataCleanup(button, container = settingsElement) {
-    if (cleaningFolioData || !lifecycleEnabled) return;
+    if (cleaningFolioData || !lifecycleEnabled || openingChat || deletingChat || renamingChat) return;
     const operationRevision = lifecycleRevision;
     cleaningFolioData = true;
     const controlsToLock = [];
@@ -1743,6 +1802,8 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
         const confirmed = await confirmFolioDataCleanup();
         if (!confirmed || !lifecycleEnabled || operationRevision !== lifecycleRevision || !container?.isConnected) return;
 
+        closeMenu();
+        closeDrawer({ restoreFocus: false });
         const cleared = await clearStoredFolioData(context(), () => (
             lifecycleEnabled &&
             operationRevision === lifecycleRevision &&
@@ -1757,12 +1818,11 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
         currentChatPage = 1;
         sessionRecentByAvatar.clear();
         randomOrderByAvatar.clear();
-        closeMenu();
-        closeDrawer({ restoreFocus: false });
         syncSettingsControls(container);
+        const previousRoot = rootElement;
         reconcileFolioRuntime();
-        applyVisualSettings();
-        if (rootElement?.isConnected) {
+        if (previousRoot?.isConnected && rootElement === previousRoot) {
+            applyVisualSettings();
             const sortControl = rootElement.querySelector('.folio-sort-control');
             if (sortControl instanceof HTMLButtonElement) {
                 sortControl.title = uiSortLabel(currentSortMode);
@@ -1771,6 +1831,10 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
         }
     } catch (error) {
         console.error('[Folio] Failed to clear stored data:', error);
+        if (lifecycleEnabled && operationRevision === lifecycleRevision && container?.isConnected) {
+            syncSettingsControls(container);
+            await showChatFailure(tr('error.cleanup'));
+        }
     } finally {
         if (operationRevision === lifecycleRevision) {
             cleaningFolioData = false;
@@ -1901,6 +1965,8 @@ function mountFolio(welcomePanel) {
     activeListController = null;
     activeDrawerAvatar = '';
     activeChatState = null;
+    lastFocusedElement = null;
+    clearPressTimers();
     closeMenu();
     disconnectPortraitObserver();
     disconnectTagLayoutObserver();
@@ -2010,6 +2076,7 @@ function closeDrawer({ restoreFocus = true } = {}) {
         overlayElement.setAttribute('aria-hidden', 'true');
     }
     if (drawerElement) drawerElement.replaceChildren();
+    clearPressTimers();
     if (restoreFocus && lastFocusedElement?.isConnected) lastFocusedElement.focus();
     lastFocusedElement = null;
 }
@@ -2107,16 +2174,19 @@ function renderDrawerState(parent, kind, message) {
     parent.replaceChildren(state);
 }
 
+function chatIdFromFilename(value) {
+    return typeof value === 'string' ? value.replace(/\.jsonl$/i, '') : '';
+}
+
 function normalizeChatList(payload) {
-    if (!Array.isArray(payload)) return [];
+    // SillyTavern simple lists supply an exact extension-free file_id.
+    // Never trim or remove a second suffix from that identifier.
+    if (!Array.isArray(payload)) throw new Error('Invalid character chat list response.');
     const seen = new Set();
     const chats = [];
     for (const item of payload) {
-        const rawId = typeof item === 'string'
-            ? item
-            : (typeof item?.file_id === 'string' ? item.file_id : item?.file_name);
-        if (typeof rawId !== 'string') continue;
-        const fileId = rawId.replace(/\.jsonl$/i, '').trim();
+        const fileId = typeof item?.file_id === 'string' ? item.file_id
+            : chatIdFromFilename(typeof item === 'string' ? item : item?.file_name);
         if (!fileId || seen.has(fileId)) continue;
         seen.add(fileId);
         chats.push({ fileId, title: fileId });
@@ -2283,35 +2353,71 @@ async function fetchCharacterChats(character, signal) {
     return normalizeChatList(await response.json());
 }
 
-async function refreshActiveChatList(character, { requireActive = true } = {}) {
-    const requestRuntimeRevision = runtimeRevision;
-    const avatar = getAvatarKey(character);
-    const state = activeChatState;
-    if (requireActive && (!state || getAvatarKey(state.character) !== avatar || !state.body?.isConnected)) return null;
+function findCharacterByAvatar(avatar, ctx = safeContext()) {
+    return Array.isArray(ctx?.characters) ? ctx.characters.find(item => getAvatarKey(item) === avatar) : undefined;
+}
 
-    activeListSequence += 1;
-    const requestSequence = activeListSequence;
-    activeListController?.abort();
-    const controller = new AbortController();
-    activeListController = controller;
-    try {
-        const chats = await fetchCharacterChats(character, controller.signal);
-        const shouldRender = (
-            isRuntimeCurrent(requestRuntimeRevision) &&
-            !controller.signal.aborted &&
-            requestSequence === activeListSequence &&
-            activeDrawerAvatar === avatar &&
-            state?.body?.isConnected
-        );
-        if (shouldRender) renderChatRows(state.body, character, chats);
-        return chats;
-    } catch (error) {
-        if (!controller.signal.aborted && requestSequence === activeListSequence) {
-            console.error('[Folio] Failed to refresh character chat filenames:', error);
-        }
-        return null;
-    } finally {
-        if (activeListController === controller) activeListController = null;
+function refreshVisibleChatRows(state, chats) {
+    if (!folioRuntimeActive || !state?.body?.isConnected || activeChatState?.body !== state.body
+        || activeChatState.chats !== state.chats
+        || activeDrawerAvatar !== getAvatarKey(state.character)) return;
+    const previous = activeChatState.chats;
+    const oldIds = new Set(previous.map(chat => chat.fileId));
+    if (previous.length === chats.length && chats.every(chat => oldIds.has(chat.fileId))) return;
+    renderChatRows(state.body, state.character, chats);
+}
+
+async function sanitizeChatFilename(filename, ctx = context()) {
+    const response = await fetch('/api/files/sanitize-filename', {
+        method: 'POST',
+        headers: ctx.getRequestHeaders(),
+        body: JSON.stringify({ fileName: filename }),
+    });
+    if (!response.ok) throw new Error('Could not sanitize chat filename.');
+    const result = await response.json();
+    if (typeof result?.fileName !== 'string' || !result.fileName.endsWith('.jsonl')) {
+        throw new Error('Invalid sanitized chat filename.');
+    }
+    const fileId = chatIdFromFilename(result.fileName);
+    if (!fileId || !fileId.trim()) throw new Error('Empty sanitized chat filename.');
+    return fileId;
+}
+
+async function validateExactChatFilename(fileId, ctx = context()) {
+    const filename = fileId + '.jsonl';
+    // Normal ST filenames require no additional request. Imported names can
+    // contain characters which the server sanitizes to a different file.
+    const mayChange = /[\/\\?<>:*|"\u0000-\u001f\u0080-\u009f]/.test(filename)
+        || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(filename)
+        || new TextEncoder().encode(filename).length > 255;
+    if (mayChange && await sanitizeChatFilename(filename, ctx) !== fileId) {
+        throw new Error('Chat filename cannot be addressed exactly by SillyTavern.');
+    }
+}
+
+function reconcileMissingChatPins(avatar, chats) {
+    const pins = getPinnedChatIds(avatar);
+    if (!pins.length) return;
+    const present = new Set(chats.map(chat => chat.fileId));
+    const valid = pins.filter(id => present.has(id));
+    if (valid.length !== pins.length) savePinnedChatIds(avatar, valid);
+}
+
+function canUpdateChatMetadata(ctx, previousSettings, revision) {
+    return lifecycleEnabled && lifecycleRevision === revision && !cleaningFolioData
+        && safeContext()?.extensionSettings === ctx.extensionSettings
+        && ctx.extensionSettings?.[MODULE_NAME] === previousSettings;
+}
+
+async function showChatFailure(message) {
+    const ctx = context();
+    if (typeof ctx.Popup === 'function' && ctx.POPUP_TYPE?.TEXT !== undefined) {
+        const content = createElement('p', '', message);
+        await new ctx.Popup(content, ctx.POPUP_TYPE.TEXT, null).show();
+    } else if (ctx.Popup?.show?.text) {
+        await ctx.Popup.show.text('Folio', message);
+    } else {
+        window.alert(message);
     }
 }
 
@@ -2395,12 +2501,11 @@ function isChatOperationBodyCurrent(body, avatar, operationRevision) {
 }
 
 async function requestRenameChat(character, chat, trigger) {
-    if (renamingChat || deletingChat || openingChat || !folioRuntimeActive) return;
-
+    if (renamingChat || deletingChat || openingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
+    const metadataRevision = lifecycleRevision;
     const avatar = getAvatarKey(character);
     const operationBody = getChatOperationBody(avatar);
-    const operationChats = activeChatState?.body === operationBody ? activeChatState.chats : [];
     renamingChat = true;
     if (trigger instanceof HTMLButtonElement) {
         trigger.disabled = true;
@@ -2409,65 +2514,76 @@ async function requestRenameChat(character, chat, trigger) {
     try {
         const requestedName = await promptChatRename(chat.title);
         if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision) || requestedName === false || requestedName === null) return;
-
+        if (requestedName === chat.fileId) return;
         const newName = normalizeChatRenameValue(requestedName);
         if (!newName) {
             await showChatRenameNotice(tr('rename.empty'));
             return;
         }
-        if (collator.compare(newName, chat.fileId) === 0) return;
+        const ctx = context();
+        await validateExactChatFilename(chat.fileId, ctx);
+        let actualName = await sanitizeChatFilename(newName + '.jsonl', ctx);
+        // The native helper trims its argument before appending the suffix.
+        // Revalidate only if removing invalid characters exposed whitespace.
+        if (actualName !== actualName.trim()) actualName = await sanitizeChatFilename(actualName.trim() + '.jsonl', ctx);
+        if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
+        if (collator.compare(actualName, chat.fileId) === 0) return;
 
-        const duplicate = operationChats.some(item => (
-            item.fileId !== chat.fileId && collator.compare(item.fileId, newName) === 0
-        ));
-        if (duplicate) {
+        // Recheck only this character before a destructive action. Never
+        // infer the renamed file from unrelated additions to the list.
+        const before = await fetchCharacterChats(character);
+        if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
+        if (!before.some(item => item.fileId === chat.fileId)) throw new Error('Original chat is no longer available.');
+        if (before.some(item => item.fileId !== chat.fileId && collator.compare(item.fileId, actualName) === 0)) {
             await showChatRenameNotice(tr('rename.duplicate'));
             return;
         }
-
-        const ctx = context();
-        const characters = Array.isArray(ctx.characters) ? ctx.characters : [];
-        const characterId = characters.findIndex(item => getAvatarKey(item) === avatar);
-        if (characterId < 0) {
-            if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
-                renderDrawerState(operationBody, 'error', tr('error.characterMissing'));
-            }
-            return;
-        }
-
-        const previousChatIds = new Set(
-            operationChats.map(item => item.fileId),
-        );
-        const wasCharacterDefault = normalizeChatRenameValue(characters[characterId]?.chat) === chat.fileId;
-
+        const characterId = ctx.characters.findIndex(item => getAvatarKey(item) === avatar);
+        if (characterId < 0) throw new Error('Character not found.');
+        const wasCharacterDefault = ctx.characters[characterId]?.chat === chat.fileId;
+        const previousSettings = ctx.extensionSettings?.[MODULE_NAME];
+        const mutation = { kind: 'rename', avatar, fileId: chat.fileId, newId: actualName, confirmed: false };
+        ownChatMutation = mutation;
         await renameGroupOrCharacterChat({
             characterId: String(characterId),
             oldFileName: chat.fileId,
-            newFileName: newName,
+            newFileName: actualName,
             loader: true,
         });
-        migratePinnedChatId(avatar, chat.fileId, newName);
-        const refreshedChats = await fetchCharacterChats(character);
-        const addedChats = Array.isArray(refreshedChats) && !refreshedChats.some(item => item.fileId === chat.fileId)
-            ? refreshedChats.filter(item => !previousChatIds.has(item.fileId))
-            : [];
-        const renamedChat = addedChats.length === 1 ? addedChats[0] : null;
-        if (
-            wasCharacterDefault &&
-            renamedChat &&
-            normalizeChatRenameValue(characters[characterId]?.chat) === chat.fileId
-        ) {
-            await updateRemoteChatName(String(characterId), renamedChat.fileId);
+        let refreshed;
+        try {
+            refreshed = await fetchCharacterChats(character);
+        } catch (error) {
+            // CHAT_RENAMED is emitted by ST only after a successful native
+            // rename. If the follow-up read fails, preserve the proven pin
+            // migration without guessing from other filenames.
+            if (!mutation.confirmed) throw error;
+            refreshed = before.map(item => item.fileId === chat.fileId ? { fileId: actualName, title: actualName } : item);
+            console.warn('[Folio] Renamed chat; could not refresh the filenames:', error);
+        }
+        if (refreshed.some(item => item.fileId === chat.fileId) || !refreshed.some(item => item.fileId === actualName)) {
+            throw new Error('Native rename was not confirmed.');
+        }
+        if (canUpdateChatMetadata(ctx, previousSettings, metadataRevision)) {
+            migratePinnedChatId(avatar, chat.fileId, actualName);
+        }
+        // The native helper updates the active character itself, but not an
+        // inactive character's last-chat pointer. Resolve the index anew.
+        const latestCtx = context();
+        const latestId = latestCtx.characters.findIndex(item => getAvatarKey(item) === avatar);
+        if (wasCharacterDefault && latestId >= 0 && latestCtx.characters[latestId]?.chat === chat.fileId) {
+            await updateRemoteChatName(String(latestId), actualName);
         }
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
-            renderChatRows(operationBody, character, refreshedChats);
+            refreshVisibleChatRows(activeChatState, refreshed);
         }
     } catch (error) {
         console.error('[Folio] Failed to rename chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
-            renderDrawerState(operationBody, 'error', tr('error.rename'));
+            await showChatFailure(tr('error.rename'));
         }
     } finally {
+        ownChatMutation = null;
         renamingChat = false;
         if (trigger instanceof HTMLButtonElement && trigger.isConnected) {
             trigger.disabled = false;
@@ -2477,8 +2593,9 @@ async function requestRenameChat(character, chat, trigger) {
 }
 
 async function requestDeleteChat(character, chat, trigger) {
-    if (deletingChat || renamingChat || openingChat || !folioRuntimeActive) return;
+    if (deletingChat || renamingChat || openingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
+    const metadataRevision = lifecycleRevision;
     const avatar = getAvatarKey(character);
     const operationBody = getChatOperationBody(avatar);
     deletingChat = true;
@@ -2489,30 +2606,31 @@ async function requestDeleteChat(character, chat, trigger) {
     try {
         const confirmed = await confirmChatDeletion(chat.title);
         if (!confirmed || !isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
-
         const ctx = context();
-        const characters = Array.isArray(ctx.characters) ? ctx.characters : [];
-        const characterId = characters.findIndex(item => getAvatarKey(item) === avatar);
-        if (characterId < 0) {
-            renderDrawerState(operationBody, 'error', tr('error.characterMissing'));
-            return;
-        }
-
-        await deleteCharacterChatByName(String(characterId), chat.fileId);
-        removePinnedChatId(avatar, chat.fileId);
+        await validateExactChatFilename(chat.fileId, ctx);
         if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
-        const state = activeChatState;
-        if (state?.body === operationBody) {
-            const remaining = state.chats.filter(item => item.fileId !== chat.fileId);
-            renderChatRows(operationBody, character, remaining);
-            await refreshActiveChatList(character);
+        const characterId = ctx.characters.findIndex(item => getAvatarKey(item) === avatar);
+        if (characterId < 0) throw new Error('Character not found.');
+        const previousSettings = ctx.extensionSettings?.[MODULE_NAME];
+        ownChatMutation = { kind: 'delete', avatar, fileId: chat.fileId };
+        await deleteCharacterChatByName(String(characterId), chat.fileId);
+        // The native helper may return normally even for an HTTP failure.
+        // Do not remove the pin or row before the server confirms absence.
+        const refreshed = await fetchCharacterChats(character);
+        if (refreshed.some(item => item.fileId === chat.fileId)) throw new Error('Native deletion was not confirmed.');
+        if (canUpdateChatMetadata(ctx, previousSettings, metadataRevision)) {
+            removePinnedChatId(avatar, chat.fileId);
+        }
+        if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
+            refreshVisibleChatRows(activeChatState, refreshed);
         }
     } catch (error) {
         console.error('[Folio] Failed to delete chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
-            renderDrawerState(operationBody, 'error', tr('error.delete'));
+            await showChatFailure(tr('error.delete'));
         }
     } finally {
+        ownChatMutation = null;
         deletingChat = false;
         if (trigger instanceof HTMLButtonElement && trigger.isConnected) {
             trigger.disabled = false;
@@ -2522,7 +2640,7 @@ async function requestDeleteChat(character, chat, trigger) {
 }
 
 async function openCharacterDrawer(character) {
-    if (!folioRuntimeActive || !drawerElement || !overlayElement) return;
+    if (!folioRuntimeActive || cleaningFolioData || !drawerElement || !overlayElement) return;
     const operationRevision = runtimeRevision;
     const avatar = getAvatarKey(character);
     if (!avatar) return;
@@ -2566,22 +2684,32 @@ async function openCharacterDrawer(character) {
             !body.isConnected
         ) return;
 
+        // An authoritative complete list also retires stale pins from native
+        // operations performed while the extension was fully disabled.
+        if (!renamingChat && !deletingChat && !cleaningFolioData && !nativeRenameTasks.has(avatar)) reconcileMissingChatPins(avatar, loadedChats);
         renderChatRows(body, character, loadedChats);
     } catch (error) {
         if (controller.signal.aborted || requestSequence !== activeListSequence) return;
         console.error('[Folio] Failed to load character chat filenames:', error);
-        if (body.isConnected) renderDrawerState(body, 'error', tr('error.loadChats'));
+        if (body.isConnected && isRuntimeCurrent(operationRevision)) {
+            renderDrawerState(body, 'error', tr('error.loadChats'));
+            const actions = createElement('footer', 'folio-chat-footer');
+            const retry = createElement('button', 'folio-button', tr('action.retry'));
+            retry.type = 'button';
+            retry.addEventListener('click', () => void openCharacterDrawer(character));
+            const start = createElement('button', 'folio-button primary folio-start-chat', tr('chat.newChat'));
+            start.type = 'button';
+            start.addEventListener('click', () => void startNewCharacterChat(character, start));
+            actions.append(retry, start);
+            body.appendChild(actions);
+        }
     } finally {
         if (activeListController === controller) activeListController = null;
     }
 }
 
-function normalizeChatId(value) {
-    return typeof value === 'string' ? value.replace(/\.jsonl$/i, '') : '';
-}
-
 async function startNewCharacterChat(character, button) {
-    if (openingChat || deletingChat || renamingChat || !folioRuntimeActive) return;
+    if (openingChat || deletingChat || renamingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
     const avatar = getAvatarKey(character);
     const operationBody = getChatOperationBody(avatar);
@@ -2628,6 +2756,8 @@ async function startNewCharacterChat(character, button) {
         console.error('[Folio] Failed to start chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
             renderDrawerState(operationBody, 'error', tr('error.startChat'));
+        } else if (isRuntimeCurrent(operationRevision) && activeDrawerAvatar === avatar) {
+            await showChatFailure(tr('error.startChat'));
         }
     } finally {
         openingChat = false;
@@ -2639,7 +2769,7 @@ async function startNewCharacterChat(character, button) {
 }
 
 async function openExistingChat(character, fileId, row) {
-    if (openingChat || deletingChat || renamingChat || !folioRuntimeActive) return;
+    if (openingChat || deletingChat || renamingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
     const avatar = getAvatarKey(character);
     const operationBody = getChatOperationBody(avatar);
@@ -2656,7 +2786,7 @@ async function openExistingChat(character, fileId, row) {
     const currentCharacter = characters[Number(ctx.characterId)];
     if (
         getAvatarKey(currentCharacter) === avatar &&
-        normalizeChatId(ctx.getCurrentChatId?.()) === normalizeChatId(fileId)
+        ctx.getCurrentChatId?.() === fileId
     ) {
         closeDrawer();
         return;
@@ -2668,7 +2798,11 @@ async function openExistingChat(character, fileId, row) {
         row.setAttribute('aria-busy', 'true');
     }
     try {
-        await ctx.selectCharacterById(characterId);
+        await validateExactChatFilename(fileId, ctx);
+        if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
+        const latestCharacterId = context().characters.findIndex(item => getAvatarKey(item) === avatar);
+        if (latestCharacterId < 0) throw new Error('Character not found.');
+        await ctx.selectCharacterById(latestCharacterId);
         if (!isRuntimeCurrent(operationRevision)) return;
 
         // SillyTavern can decline a character switch while a chat is saving or
@@ -2683,7 +2817,7 @@ async function openExistingChat(character, fileId, row) {
 
         setActiveCharacter(avatar);
         selectedContext.saveSettingsDebounced?.();
-        if (normalizeChatId(selectedContext.getCurrentChatId?.()) !== normalizeChatId(fileId)) {
+        if (selectedContext.getCurrentChatId?.() !== fileId) {
             await selectedContext.openCharacterChat(fileId);
             if (!isRuntimeCurrent(operationRevision)) return;
         }
@@ -2704,7 +2838,7 @@ async function openExistingChat(character, fileId, row) {
 }
 
 function openMemoEditor(character) {
-    if (!folioRuntimeActive || !drawerElement || !overlayElement) return;
+    if (!folioRuntimeActive || cleaningFolioData || !drawerElement || !overlayElement) return;
     const avatar = getAvatarKey(character);
     if (!avatar) return;
 
@@ -2712,6 +2846,7 @@ function openMemoEditor(character) {
     activeListController?.abort();
     activeListController = null;
     activeDrawerAvatar = avatar;
+    activeChatState = null;
 
     drawerElement.replaceChildren();
     drawerElement.appendChild(buildDrawerHeader(character, tr('memo.title', getCharacterName(character))));
@@ -2758,6 +2893,8 @@ function clearDetachedRootReferences() {
     activeListSequence += 1;
     activeListController?.abort();
     activeListController = null;
+    lastFocusedElement = null;
+    clearPressTimers();
     disconnectPortraitObserver();
     disconnectTagLayoutObserver();
     closeMenu();
@@ -2779,6 +2916,7 @@ function stopFolioRuntime() {
     activeListController = null;
     chatObserver?.disconnect();
     chatObserver = null;
+    clearPressTimers();
     disconnectPortraitObserver();
     disconnectTagLayoutObserver();
     closeMenu();
@@ -2879,11 +3017,98 @@ function handleCharacterDeleted(payload) {
     if (activeDrawerAvatar === avatar) closeDrawer({ restoreFocus: false });
 }
 
+// Native chat deletion carries only a filename, not an avatar. Check
+// only characters that actually have a matching pin or visible chat row;
+// never guess the active character and never scan unrelated chat lists.
+function handleNativeChatDeleted(fileId) {
+    if (!lifecycleEnabled || cleaningFolioData || typeof fileId !== 'string' || !fileId) return;
+    if (ownChatMutation?.kind === 'delete' && ownChatMutation.fileId === fileId) return;
+    const pending = [...nativeRenameTasks.values()];
+    if (pending.length) {
+        const revision = lifecycleRevision;
+        void Promise.allSettled(pending).then(() => {
+            if (lifecycleEnabled && revision === lifecycleRevision && !cleaningFolioData) syncNativeChatDeletion(fileId);
+        });
+    } else syncNativeChatDeletion(fileId);
+}
+
+function syncNativeChatDeletion(fileId) {
+    const ctx = safeContext();
+    const stored = ctx?.extensionSettings?.[MODULE_NAME];
+    if (!ctx) return;
+    const state = activeChatState;
+    const avatars = new Set(Object.keys(stored?.pinnedChatsByAvatar || {}).filter(avatar => getPinnedChatIds(avatar, ctx).includes(fileId)));
+    if (state?.body?.isConnected && state.chats.some(chat => chat.fileId === fileId)) avatars.add(getAvatarKey(state.character));
+    const revision = lifecycleRevision;
+    for (const avatar of avatars) {
+        const character = findCharacterByAvatar(avatar, ctx);
+        if (!character) continue;
+        void (async () => {
+            try {
+                const chats = await fetchCharacterChats(character);
+                if (!canUpdateChatMetadata(ctx, stored, revision) || chats.some(chat => chat.fileId === fileId)) return;
+                removePinnedChatId(avatar, fileId);
+                if (getAvatarKey(state?.character) === avatar) refreshVisibleChatRows(state, chats);
+            } catch (error) {
+                console.warn('[Folio] Could not verify external chat deletion:', error);
+            }
+        })();
+    }
+}
+
+function handleNativeChatRenamed(event) {
+    if (!lifecycleEnabled || cleaningFolioData || event?.groupId || !event?.avatarId) return;
+    const avatar = event.avatarId;
+    const oldId = chatIdFromFilename(event.oldFileName);
+    if (!oldId || typeof event.newFileName !== 'string') return;
+    if (ownChatMutation?.kind === 'rename' && ownChatMutation.avatar === avatar && ownChatMutation.fileId === oldId) {
+        if (chatIdFromFilename(event.newFileName) === ownChatMutation.newId) ownChatMutation.confirmed = true;
+        return;
+    }
+    const ctx = safeContext();
+    if (!ctx) return;
+    const stored = ctx.extensionSettings?.[MODULE_NAME];
+    const state = activeChatState;
+    const visible = state?.body?.isConnected && getAvatarKey(state.character) === avatar;
+    const previous = nativeRenameTasks.get(avatar);
+    if (!previous && !visible && !getPinnedChatIds(avatar, ctx).includes(oldId)) return;
+    const revision = lifecycleRevision;
+    const run = async () => {
+        if (!canUpdateChatMetadata(ctx, stored, revision)) return;
+        const current = activeChatState;
+        const shown = current?.body?.isConnected && getAvatarKey(current.character) === avatar;
+        const pinned = getPinnedChatIds(avatar, ctx).includes(oldId);
+        if (!pinned && !shown) return;
+        // The native event is a successful operation, but its new filename
+        // may not have been sanitized. Ask ST for the exact server name.
+        const newId = await sanitizeChatFilename(event.newFileName, ctx);
+        if (!canUpdateChatMetadata(ctx, stored, revision)) return;
+        if (pinned) migratePinnedChatId(avatar, oldId, newId);
+        // Only an already visible drawer needs a list refresh; pin-only
+        // migration must not issue unnecessary chat-list requests.
+        const character = shown ? findCharacterByAvatar(avatar, ctx) : null;
+        if (character && nativeRenameTasks.get(avatar) === task) {
+            const chats = await fetchCharacterChats(character);
+            if (canUpdateChatMetadata(ctx, stored, revision) && nativeRenameTasks.get(avatar) === task) {
+                refreshVisibleChatRows(current, chats);
+            }
+        }
+    };
+    // Serialize renames for this avatar so A→B→C keeps the same pin even
+    // when the second event arrives before the first sanitizer response.
+    const task = (previous || Promise.resolve()).then(run).catch(error => {
+        console.warn('[Folio] Could not synchronize external chat rename:', error);
+    }).finally(() => {
+        if (nativeRenameTasks.get(avatar) === task) nativeRenameTasks.delete(avatar);
+    });
+    nativeRenameTasks.set(avatar, task);
+}
+
 function bindEvent(eventName, handler, bindings) {
     const eventSource = safeContext()?.eventSource;
     if (!eventName || !eventSource?.on) return;
     eventSource.on(eventName, handler);
-    bindings.push({ eventName, handler });
+    bindings.push({ eventSource, eventName, handler });
 }
 
 function bindHostEvents() {
@@ -2894,6 +3119,8 @@ function bindHostEvents() {
     bindEvent(types.EXTENSION_SETTINGS_LOADED, handleExtensionSettingsLoaded, hostEventBindings);
     bindEvent(types.CHARACTER_RENAMED, handleCharacterRenamed, hostEventBindings);
     bindEvent(types.CHARACTER_DELETED, handleCharacterDeleted, hostEventBindings);
+    bindEvent(types.CHAT_RENAMED, handleNativeChatRenamed, hostEventBindings);
+    bindEvent(types.CHAT_DELETED, handleNativeChatDeleted, hostEventBindings);
 }
 
 function bindRuntimeEvents() {
@@ -2904,8 +3131,7 @@ function bindRuntimeEvents() {
 }
 
 function unbindEventGroup(bindings) {
-    const eventSource = safeContext()?.eventSource;
-    for (const { eventName, handler } of bindings) {
+    for (const { eventSource, eventName, handler } of bindings) {
         try {
             if (typeof eventSource?.off === 'function') eventSource.off(eventName, handler);
             else if (typeof eventSource?.removeListener === 'function') eventSource.removeListener(eventName, handler);
@@ -2944,6 +3170,7 @@ function initialize() {
 
 function cleanup() {
     lifecycleRevision += 1;
+    nativeRenameTasks.clear();
     stopFolioRuntime();
     unbindHostEvents();
 

@@ -11,11 +11,11 @@ const modulePath = '/scripts/extensions/third-party/folio/index.js';
 const stub = [
     "export const default_avatar = '/avatar/default.png';",
     "export const formatCharacterAvatar = name => '/avatar/' + encodeURIComponent(name);",
-    "export const saveSettings = async () => window.host.stats.saves++;",
+    "export const saveSettings = async () => window.host.saveSettings();",
     "export const setActiveCharacter = avatar => window.host.stats.active.push(avatar);",
-    "export const deleteCharacterChatByName = async (...args) => window.host.stats.deletes.push(args);",
-    "export const renameGroupOrCharacterChat = async (...args) => window.host.stats.renames.push(args);",
-    "export const updateRemoteChatName = async (...args) => window.host.stats.remoteRenames.push(args);",
+    "export const deleteCharacterChatByName = async (...args) => window.host.deleteChat(...args);",
+    "export const renameGroupOrCharacterChat = async (...args) => window.host.renameChat(...args);",
+    "export const updateRemoteChatName = async (...args) => window.host.updateRemoteChatName(...args);",
 ].join('\n');
 
 let browser;
@@ -27,7 +27,7 @@ test.before(async () => {
 });
 test.after(async () => { await browser?.close(); });
 
-async function fixture({ width = 1000, count = 37, settings = {}, defer = false } = {}) {
+async function fixture({ width = 1000, count = 37, settings = {}, defer = false, files = {} } = {}) {
     const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch: width < 608 });
     page.setDefaultTimeout(8000);
     const errors = [];
@@ -52,12 +52,12 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false 
         return route.abort();
     });
     await page.goto(base);
-    await page.evaluate(({ count, settings, defer, settingsHtml }) => {
-        const stats = { requests: [], saves: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], remoteRenames: [], observers: [] };
-        const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED'];
+    await page.evaluate(({ count, settings, defer, settingsHtml, files }) => {
+        const stats = { requests: [], saves: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], remoteRenames: [], observers: [], notices: [] };
+        const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED'];
         const bindings = new Map(eventNames.map(name => [name, new Set()]));
         const characters = Array.from({ length: count }, (_, i) => ({
-            avatar: 'char' + i + '.png', name: 'Character ' + i, date_last_chat: 1700000000 + i,
+            avatar: 'char' + i + '.png', name: 'Character ' + i, date_last_chat: 1700000000 + i, chat: 'char' + i + ' Chat 1',
         }));
         const tags = [{ id: 'even', name: 'Even' }, { id: 'rare', name: 'Rare' }, ...Array.from({length: 15}, (_, i) => ({ id: 'long' + i, name: 'Long tag ' + i }))];
         const tagMap = Object.fromEntries(characters.map((c, i) => [c.avatar, [
@@ -77,6 +77,8 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false 
             getRequestHeaders: () => ({'Content-Type':'application/json'}),
             getThumbnailUrl: (_type, name) => '/thumbnail?file=' + encodeURIComponent(name),
             saveSettingsDebounced: () => stats.saves++,
+            Popup: { show: { input: async () => host.nextName, confirm: async () => host.confirm, text: async (...args) => stats.notices.push(args) } },
+            POPUP_RESULT: { AFFIRMATIVE: 1 },
             getCurrentChatId: () => chatId,
             selectCharacterById: async id => { stats.selections.push(id); if (!window.host.refuseSelection) ctx.characterId = id; },
             openCharacterChat: async id => { stats.opened.push(id); chatId = id; },
@@ -85,13 +87,47 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false 
         window.SillyTavern = { getContext: () => ctx };
         const host = window.host = {
             ctx, stats, bindings, defer, refuseSelection: false,
+            files: structuredClone(files), nextName: null, confirm: true, failRename: false, failDelete: false, failSave: false,
+            persisted: structuredClone(ctx.extensionSettings),
             emit(name, ...args) { for (const fn of [...bindings.get(name) || []]) fn(...args); },
             listenerCount() { return [...bindings.values()].reduce((n, group) => n + group.size, 0); },
             activeObservers() { return stats.observers.filter(record => record.active).map(record => record.kind); },
+            ids(avatar) {
+                return this.files[avatar] ??= Array.from({length: 13}, (_, i) => avatar.replace('.png','') + ' Chat ' + (i + 1));
+            },
             chats(avatar) {
-                return Array.from({length: 13}, (_, i) => ({file_id: avatar.replace('.png','') + ' Chat ' + (i + 1) + '.jsonl'}));
+                // Match ST 1.18/1.19 simple:true: file_id is already extension-free.
+                return this.ids(avatar).map(file_id => ({file_id, file_name: file_id + '.jsonl'}));
+            },
+            sanitize(filename) {
+                // Fixture models the server's relevant filename restrictions;
+                // production asks the actual ST sanitizer rather than copying it.
+                return filename.replace(/[\/\\?<>:*|"\u0000-\u001f\u0080-\u009f]/g, '');
+            },
+            saveSettings() {
+                stats.saves++;
+                if (!this.failSave) this.persisted = structuredClone(ctx.extensionSettings);
+            },
+            deleteChat(characterId, fileId) {
+                stats.deletes.push([characterId, fileId]);
+                if (this.failDelete) return;
+                const avatar = characters[Number(characterId)].avatar;
+                this.files[avatar] = this.ids(avatar).filter(id => id !== fileId);
+                this.emit('CHAT_DELETED', fileId);
+            },
+            renameChat(options) {
+                stats.renames.push(options);
+                if (this.failRename) return;
+                const avatar = characters[Number(options.characterId)].avatar;
+                this.files[avatar] = this.ids(avatar).map(id => id === options.oldFileName ? options.newFileName : id);
+                this.emit('CHAT_RENAMED', {avatarId: avatar, oldFileName: options.oldFileName + '.jsonl', newFileName: options.newFileName + '.jsonl'});
+            },
+            updateRemoteChatName(id, name) {
+                stats.remoteRenames.push([id, name]);
+                characters[Number(id)].chat = name;
             },
         };
+        window.alert = message => stats.notices.push(message);
         // Wrap actual browser observers, not their callbacks: DOM timing and
         // observation behavior stay native, while tests can count ownership.
         for (const kind of ['MutationObserver', 'ResizeObserver', 'IntersectionObserver']) {
@@ -130,13 +166,19 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false 
         window.fetch = (path, options = {}) => {
             const body = JSON.parse(options.body || '{}');
             stats.requests.push({path: String(path), method: options.method, body});
+            if (path === '/api/files/sanitize-filename' && options.method === 'POST') {
+                return Promise.resolve({ok:true,json:async()=>({fileName:host.sanitize(body.fileName)})});
+            }
+            if (path === '/api/settings/get' && options.method === 'POST') {
+                return Promise.resolve({ok:true,json:async()=>({settings:JSON.stringify({extension_settings:host.persisted})})});
+            }
             if (path !== '/api/characters/chats' || options.method !== 'POST' || body.simple !== true) {
                 throw new Error('Unexpected request: ' + path);
             }
             if (!host.defer) return Promise.resolve({ok:true,json:async()=>host.chats(body.avatar_url)});
             return new Promise(resolve => pending.push({resolve, signal:options.signal, avatar:body.avatar_url}));
         };
-    }, { count, settings, defer, settingsHtml });
+    }, { count, settings, defer, settingsHtml, files });
     await page.evaluate(async path => {
         window.folio = await import(path);
         window.folio.onActivate();
@@ -262,9 +304,9 @@ test('late A response cannot overwrite B drawer even when transport ignores abor
         await f.page.locator('.folio-card[data-avatar="char2.png"] .folio-character-name').evaluate(node=>node.click());
         await f.page.waitForFunction(()=>host.pending.length===2);
         assert.equal(await f.page.evaluate(()=>host.pending[0].signal.aborted),true);
-        await f.page.evaluate(()=>host.resolve(1,[{file_id:'B only.jsonl'}]));
+        await f.page.evaluate(()=>host.resolve(1,[{file_id:'B only'}]));
         await f.page.waitForSelector('.folio-chat-row');
-        await f.page.evaluate(()=>host.resolve(0,[{file_id:'A stale.jsonl'}]));
+        await f.page.evaluate(()=>host.resolve(0,[{file_id:'A stale'}]));
         await f.tick();
         assert.deepEqual(await f.page.locator('.folio-chat-title').allTextContents(),['B only']);
         assert.equal(await f.page.locator('#folio-drawer-title').textContent(),'Character 2');
@@ -278,7 +320,7 @@ test('closing drawer aborts request; late reply cannot reopen or populate it',as
         await f.page.waitForFunction(()=>host.pending.length===1);
         await f.page.locator('.folio-close').click();
         assert.equal(await f.page.evaluate(()=>host.pending[0].signal.aborted),true);
-        await f.page.evaluate(()=>host.resolve(0,[{file_id:'Late.jsonl'}]));
+        await f.page.evaluate(()=>host.resolve(0,[{file_id:'Late'}]));
         await f.tick();
         assert.equal(await f.page.locator('#character-folio-overlay').isVisible(),false);
         assert.equal(await f.page.locator('.folio-chat-row').count(),0);
@@ -292,7 +334,7 @@ test('empty/duplicate filenames normalize; title filtering never reads contents'
         await f.page.waitForFunction(()=>host.pending.length===1);
         await f.page.evaluate(()=>host.resolve(0,[' Alpha.jsonl','Alpha.jsonl',{file_name:'Beta.JSONL',messages:['ignored']},null,{},'']));
         await f.page.waitForSelector('.folio-chat-row');
-        assert.deepEqual(await f.page.locator('.folio-chat-title').allTextContents(),['Beta','Alpha']);
+        assert.deepEqual((await f.page.locator('.folio-chat-title').allTextContents()).sort(),[' Alpha','Alpha','Beta']);
         await f.page.locator('.folio-chat-search').fill('not found');
         assert.equal(await f.page.locator('.folio-chat-row').count(),0);
         assert.equal((await f.requests()).length,1);
@@ -315,7 +357,7 @@ test('disable aborts pending list, disconnects observers and restores shortcuts;
         assert.equal(await f.page.locator('#character-folio-root').count(),0);
         assert.equal(await f.page.locator('#character-folio-overlay').count(),0);
         assert.equal(await f.page.locator('.welcomePanel .welcomeShortcuts #native-shortcut').count(),1);
-        await f.page.evaluate(()=>host.resolve(0,[{file_id:'Late.jsonl'}]));
+        await f.page.evaluate(()=>host.resolve(0,[{file_id:'Late'}]));
         await f.tick();
         await f.page.evaluate(()=>{folio.onEnable();folio.onEnable();});
         await f.page.waitForSelector('#character-folio-root');
@@ -367,7 +409,7 @@ test('native welcome replacement retires old drawer and its in-flight request',a
         await f.page.waitForFunction(()=>document.querySelector('#folio-welcome-shortcuts-host #new-shortcut'));
         assert.equal(await old.evaluate(el=>el.isConnected),false);
         assert.equal(await f.page.evaluate(()=>host.pending[0].signal.aborted),true);
-        await f.page.evaluate(()=>host.resolve(0,[{file_id:'Old welcome response.jsonl'}]));
+        await f.page.evaluate(()=>host.resolve(0,[{file_id:'Old welcome response'}]));
         await f.tick();
         assert.equal(await f.page.locator('#character-folio-overlay').isVisible(),false);
         assert.equal(await f.page.locator('.folio-chat-row').count(),0);
@@ -404,5 +446,206 @@ test('enabled preference removes shelf observers and restores them without dupli
         assert.equal(await f.page.evaluate(()=>host.listenerCount()),count);
         assert.equal(await f.page.evaluate(()=>host.activeObservers().filter(k=>k==='MutationObserver').length),1);
         assert.deepEqual(await f.requests(),[]);
+    }finally{await f.close();}
+});
+
+test('exact server file IDs stay distinct and open the requested chat',async()=>{
+    const f=await fixture({files:{'char1.png':['X','X.jsonl',' X']}});
+    try{
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        assert.deepEqual((await f.page.locator('.folio-chat-title').allTextContents()).sort(),[' X','X','X.jsonl']);
+        await f.page.locator('.folio-chat-row').filter({has:f.page.locator('.folio-chat-title[title="X.jsonl"]')}).click();
+        await f.page.waitForFunction(()=>host.stats.opened.length===1);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.opened),['X.jsonl']);
+    }finally{await f.close();}
+});
+
+test('failed native deletion keeps pinned row; cancellation performs no deletion',async()=>{
+    const f=await fixture({files:{'char1.png':['old','other']},settings:{pinnedChatsByAvatar:{'char1.png':['old']}}});
+    try{
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        await f.page.evaluate(()=>{host.confirm=false;host.failDelete=true;});
+        const row=f.page.locator('.folio-chat-item').filter({has:f.page.locator('.folio-chat-title[title="old"]')});
+        await row.hover();
+        await row.locator('.folio-chat-delete').click();
+        await f.page.waitForFunction(()=>!document.querySelector('.folio-chat-delete[aria-busy]'));
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.deletes),[]);
+        await f.page.evaluate(()=>host.confirm=true);
+        await row.hover();
+        await row.locator('.folio-chat-delete').click();
+        await f.page.waitForFunction(()=>host.stats.notices.length===1);
+        assert.equal(await row.locator('.is-pinned').count(),1);
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']),['old']);
+        assert.deepEqual(await f.page.evaluate(()=>host.ids('char1.png')),['old','other']);
+        await f.page.evaluate(()=>host.failDelete=false);
+        await row.hover();
+        await row.locator('.folio-chat-delete').click();
+        await f.page.waitForFunction(()=>!document.querySelector('.folio-chat-title[title="old"]'));
+        assert.deepEqual(await f.page.evaluate(()=>host.ids('char1.png')),['other']);
+        assert.equal(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar?.['char1.png']),undefined);
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,3);
+    }finally{await f.close();}
+});
+
+test('rename verifies success, preserves pin on failure, and uses sanitized target',async()=>{
+    const f=await fixture({files:{'char1.png':['char1 Chat 1','other']},settings:{pinnedChatsByAvatar:{'char1.png':['char1 Chat 1']}}});
+    try{
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        const row=f.page.locator('.folio-chat-item').filter({has:f.page.locator('.folio-chat-title[title="char1 Chat 1"]')});
+        await f.page.evaluate(()=>{host.nextName='new?';host.failRename=true;});
+        await row.hover();await row.locator('.folio-chat-rename').click();
+        await f.page.waitForFunction(()=>host.stats.notices.length===1);
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']),['char1 Chat 1']);
+        assert.equal(await row.locator('.is-pinned').count(),1);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.remoteRenames),[]);
+        await f.page.evaluate(()=>host.failRename=false);
+        await row.hover();await row.locator('.folio-chat-rename').click();
+        await f.page.waitForFunction(()=>document.querySelector('.folio-chat-title[title="new"]'));
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']),['new']);
+        assert.deepEqual(await f.page.evaluate(()=>host.ids('char1.png')),['new','other']);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.remoteRenames),[['1','new']]);
+        assert.equal(await f.page.locator('.folio-chat-row.is-pinned .folio-chat-title').textContent(),'new');
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.renames.map(x=>x.newFileName)),['new','new']);
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,5);
+    }finally{await f.close();}
+});
+
+test('blank and duplicate sanitized rename never call native mutation',async()=>{
+    const f=await fixture({files:{'char1.png':['old','other']},settings:{pinnedChatsByAvatar:{'char1.png':['old']}}});
+    try{
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        const row=f.page.locator('.folio-chat-item').filter({has:f.page.locator('.folio-chat-title[title="old"]')});
+        for(const [name,n] of [['  ',1],['oth?er',2]]){
+            await f.page.evaluate(value=>host.nextName=value,name);
+            await row.hover();await row.locator('.folio-chat-rename').click();
+            await f.page.waitForFunction(n=>host.stats.notices.length===n,n);
+            await f.page.waitForFunction(()=>!document.querySelector('.folio-chat-rename[aria-busy]'));
+        }
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.renames),[]);
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']),['old']);
+    }finally{await f.close();}
+});
+
+test('unsafe imported filename cannot open, rename or delete a different sanitized file',async()=>{
+    const f=await fixture({files:{'char1.png':['odd?','odd']},settings:{pinnedChatsByAvatar:{'char1.png':['odd?']}}});
+    try{
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        const row=f.page.locator('.folio-chat-item').filter({has:f.page.locator('.folio-chat-title[title="odd?"]')});
+        await f.page.evaluate(()=>host.nextName='renamed');
+        await row.hover();await row.locator('.folio-chat-rename').click();
+        await f.page.waitForFunction(()=>host.stats.notices.length===1);
+        await row.hover();await row.locator('.folio-chat-delete').click();
+        await f.page.waitForFunction(()=>host.stats.notices.length===2);
+        assert.deepEqual(await f.page.evaluate(()=>({deletes:host.stats.deletes,renames:host.stats.renames})),{deletes:[],renames:[]});
+        await row.locator('.folio-chat-row').click();
+        await f.page.waitForSelector('.folio-state.is-error');
+        assert.deepEqual(await f.page.evaluate(()=>({opened:host.stats.opened,selections:host.stats.selections})),{opened:[],selections:[]});
+        assert.deepEqual(await f.page.evaluate(()=>host.ids('char1.png')),['odd?','odd']);
+    }finally{await f.close();}
+});
+
+test('native HTTP 200 error object differs from an authoritative empty list; retry works',async()=>{
+    const f=await fixture({defer:true,settings:{pinnedChatsByAvatar:{'char0.png':['existing']}}});
+    try{
+        await f.select('char0.png');
+        await f.page.waitForFunction(()=>host.pending.length===1);
+        await f.page.evaluate(()=>host.resolve(0,{error:true}));
+        await f.page.waitForSelector('.folio-state.is-error');
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char0.png']),['existing']);
+        await f.page.getByRole('button',{name:'Retry',exact:true}).click();
+        await f.page.waitForFunction(()=>host.pending.length===2);
+        await f.page.evaluate(()=>host.resolve(1,[]));
+        await f.page.waitForSelector('.folio-state.is-empty');
+        assert.equal(await f.page.locator('.folio-start-chat').count(),1);
+        await f.page.locator('.folio-start-chat').click();
+        await f.page.waitForFunction(()=>host.stats.active.length===1);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.commands),[]);
+    }finally{await f.close();}
+});
+
+test('external rename migrates only matching pin; filename-only deletion verifies matching avatars',async()=>{
+    const f=await fixture({files:{'char1.png':['shared','other'],'char2.png':['shared']},settings:{pinnedChatsByAvatar:{'char1.png':['shared'],'char2.png':['shared']}}});
+    try{
+        await f.page.evaluate(()=>{
+            host.files['char1.png']=['new','other'];
+            host.emit('CHAT_RENAMED',{avatarId:'char1.png',oldFileName:'shared.jsonl',newFileName:'new?.jsonl'});
+        });
+        await f.page.waitForFunction(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']?.[0]==='new');
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char2.png']),['shared']);
+        assert.deepEqual((await f.requests()).filter(x=>x.path==='/api/characters/chats').map(x=>x.body.avatar_url),[]);
+        await f.page.evaluate(()=>host.emit('CHAT_DELETED','unrelated'));
+        await f.tick();
+        assert.equal((await f.requests()).length,1);
+        await f.page.evaluate(()=>{
+            host.files['char1.png']=['shared','other'];
+            host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']=['shared'];
+            host.files['char2.png']=[];
+            host.emit('CHAT_DELETED','shared');
+        });
+        await f.page.waitForFunction(()=>!host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char2.png']);
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']),['shared']);
+        assert.deepEqual((await f.requests()).filter(x=>x.path==='/api/characters/chats').map(x=>x.body.avatar_url).sort(),['char1.png','char2.png']);
+    }finally{await f.close();}
+});
+
+test('cleanup cancel and silent save failure preserve data; successful retry clears only Folio',async()=>{
+    const f=await fixture({settings:{notesByAvatar:{'char0.png':'keep me'},pinnedAvatars:['char0.png']}});
+    try{
+        await f.page.evaluate(()=>host.confirm=false);
+        await f.page.locator('#folio-data-cleanup').click();
+        await f.page.waitForFunction(()=>!document.querySelector('#folio-data-cleanup').disabled);
+        assert.equal(await f.page.evaluate(()=>host.stats.saves),0);
+        await f.page.evaluate(()=>{host.confirm=true;host.failSave=true;});
+        await f.page.locator('#folio-data-cleanup').click();
+        await f.page.waitForFunction(()=>host.stats.notices.length===1);
+        await f.page.waitForFunction(()=>!document.querySelector('#folio-data-cleanup').disabled);
+        assert.equal(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.notesByAvatar['char0.png']),'keep me');
+        assert.equal(await f.page.evaluate(()=>host.persisted.characterFolio.notesByAvatar['char0.png']),'keep me');
+        await f.page.evaluate(()=>host.failSave=false);
+        await f.page.locator('#folio-data-cleanup').click();
+        await f.page.waitForFunction(()=>!host.ctx.extensionSettings.characterFolio&&!document.querySelector('#folio-data-cleanup').disabled);
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings),{unrelated:{keep:true}});
+        assert.deepEqual(await f.page.evaluate(()=>host.persisted),{unrelated:{keep:true}});
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/settings/get').length,2);
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,0);
+    }finally{await f.close();}
+});
+
+test('menu releases keyboard when focus leaves; disabled touch press cannot reopen it',async()=>{
+    const f=await fixture({width:390});
+    try{
+        await f.page.locator('.folio-sort-control').click();
+        await f.page.waitForSelector('.folio-menu');
+        await f.page.locator('.folio-search').focus();
+        assert.equal(await f.page.locator('.folio-menu').count(),0);
+        await f.page.locator('.folio-card-open').first().dispatchEvent('pointerdown',{pointerType:'touch',button:0,clientX:20,clientY:30});
+        await f.page.evaluate(()=>{folio.onDisable();folio.onEnable();});
+        await f.page.waitForSelector('#character-folio-root');
+        await f.page.waitForTimeout(650);
+        assert.equal(await f.page.locator('.folio-menu').count(),0);
+        assert.equal(await f.page.evaluate(()=>host.activeObservers().filter(k=>k==='MutationObserver').length),1);
+        assert.deepEqual(await f.requests(),[]);
+    }finally{await f.close();}
+});
+
+test('chained native renames preserve pin order without loading any chat lists',async()=>{
+    const f=await fixture({files:{'char1.png':['A','other']},settings:{pinnedChatsByAvatar:{'char1.png':['A','other']}}});
+    try{
+        await f.page.evaluate(()=>{
+            host.files['char1.png']=['C','other'];
+            host.emit('CHAT_RENAMED',{avatarId:'char1.png',oldFileName:'A.jsonl',newFileName:'B?.jsonl'});
+            host.emit('CHAT_RENAMED',{avatarId:'char1.png',oldFileName:'B.jsonl',newFileName:'C.jsonl'});
+        });
+        await f.page.waitForFunction(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']?.[0]==='C');
+        assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']),['C','other']);
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,0);
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        assert.deepEqual(await f.page.locator('.folio-chat-row.is-pinned .folio-chat-title').allTextContents(),['C','other']);
     }finally{await f.close();}
 });

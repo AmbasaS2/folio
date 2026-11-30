@@ -90,5 +90,7 @@
   "folio.settings.clean": "清理保存数据",
   "folio.settings.exposureCount": "显示数量",
   "folio.settings.rows": "纵向行数",
-  "folio.unit.rows": "{0} 行"
+  "folio.unit.rows": "{0} 行",
+  "folio.error.cleanup": "无法确认 Folio 数据已清除。请检查连接后重试。",
+  "folio.action.retry": "重试"
 }
