@@ -108,36 +108,37 @@
     --folio-tint: color-mix(in srgb, var(--folio-accent) 16%, var(--folio-surface));
 }
 
+/* A small, left-aligned heading and independent, compact native controls.
+   The input itself is the visible field; there is no scaled or oversized copy. */
 .folio-header {
     display: grid;
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: 9px;
+    margin-bottom: 13px;
 }
 
-.folio-title {
+#character-folio-root .folio-title {
+    justify-self: start;
     margin: 0;
     color: var(--folio-ink);
-    font-size: 1.5em;
+    font-size: clamp(18px, 1.35em, 23px);
     font-weight: 650;
     line-height: 1.2;
+    letter-spacing: -.025em;
+    text-align: start;
 }
 
 .folio-filter-controls {
     display: flex;
     min-width: 0;
-    align-items: stretch;
-    gap: 1px;
-    padding-inline-end: 2px;
-    border: 1px solid var(--folio-line);
-    border-radius: var(--folio-radius-medium);
-    background: var(--folio-surface);
+    align-items: center;
+    gap: 6px;
     color: var(--folio-muted);
 }
 
 .folio-search-wrap {
     position: relative;
-    min-width: 0;
     flex: 1 1 8em;
+    min-width: 0;
 }
 
 .folio-search-icon {
@@ -145,57 +146,58 @@
     inset-inline-start: 10px;
     top: 50%;
     transform: translateY(-50%);
+    z-index: 1;
     color: var(--folio-muted);
-    font-size: .85em;
+    font-size: 12px;
     pointer-events: none;
 }
 
-.folio-drawer .folio-chat-search {
-    min-height: 38px;
+#character-folio-root .folio-search {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 35px;
+    min-height: 35px;
+    margin: 0;
+    padding: 4px 8px 4px 29px;
     border: 1px solid var(--folio-line);
     border-radius: var(--folio-radius-medium);
     background: var(--folio-surface);
     box-shadow: none;
     color: var(--folio-ink);
-}
-
-#character-folio-root .folio-search {
-    display: block;
-    width: 100%;
-    min-height: 36px;
-    margin: 0;
-    padding: 5px 8px;
-    padding-inline-start: 30px;
-    border: 0;
-    border-radius: var(--folio-radius-medium);
-    background: transparent;
-    box-shadow: none;
-    color: var(--folio-ink);
-    font-size: .875em;
+    font-size: 13px;
+    line-height: 1.35;
+    appearance: none;
 }
 
 .folio-search::placeholder {
     color: var(--folio-muted);
+    opacity: 1;
 }
 
-.folio-tag-filter,
-.folio-sort-control {
+.folio-search::-webkit-search-decoration {
+    -webkit-appearance: none;
+}
+
+#character-folio-root .folio-tag-filter,
+#character-folio-root .folio-sort-control {
     display: inline-flex;
     max-width: 29%;
+    min-width: 0;
+    height: 35px;
+    min-height: 35px;
     align-items: center;
+    justify-content: center;
     gap: 5px;
-    padding: 0 7px;
-    font-size: .85em;
-}
-
-.folio-tag-filter,
-.folio-sort-control,
-.folio-view-button {
-    margin: 2px 0;
+    margin: 0;
+    padding: 0 8px;
     border: 0;
     border-radius: var(--folio-radius-small);
     background: transparent;
     box-shadow: none;
+    color: var(--folio-muted);
+    font-size: 12px;
 }
 
 #character-folio-root .folio-tag-filter.is-filtered {
@@ -203,9 +205,7 @@
     color: var(--folio-ink);
 }
 
-#character-folio-root .folio-sort-control:hover,
-#character-folio-root .folio-tag-filter:hover,
-#character-folio-root .folio-view-button:hover {
+#character-folio-root :is(.folio-tag-filter, .folio-sort-control, .folio-view-button):hover {
     color: var(--folio-accent);
 }
 
@@ -230,26 +230,29 @@
 }
 
 .folio-view-toggle {
-    position: relative;
     display: flex;
     flex: 0 0 auto;
-    padding-inline-start: 3px;
+    align-items: center;
+    gap: 1px;
+    padding: 2px;
+    border: 1px solid var(--folio-line);
+    border-radius: var(--folio-radius-medium);
 }
 
-.folio-view-toggle::before {
-    position: absolute;
-    inset-block: 8px;
-    inset-inline-start: 0;
-    border-inline-start: 1px solid var(--folio-line);
-    content: '';
-}
-
-.folio-view-button {
+#character-folio-root .folio-view-button {
     display: grid;
-    width: 34px;
+    width: 31px;
+    height: 29px;
+    min-height: 29px;
+    margin: 0;
     padding: 0;
     place-items: center;
-    font-size: .85em;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+    color: var(--folio-muted);
+    box-shadow: none;
+    font-size: 12px;
 }
 
 #character-folio-root .folio-view-button[aria-pressed="true"] {
@@ -391,7 +394,7 @@
     place-items: center;
     border-radius: 50%;
     color: var(--folio-ink);
-    background: color-mix(in srgb, var(--folio-surface) 70%, transparent);
+    background: color-mix(in srgb, var(--folio-surface) 32%, transparent);
     font-size: 9px;
 }
 
@@ -477,7 +480,7 @@
     max-width: 85%;
     padding: 2px 6px;
     border-radius: var(--folio-radius-small);
-    background: color-mix(in srgb, var(--folio-surface) 82%, transparent);
+    background: color-mix(in srgb, var(--folio-surface) 66%, transparent);
     font-size: .82em;
 }
 
@@ -576,7 +579,7 @@
 
 #character-folio-root[data-view="list"] .folio-card {
     display: grid;
-    grid-template-columns: 36px minmax(0, 1fr) auto;
+    grid-template-columns: 43px minmax(0, 1fr) auto;
     gap: 7px;
     align-items: center;
     min-height: 48px;
@@ -585,7 +588,7 @@
 }
 
 #character-folio-root[data-view="list"] .folio-portrait-wrap {
-    height: 40px;
+    height: 47px;
     aspect-ratio: auto;
     border-radius: var(--folio-radius-small);
 }
@@ -893,12 +896,18 @@
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
+    height: 34px;
     min-height: 34px;
     margin: 0;
-    padding: 5px 9px;
-    padding-inline-start: 30px;
-    font-size: 0.9em;
-    line-height: 1.3;
+    padding: 4px 8px 4px 29px;
+    font-size: 13px;
+    line-height: 1.35;
+    border: 1px solid var(--folio-line);
+    border-radius: var(--folio-radius-medium);
+    background: var(--folio-surface);
+    box-shadow: none;
+    color: var(--folio-ink);
+    appearance: none;
 }
 
 .folio-chat-search::placeholder {
@@ -1355,30 +1364,28 @@
 
 @media (max-width: 38rem) {
     #character-folio-root {
-        padding: 10px clamp(6px, 2vw, 10px);
+        padding: 10px clamp(7px, 2vw, 11px);
     }
 
-    /* NanoGPT places its top-left balance badge out of flow inside #sheld.
-       Reserve horizontal room without changing the badge or the toolbar. */
-    #sheld:has(> #stng_badge.stng-badge-top.stng-badge-left:not([hidden], [style*="display: none"])) #character-folio-root .folio-title {
-        justify-self: center;
+    /* Only an actually present top-left out-of-flow balance badge reserves one
+       line. Keep the heading left-aligned; do not move it to the center. */
+    #sheld:has(> #stng_badge.stng-badge-top.stng-badge-left:not([hidden], [style*="display: none"])) #character-folio-root .folio-header {
+        margin-block-start: 2.25rem;
     }
 
-    .folio-header {
-        gap: 6px;
+    #character-folio-root .folio-header {
+        gap: 8px;
+        margin-bottom: 11px;
     }
 
-    .folio-tag-filter,
-    .folio-sort-control,
-    .folio-view-button {
-        margin-block: 1px;
+    .folio-filter-controls {
+        gap: 4px;
     }
 
-    .folio-tag-filter,
-    .folio-sort-control {
-        width: 34px;
-        flex: 0 0 34px;
-        justify-content: center;
+    #character-folio-root .folio-tag-filter,
+    #character-folio-root .folio-sort-control {
+        width: 32px;
+        flex: 0 0 32px;
         padding: 0;
     }
 
@@ -1389,62 +1396,9 @@
         display: none;
     }
 
-    #character-folio-root .folio-search-wrap,
-    .folio-drawer .folio-chat-search-wrap {
-        /* Keep WebKit's focused font size at 16px while drawing it at 13px.
-           The compensated input fills the visible wrapper, including its tap target. */
-        --folio-search-scale: .8125;
-        min-height: max(37px, 2em);
-        overflow: clip;
-        border: 1px solid var(--folio-line);
-        border-radius: var(--folio-radius-medium);
-        background: var(--folio-surface);
-    }
-
-    #character-folio-root .folio-search-wrap {
-        border: 0;
-        background: transparent;
-    }
-
-    #character-folio-root .folio-search-wrap:focus-within,
-    .folio-drawer .folio-chat-search-wrap:focus-within {
-        outline: 2px solid var(--folio-accent);
-        outline-offset: 1px;
-    }
-
-    #character-folio-root .folio-search,
-    .folio-drawer .folio-chat-search {
-        position: absolute;
-        inset-block-start: 0;
-        inset-inline-start: 0;
-        width: calc(100% / var(--folio-search-scale));
-        height: calc(100% / var(--folio-search-scale));
-        min-height: calc(35px / var(--folio-search-scale));
-        padding: 0 10px;
-        padding-inline-start: calc(28px / var(--folio-search-scale));
-        border: 0;
-        border-radius: inherit;
-        background: transparent;
-        font-size: max(16px, .9em);
-        transform: scale(var(--folio-search-scale));
-        transform-origin: top left;
-    }
-
-    #character-folio-root .folio-search:dir(rtl),
-    .folio-drawer .folio-chat-search:dir(rtl) {
-        transform-origin: top right;
-    }
-
-    #character-folio-root .folio-search:focus,
-    .folio-drawer .folio-chat-search:focus {
-        outline: none;
-    }
-
-    .folio-search-icon,
-    .folio-chat-search-icon {
-        z-index: 1;
-        inset-inline-start: 9px;
-        font-size: .78em;
+    #character-folio-root .folio-search {
+        height: 34px;
+        min-height: 34px;
     }
 
     .folio-drawer {
@@ -1495,10 +1449,15 @@
     }
 }
 
-/* iOS can move the visual viewport for its keyboard without resizing the
-   layout viewport. Keep the focused editor near the top of the visible area. */
+/* Keep normal (untransformed) compact inputs. On WebKit, grow text only while
+   editing to avoid unnecessarily triggering the input-focus zoom behavior. */
 @supports (-webkit-touch-callout: none) {
     @media (max-width: 38rem) {
+        #character-folio-root .folio-search:focus,
+        .folio-drawer .folio-chat-search:focus {
+            font-size: 16px;
+        }
+
         .folio-overlay:has(.folio-chat-search:focus, .folio-memo-input:focus) {
             align-items: flex-start;
             padding-top: env(safe-area-inset-top, 0px);

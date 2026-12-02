@@ -1,5 +1,4 @@
 import {
-    createOrEditCharacter,
     default_avatar,
     deleteCharacterChatByName,
     formatCharacterAvatar,
@@ -10,7 +9,7 @@ import {
 } from '../../../../script.js';
 
 /*
- * Folio
+ * Folio — selective layout rebuild
  * A lightweight, character-first doorway to existing SillyTavern chats.
  *
  * Performance contract:
@@ -2912,7 +2911,7 @@ async function openExistingChat(character, fileId, row, { resume = false, isCurr
 
     const currentCharacter = characters[Number(ctx.characterId)];
     if (
-        getAvatarKey(currentCharacter) === avatar &&
+        !ctx.groupId && getAvatarKey(currentCharacter) === avatar &&
         ctx.getCurrentChatId?.() === fileId
     ) {
         if (!resume) closeDrawer();
@@ -2920,37 +2919,16 @@ async function openExistingChat(character, fileId, row, { resume = false, isCurr
     }
 
     openingChat = true;
-    let stagedCharacter = null;
-    let previousFileId;
-    let selectedFile = false;
     setChatButtonBusy(row, true);
     try {
         await validateExactChatFilename(fileId, ctx);
         if (!canSelect()) return;
-        const currentContext = context();
-        let latestCharacterId = currentContext.characters.findIndex(item => getAvatarKey(item) === avatar);
+        const latestCharacterId = context().characters.findIndex(item => getAvatarKey(item) === avatar);
         if (latestCharacterId < 0) throw new Error('Character not found.');
-        // A native character switch loads character.chat immediately. Hydrate
-        // a shallow card before selecting and stage the explicit target so
-        // the switch reads only that chat body.
-        const switching = String(currentContext.characterId) !== String(latestCharacterId) || Boolean(currentContext.groupId);
-        if (switching && typeof currentContext.unshallowCharacter === 'function') {
-            await currentContext.unshallowCharacter(latestCharacterId);
-            if (!canSelect()) return;
-            const current = context();
-            latestCharacterId = current.characters.findIndex(item => getAvatarKey(item) === avatar);
-            const target = current.characters[latestCharacterId];
-            if (!target || target.shallow) throw new Error('Character could not be loaded.');
-            if (resume && getResumableChatId(target, current) !== fileId) return;
-            if (getLastChatId(target) !== fileId) {
-                stagedCharacter = target;
-                previousFileId = target.chat;
-                target.chat = fileId;
-            }
-        } else if (resume && getResumableChatId(context().characters[latestCharacterId]) !== fileId) {
-            return;
-        }
-        await currentContext.selectCharacterById(latestCharacterId, { switchMenu: false });
+        // Do not mutate character.chat or save a character just to open a chat.
+        // Recheck the exact last ID before invoking the normal native flow.
+        if (resume && getResumableChatId(context().characters[latestCharacterId]) !== fileId) return;
+        await ctx.selectCharacterById(latestCharacterId);
         if (!isRuntimeCurrent(operationRevision) || closeRevision !== drawerCloseRevision) return;
 
         // SillyTavern can decline a character switch while a chat is saving or
@@ -2968,11 +2946,6 @@ async function openExistingChat(character, fileId, row, { resume = false, isCurr
         if (selectedContext.getCurrentChatId?.() !== fileId) {
             await selectedContext.openCharacterChat(fileId);
             if (!isRuntimeCurrent(operationRevision) || closeRevision !== drawerCloseRevision) return;
-        } else if (stagedCharacter) {
-            selectedFile = true;
-            // Finish with the same native save used by openCharacterChat.
-            // Selection already loaded the requested body and filled the form.
-            await createOrEditCharacter(new CustomEvent('newChat'));
         }
         sessionRecentByAvatar.set(avatar, Date.now());
         if (saveDeletedLastReplacement(avatar, '')) selectedContext.saveSettingsDebounced?.();
@@ -2984,11 +2957,6 @@ async function openExistingChat(character, fileId, row, { resume = false, isCurr
             renderDrawerState(operationBody, 'error', tr('error.openChat'));
         }
     } finally {
-        if (stagedCharacter && !selectedFile && stagedCharacter.chat === fileId) {
-            const current = safeContext();
-            if (getAvatarKey(current?.characters?.[Number(current?.characterId)]) !== avatar
-                || current?.getCurrentChatId?.() !== fileId) stagedCharacter.chat = previousFileId;
-        }
         openingChat = false;
         if (row?.isConnected) setChatButtonBusy(row, false);
     }

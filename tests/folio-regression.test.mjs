@@ -9,7 +9,6 @@ const settingsHtml = await readFile(new URL('../settings.html', import.meta.url)
 const base = 'http://folio.test';
 const modulePath = '/scripts/extensions/third-party/folio/index.js';
 const stub = [
-    "export const createOrEditCharacter = async () => {};",
     "export const default_avatar = '/avatar/default.png';",
     "export const formatCharacterAvatar = name => '/avatar/' + encodeURIComponent(name);",
     "export const saveSettings = async () => window.host.saveSettings();",
@@ -320,16 +319,18 @@ test('mobile searches fit their controls with compact text and retain native inp
                 return {
                     font,
                     visualFont: font * field.width / input.offsetWidth,
+                    transform: getComputedStyle(input).transform,
                     tapHeight: field.height,
                     fits: field.left >= wrapper.left - 1 && field.right <= wrapper.right + 1,
                     noPageOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
                 };
             });
-            assert.ok(layout.font >= 16, 'native text input keeps the mobile focus zoom guard');
+            assert.ok(layout.font >= 12 && layout.font <= 14, 'actual input font remains compact');
             assert.ok(layout.visualFont >= 12 && layout.visualFont <= 14, 'visible search text has compact mobile sizing');
+            assert.equal(layout.transform, 'none', 'no scaled input workaround');
             assert.ok(Math.round(layout.tapHeight) >= 34, 'search still has a usable touch target');
-            assert.ok(layout.fits, 'the scaled field stays inside its wrapper');
-            assert.ok(layout.noPageOverflow, 'the larger underlying input does not widen the page');
+            assert.ok(layout.fits, 'the real field stays inside its wrapper');
+            assert.ok(layout.noPageOverflow, 'the input does not widen the page');
         }
 
         const input = await chatSearch.elementHandle();
@@ -473,7 +474,7 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
     } finally { await f.close(); }
 });
 
-test('a visible top-left host balance badge clears the Folio title without moving the toolbar', async () => {
+test('a visible top-left host balance badge reserves only one line and keeps Folio left-aligned', async () => {
     const f = await fixture({ width: 320 });
     const { page } = f;
     try {
@@ -495,11 +496,15 @@ test('a visible top-left host balance badge clears the Folio title without movin
         });
         const moved = await title.boundingBox();
         const badge = await page.locator('#stng_badge').boundingBox();
-        assert.ok(moved.x >= badge.x + badge.width);
-        assert.equal(moved.y, before.y);
-        assert.deepEqual(await search.boundingBox(), beforeSearch);
+        assert.equal(moved.x, before.x, 'heading must remain left-aligned');
+        assert.ok(moved.y >= badge.y + badge.height, 'heading stays below the badge');
+        assert.ok(moved.y - before.y <= 40, 'only a single line is reserved');
+        const movedSearch = await search.boundingBox();
+        assert.equal(movedSearch.x, beforeSearch.x);
+        assert.equal(movedSearch.width, beforeSearch.width);
         await page.locator('#stng_badge').evaluate(node => { node.style.display = 'none'; });
         assert.deepEqual(await title.boundingBox(), before);
+        assert.deepEqual(await search.boundingBox(), beforeSearch);
     } finally { await f.close(); }
 });
 
@@ -1109,6 +1114,61 @@ test('shelf return restores search, tags, sort, and page and matching search kee
         assert.equal(await page.locator('.folio-tag-filter').getAttribute('title'), 'Even');
         assert.equal(await page.locator('.folio-sort-control').getAttribute('title'), 'Name (Z–A)');
         assert.deepEqual(await f.cards(), cards);
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
+test('native chat opening leaves the character metadata untouched by Folio', async () => {
+    const f = await fixture({ files: { 'char1.png': ['char1 Chat 1', 'Other chapter'] } });
+    const { page } = f;
+    try {
+        await page.evaluate(() => {
+            host.ctx.characters[1].shallow = true;
+            host.ctx.unshallowCharacter = async () => { throw new Error('Unexpected speculative hydration'); };
+            const select = host.ctx.selectCharacterById;
+            host.ctx.selectCharacterById = async (id) => {
+                host.selectedOriginalChat = host.ctx.characters[id].chat;
+                return select(id);
+            };
+        });
+        await f.select('char1.png');
+        await page.locator('.folio-chat-row').filter({ hasText: 'Other chapter' }).click();
+        await page.waitForFunction(() => host.stats.opened.includes('Other chapter'));
+        assert.equal(await page.evaluate(() => host.selectedOriginalChat), 'char1 Chat 1');
+        assert.equal(await page.evaluate(() => host.ctx.characters[1].chat), 'char1 Chat 1');
+    } finally { await f.close(); }
+});
+
+test('compact toolbar keeps normal geometry even under a large inherited host font', async () => {
+    const f = await fixture({ width: 320, count: 260 });
+    const { page } = f;
+    try {
+        await page.addStyleTag({ content: 'body { font-size: 20px; } input, button { font-size: inherit; }' });
+        for (const width of [320,375,390,430]) {
+            await page.setViewportSize({ width, height: 852 });
+            const layout = await page.locator('.folio-header').evaluate(header => {
+                const title = header.querySelector('.folio-title');
+                const input = header.querySelector('.folio-search');
+                const row = header.querySelector('.folio-filter-controls');
+                const rowRect = row.getBoundingClientRect(), rect = input.getBoundingClientRect();
+                return {
+                    titleLeft: title.getBoundingClientRect().left,
+                    rowLeft: rowRect.left,
+                    rowRight: rowRect.right,
+                    searchWidth: rect.width,
+                    height: rect.height,
+                    font: parseFloat(getComputedStyle(input).fontSize),
+                    transform: getComputedStyle(input).transform,
+                    right: Math.max(...[...row.querySelectorAll('button')].map(el => el.getBoundingClientRect().right)),
+                };
+            });
+            assert.ok(Math.abs(layout.titleLeft - layout.rowLeft) <= 1);
+            assert.ok(layout.searchWidth >= 125);
+            assert.ok(layout.height >= 34 && layout.height <= 36);
+            assert.ok(layout.font <= 14);
+            assert.equal(layout.transform, 'none');
+            assert.ok(layout.right <= layout.rowRight + 1);
+        }
         assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }
 });
