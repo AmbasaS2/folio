@@ -1253,7 +1253,6 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
 
     const portraitButton = createElement('button', 'folio-card-open');
     portraitButton.type = 'button';
-    portraitButton.setAttribute('aria-label', tr('card.openChats', name));
 
     const portraitWrap = createElement('span', 'folio-portrait-wrap');
     const portrait = createElement('img', 'folio-portrait');
@@ -1274,12 +1273,8 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
         portraitPlaceholder.hidden = false;
     }, { once: true });
     portraitWrap.append(portrait, portraitPlaceholder);
-    if (pinned) {
-        const pin = createIcon('thumbtack', 'folio-pin-badge');
-        pin.title = tr('card.pinned');
-        portraitButton.setAttribute('aria-label', `${tr('card.openChats', name)} · ${tr('card.pinned')}`);
-        portraitWrap.appendChild(pin);
-    }
+    const openLabel = pinned ? `${tr('card.openChats', name)} · ${tr('card.pinned')}` : tr('card.openChats', name);
+    portraitButton.setAttribute('aria-label', openLabel);
     portraitWrap.appendChild(createElement('span', 'folio-portrait-name', name));
     portraitButton.appendChild(portraitWrap);
 
@@ -1320,7 +1315,7 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
     const nameButton = createElement('button', 'folio-character-name', name);
     nameButton.type = 'button';
     nameButton.title = name;
-    nameButton.setAttribute('aria-label', tr('card.openChats', name));
+    nameButton.setAttribute('aria-label', openLabel);
 
     const tagList = characterTags.length ? createElement('ul', 'folio-card-tags') : null;
     if (tagList) {
@@ -1342,7 +1337,15 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
         }
     }
 
-    meta.appendChild(nameButton);
+    if (pinned) {
+        const nameLine = createElement('div', 'folio-pinned-name');
+        const pin = createIcon('thumbtack', 'folio-pin-badge');
+        pin.title = tr('card.pinned');
+        nameLine.append(nameButton, pin);
+        meta.appendChild(nameLine);
+    } else {
+        meta.appendChild(nameButton);
+    }
     if (tagList) meta.appendChild(tagList);
     body.appendChild(meta);
     let memoText = null;
@@ -2195,7 +2198,7 @@ function buildDrawerHeader(character, titleText, { chatSort = false, onChatSortC
         const searchWrap = createElement('div', 'folio-chat-search-wrap');
         const searchIcon = createElement('i', 'folio-chat-search-icon fa-solid fa-magnifying-glass');
         searchIcon.setAttribute('aria-hidden', 'true');
-        const search = createElement('input', 'folio-chat-search text_pole');
+        const search = createElement('input', 'folio-chat-search');
         search.type = 'search';
         search.placeholder = tr('search.chats');
         search.setAttribute('aria-label', tr('search.chats'));

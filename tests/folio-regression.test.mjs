@@ -298,6 +298,137 @@ test('only chosen character filenames requested; chat search, pinned order and p
     }finally{await f.close();}
 });
 
+test('mobile searches fit their controls with compact text and retain native input focus', async () => {
+    const f = await fixture({ width: 393, files: { 'char1.png': ['Opening chapter', 'Epilogue'] } });
+    const { page } = f;
+    try {
+        const shelfSearch = page.locator('.folio-search');
+        await shelfSearch.fill('Character 1');
+        await f.select('char1.png');
+        await page.locator('.folio-chat-row').first().waitFor();
+
+        const chatSearch = page.locator('.folio-chat-search');
+        for (const search of [shelfSearch, chatSearch]) {
+            const layout = await search.evaluate(input => {
+                const field = input.getBoundingClientRect();
+                const wrapper = input.parentElement.getBoundingClientRect();
+                const font = parseFloat(getComputedStyle(input).fontSize);
+                return {
+                    font,
+                    visualFont: font * field.width / input.offsetWidth,
+                    tapHeight: field.height,
+                    fits: field.left >= wrapper.left - 1 && field.right <= wrapper.right + 1,
+                    noPageOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
+                };
+            });
+            assert.ok(layout.font >= 16, 'native text input keeps the mobile focus zoom guard');
+            assert.ok(layout.visualFont >= 12 && layout.visualFont <= 14, 'visible search text has compact mobile sizing');
+            assert.ok(Math.round(layout.tapHeight) >= 34, 'search still has a usable touch target');
+            assert.ok(layout.fits, 'the scaled field stays inside its wrapper');
+            assert.ok(layout.noPageOverflow, 'the larger underlying input does not widen the page');
+        }
+
+        const input = await chatSearch.elementHandle();
+        await chatSearch.fill('epilogue');
+        assert.deepEqual(await page.locator('.folio-chat-title').allTextContents(), ['Epilogue']);
+        assert.equal(await input.evaluate(el => document.activeElement === el && el.value === 'epilogue'), true);
+        assert.equal((await f.requests()).length, 1);
+    } finally { await f.close(); }
+});
+
+test('mobile drawer fits short chat lists and scrolls long lists below the viewport cap', async () => {
+    const f = await fixture({
+        width: 393,
+        settings: { chatPageSize: 20 },
+        files: {
+            'char1.png': ['Opening chapter', 'Epilogue'],
+            'char2.png': Array.from({ length: 20 }, (_, index) => `Chapter ${index + 1}`),
+        },
+    });
+    const { page } = f;
+    try {
+        await page.setViewportSize({ width: 393, height: 852 });
+        const drawer = page.locator('.folio-drawer');
+        const rows = page.locator('.folio-chat-row');
+        const layout = () => drawer.evaluate(element => {
+            const sheet = element.getBoundingClientRect();
+            const list = element.querySelector('.folio-chat-content');
+            const footer = element.querySelector('.folio-chat-footer').getBoundingClientRect();
+            const lastRow = list.querySelector('.folio-chat-item:last-child').getBoundingClientRect();
+            return {
+                height: sheet.height,
+                bottom: sheet.bottom,
+                footerBottom: footer.bottom,
+                footerGap: footer.top - lastRow.bottom,
+                listsScroll: list.scrollHeight > list.clientHeight,
+                cap: Math.min(innerHeight * .78, parseFloat(getComputedStyle(document.documentElement).fontSize) * 38),
+            };
+        });
+
+        await f.select('char1.png');
+        await rows.last().waitFor();
+        assert.equal(await rows.count(), 2);
+        const short = await layout();
+        assert.ok(short.height < 426, 'two rows do not leave a mostly empty bottom sheet');
+        assert.ok(short.footerGap >= -1 && short.footerGap <= 24, 'actions follow the final row closely');
+        assert.equal(short.listsScroll, false);
+        await page.locator('.folio-close').click();
+
+        await f.select('char2.png');
+        await rows.last().waitFor();
+        assert.equal(await rows.count(), 20);
+        for (const height of [852, 460]) {
+            await page.setViewportSize({ width: 393, height });
+            const long = await layout();
+            assert.ok(long.height <= long.cap + 1, 'the sheet respects the height cap');
+            assert.ok(long.bottom <= height + 1 && long.footerBottom <= long.bottom, 'actions stay inside the visible sheet');
+            assert.ok(long.listsScroll, 'long lists scroll independently of the drawer');
+        }
+        assert.equal((await f.requests()).length, 2);
+    } finally { await f.close(); }
+});
+
+test('mobile pin badges stay outside portraits across card styles and list view', async () => {
+    const f = await fixture({ width: 393, settings: { pinnedAvatars: ['char1.png'] } });
+    const { page } = f;
+    try {
+        // SillyTavern's icon font is not part of the fixture.
+        await page.addStyleTag({ content: '.fa-thumbtack::before { content: "●"; }' });
+        const root = page.locator('#character-folio-root');
+        const card = root.locator('.folio-card[data-avatar="char1.png"]');
+        const stylePicker = page.locator('[data-folio-device="mobile"] [data-folio-appearance="style"]');
+        const checkPin = async view => {
+            const geometry = await card.evaluate(element => {
+                const portrait = element.querySelector('.folio-portrait-wrap');
+                const badge = element.querySelector('.folio-pin-badge');
+                const image = portrait.getBoundingClientRect();
+                const pin = badge.getBoundingClientRect();
+                return {
+                    badgeInPortrait: portrait.contains(badge),
+                    badgeVisible: pin.width > 0 && pin.height > 0,
+                    below: pin.top >= image.bottom - 1,
+                    toSide: pin.left >= image.right - 1 || pin.right <= image.left + 1,
+                };
+            });
+            assert.equal(geometry.badgeInPortrait, false);
+            assert.ok(geometry.badgeVisible && (view === 'list' ? geometry.toSide : geometry.below));
+            const nameButton = card.locator('.folio-character-name');
+            const openButton = await nameButton.isVisible() ? nameButton : card.locator('.folio-card-open');
+            assert.equal(await openButton.getAttribute('aria-label'), "Open Character 1's chats · Pinned");
+            assert.equal(await root.locator('.folio-card[data-avatar="char2.png"] .folio-pin-badge').count(), 0);
+        };
+        for (const style of ['basic', 'minimal', 'portrait']) {
+            await stylePicker.selectOption(style);
+            assert.equal(await root.getAttribute('data-card-style'), style);
+            await checkPin('grid');
+        }
+        await page.getByRole('button', { name: 'List view', exact: true }).click();
+        assert.equal(await root.getAttribute('data-view'), 'list');
+        await checkPin('list');
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
 test('late A response cannot overwrite B drawer even when transport ignores abort',async()=>{
     const f=await fixture({defer:true});
     try{

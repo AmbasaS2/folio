@@ -17,7 +17,7 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 
 ## 📥 Installation
 
-**Current version: 1.6.0.**
+**Current version: 1.6.1.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -153,7 +153,7 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## 📥 설치 방법
 
-**현재 버전: 1.6.0.**
+**현재 버전: 1.6.1.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
