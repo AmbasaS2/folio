@@ -106,10 +106,10 @@
     --folio-accent: var(--SmartThemeQuoteColor, var(--folio-ink));
     --folio-muted: color-mix(in srgb, var(--folio-ink) 75%, var(--folio-surface));
     --folio-tint: color-mix(in srgb, var(--folio-accent) 16%, var(--folio-surface));
-    /* Keep the bubbles visible even when native message tints are transparent
-       or nearly identical to the welcome background. All inputs are ST colors. */
-    --folio-card-bubble: color-mix(in srgb, var(--SmartThemeBotMesBlurTintColor, var(--SmartThemeChatTintColor, var(--folio-surface))) 86%, var(--folio-ink) 14%);
-    --folio-tag-bubble: color-mix(in srgb, var(--SmartThemeUserMesBlurTintColor, var(--folio-surface)) 72%, var(--folio-accent) 28%);
+    /* Use the selected chat-area and user-message colors directly.
+       Do not mix the text color into either background. */
+    --folio-card-bubble: var(--SmartThemeChatTintColor, var(--folio-surface));
+    --folio-tag-bubble: var(--SmartThemeUserMesBlurTintColor, var(--folio-surface));
 }
 
 /* Keep the title and all shelf controls on one compact row. */
@@ -431,6 +431,8 @@
     padding: 5px 6px;
     border-radius: var(--folio-radius-medium);
     background: var(--folio-card-bubble);
+    background: rgb(from var(--folio-card-bubble) r g b / 1);
+    box-shadow: inset 0 0 0 1px var(--SmartThemeBorderColor, var(--folio-line));
 }
 
 .folio-character-name,
@@ -487,6 +489,8 @@
     padding: 2px 6px;
     border-radius: var(--folio-radius-small);
     background: var(--folio-card-bubble);
+    background: rgb(from var(--folio-card-bubble) r g b / 1);
+    box-shadow: inset 0 0 0 1px var(--SmartThemeBorderColor, var(--folio-line));
     font-size: .82em;
 }
 
@@ -551,6 +555,7 @@
     border: 1px solid var(--SmartThemeBorderColor, var(--folio-line));
     border-radius: var(--folio-radius-small);
     background: var(--folio-tag-bubble);
+    background: rgb(from var(--folio-tag-bubble) r g b / 1);
     color: var(--SmartThemeQuoteColor, var(--folio-ink));
     font-size: .69em;
     line-height: 1.25;
@@ -779,6 +784,23 @@
     background: var(--folio-surface);
     background: rgb(from var(--folio-surface) r g b / 1);
     box-shadow: 0 4px 18px color-mix(in srgb, var(--folio-ink) 12%, transparent);
+}
+
+/* On desktop, the chat drawer is attached to the actual chat-area edge,
+   not a detached rounded popup. Short lists still use their natural height.
+   Keep the memo editor's existing placement and mobile bottom sheet. */
+@media (min-width: 38.01rem) {
+    .folio-overlay:has(.folio-drawer-header-with-search) {
+        padding: var(--folio-dock-top, 0px) var(--folio-dock-end, 0px)
+            var(--folio-dock-bottom, 0px) 0;
+    }
+
+    .folio-drawer:has(.folio-drawer-header-with-search) {
+        width: min(26rem, 100%, var(--folio-dock-width, 100%));
+        max-height: min(100%, 42rem);
+        border-radius: var(--folio-radius-large) 0 0 var(--folio-radius-large);
+        box-shadow: -3px 2px 12px color-mix(in srgb, var(--folio-ink) 10%, transparent);
+    }
 }
 
 /* Initial dialog focus is not a visible button focus. Keyboard focus on the

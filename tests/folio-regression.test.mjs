@@ -1203,6 +1203,7 @@ test('the whole information bubble uses the theme tint in every style and preser
     try {
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(250, 245, 235)');
+            document.documentElement.style.setProperty('--SmartThemeChatTintColor', 'rgba(207, 232, 218, 0.65)');
             document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgba(180, 201, 219, 0.7)');
             document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgba(245, 216, 187, 0.8)');
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(115, 90, 70)');
@@ -1231,8 +1232,17 @@ test('the whole information bubble uses the theme tint in every style and preser
             });
         };
         const light = await check();
-        assert.match(light.bg, /^color\(srgb /, 'theme-derived bot bubble');
-        assert.match(light.tagBg, /^color\(srgb /, 'theme-derived tag bubble');
+        // Relative CSS colors can serialize differently across browser versions.
+        const rgb = async value => page.evaluate(color => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const context = canvas.getContext('2d');
+            context.fillStyle = color;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data];
+        }, value);
+        assert.deepEqual(await rgb(light.bg), [207, 232, 218, 255], 'exact chat-area tint');
+        assert.deepEqual(await rgb(light.tagBg), [245, 216, 187, 255], 'exact user-message tint');
         assert.notEqual(light.bg, light.tagBg);
         assert.equal(light.tagColor, 'rgb(115, 90, 70)', 'exact quote text color');
         assert.ok(light.radius > 0 && light.padding >= 4);
@@ -1253,39 +1263,33 @@ test('the whole information bubble uses the theme tint in every style and preser
         assert.ok(list.arrowOutsidePhoto && list.arrowOnRight);
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(30, 35, 40)');
+            document.documentElement.style.setProperty('--SmartThemeChatTintColor', 'rgba(45, 77, 64, 0.5)');
             document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(225, 230, 235)');
             document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgb(52, 65, 79)');
             document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgb(95, 65, 52)');
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(160, 190, 210)');
         });
         const dark = await check();
-        assert.notEqual(dark.bg, light.bg, 'theme change needs no listener or rerender');
-        assert.notEqual(dark.tagBg, light.tagBg);
+        assert.deepEqual(await rgb(dark.bg), [45, 77, 64, 255], 'theme change needs no listener or rerender');
+        assert.deepEqual(await rgb(dark.tagBg), [95, 65, 52, 255]);
         assert.equal(dark.tagColor, 'rgb(160, 190, 210)');
         await page.evaluate(() => {
-            document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'transparent');
-            document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'transparent');
+            // ST stores RGB channels even when the color-picker opacity is zero.
+            document.documentElement.style.setProperty('--SmartThemeChatTintColor', 'rgba(76, 110, 98, 0)');
+            document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgba(124, 87, 65, 0)');
+            document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgb(255, 0, 0)');
+            document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(200, 200, 200)');
         });
         const transparent = await check();
-        assert.notEqual(transparent.bg, dark.bg);
-        assert.notEqual(transparent.tagBg, dark.tagBg);
-        // Compare composited pixels rather than requiring an invisible native tint.
-        const contrast = await card.evaluate(node => {
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 1;
-            const ctx = canvas.getContext('2d');
-            const surface = getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeBlurTintColor');
-            const bubble = getComputedStyle(node.querySelector('.folio-card-body')).backgroundColor;
-            const tag = getComputedStyle(node.querySelector('.folio-card-tag')).backgroundColor;
-            const paint = color => { ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); };
-            const pixel = () => [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
-            paint(surface); const base = pixel();
-            paint(bubble); const info = pixel();
-            paint(tag); const chip = pixel();
-            const distance = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
-            return { info: distance(base, info), tag: distance(info, chip) };
+        assert.deepEqual(await rgb(transparent.bg), [76, 110, 98, 255]);
+        assert.deepEqual(await rgb(transparent.tagBg), [124, 87, 65, 255]);
+        await page.evaluate(() => {
+            document.documentElement.style.removeProperty('--SmartThemeChatTintColor');
+            document.documentElement.style.removeProperty('--SmartThemeUserMesBlurTintColor');
         });
-        assert.ok(contrast.info >= 10 && contrast.tag >= 10, JSON.stringify(contrast));
+        const fallback = await check();
+        assert.deepEqual(await rgb(fallback.bg), [30, 35, 40, 255]);
+        assert.deepEqual(await rgb(fallback.tagBg), [30, 35, 40, 255]);
         const toggle = mobile.locator('[data-folio-appearance="showMemo"]');
         await toggle.uncheck();
         assert.equal(await card.locator('.folio-memo-edit').count(),0);
@@ -1320,7 +1324,7 @@ test('drawer aligns to the actual desktop chat area, packs the controls and keep
     const f = await fixture({ width: 1280, settings: { chatPageSize: 5 } });
     const { page } = f;
     try {
-        await page.addStyleTag({ content: '#chat { width: 68vw; margin-left: 7vw; }' });
+        await page.addStyleTag({ content: '#chat { width: 68vw; height: 70vh; margin: 60px 0 0 7vw; overflow: auto; }' });
         await f.select('char1.png');
         const drawer = page.locator('.folio-drawer');
         await drawer.locator('.folio-chat-row').first().waitFor();
@@ -1331,15 +1335,15 @@ test('drawer aligns to the actual desktop chat area, packs the controls and keep
             const controls = [...el.querySelector('.folio-drawer-header').children].map(n => n.getBoundingClientRect());
             const pager = el.querySelector('.folio-chat-pager').getBoundingClientRect();
             const start = el.querySelector('.folio-start-chat').getBoundingClientRect();
-            return { right: r.right, left: r.left, hostRight: host.right, hostLeft: host.left,
+            return { right: r.right, left: r.left, top: r.top, bottom: r.bottom, hostTop: host.top, hostBottom: host.bottom, hostRight: host.right, hostLeft: host.left,
                 sameRow: controls.every(b => Math.abs((b.top+b.bottom)/2-(controls[0].top+controls[0].bottom)/2) <= 1),
                 gap: start.left-pager.right, overlay: getComputedStyle(el.parentElement).backgroundColor };
         });
         for (const width of [1280, 1000]) {
             await page.setViewportSize({ width, height: 850 });
-            await page.waitForFunction(() => Math.abs(document.querySelector('.folio-drawer').getBoundingClientRect().right - document.querySelector('#chat').getBoundingClientRect().right + 8) <= 1);
+            await page.waitForFunction(() => Math.abs(document.querySelector('.folio-drawer').getBoundingClientRect().right - document.querySelector('#chat').getBoundingClientRect().right) <= 1);
             const l = await layout();
-            assert.ok(l.left >= l.hostLeft && l.sameRow && l.gap >= 0 && l.gap <= 5, JSON.stringify(l));
+            assert.ok(l.left >= l.hostLeft && Math.abs(l.top - l.hostTop) <= 1 && l.bottom <= l.hostBottom + 1 && l.sameRow && l.gap >= 0 && l.gap <= 5, JSON.stringify(l));
             assert.equal(l.overlay, 'rgba(0, 0, 0, 0)');
         }
         await page.keyboard.press('Tab');

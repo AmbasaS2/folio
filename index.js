@@ -2140,6 +2140,14 @@ function syncDrawerInset() {
     overlayElement.style.setProperty('--folio-host-end', `${Math.max(8, innerWidth - rect.right + 8)}px`);
     overlayElement.style.setProperty('--folio-host-top', `${Math.max(8, Math.min(rect.top + 8, innerHeight / 3))}px`);
     overlayElement.style.setProperty('--folio-host-width', `${Math.max(0, rect.width - 16)}px`);
+    const left = Math.max(0, Math.min(innerWidth, rect.left));
+    const right = Math.max(left, Math.min(innerWidth, rect.right));
+    const top = Math.max(0, Math.min(innerHeight, rect.top));
+    const bottom = Math.max(top, Math.min(innerHeight, rect.bottom));
+    overlayElement.style.setProperty('--folio-dock-top', `${top}px`);
+    overlayElement.style.setProperty('--folio-dock-end', `${innerWidth - right}px`);
+    overlayElement.style.setProperty('--folio-dock-bottom', `${innerHeight - bottom}px`);
+    overlayElement.style.setProperty('--folio-dock-width', `${right - left}px`);
 }
 
 function showDrawer() {

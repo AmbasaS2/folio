@@ -19,7 +19,7 @@ Folio 1.6.6 rendered with sample characters in a browser test environment.
 
 ## 📥 Installation
 
-**Current version: 1.6.8.**
+**Current version: 1.6.9.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -55,7 +55,7 @@ Each character card shows the portrait and name. Tags and personal notes can be 
 | **Resume (right arrow)** | The arrow on the right of the information area opens the confirmed last chat directly. If it is missing or has changed, the character’s chat list opens instead. |
 | **Click a portrait or name** | Opens that character's chat drawer. |
 | **Long-press or right-click a portrait** | Pins the character to the top of the shelf or removes the pin. Pinned characters stay above the selected sort order. |
-| **Click the note area** | Adds or edits a short note of up to 100 characters. The information bubble uses the bot message background with a subtle theme text tint so it remains visible even with transparent themes; tags use the user message background and quote color. Basic and Portrait cards show up to two lines; Minimal and List show one line. |
+| **Click the note area** | Adds or edits a short note of up to 100 characters. The information bubble uses the chat-area background tint; tags use the user message background tint and quote text color. Both backgrounds retain the selected RGB color at full opacity with theme-colored outlines. Basic and Portrait cards show up to two lines; Minimal and List show one line. |
 | **Page controls** | Moves between character pages when the filtered results exceed the selected page size. |
 
 The recent-chat and chat-volume sort modes use only metadata already present in SillyTavern's loaded character records. Chat volume is based on the loaded chat-size metadata, not the number of chat rooms, and Folio does not scan individual chat files.
@@ -155,7 +155,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 
 ## 📥 설치 방법
 
-**현재 버전: 1.6.8.**
+**현재 버전: 1.6.9.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -191,7 +191,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 | **이어하기** | 정보 영역 오른쪽의 화살표를 누르면 확인된 마지막 채팅으로 바로 들어갑니다. 대상이 사라졌거나 바뀌었다면 해당 캐릭터의 채팅 목록을 표시합니다. |
 | **초상화 또는 이름 클릭** | 해당 캐릭터의 채팅 서랍을 엽니다. |
 | **초상화 길게 누르기 또는 우클릭** | 캐릭터를 선반 상단에 고정하거나 고정을 해제합니다. 고정한 캐릭터는 선택한 정렬 순서보다 위에 유지됩니다. |
-| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 정보 버블은 봇 메시지 배경색에 테마 본문색을 살짝 더해 투명 테마에서도 보이도록 하며, 태그는 사용자 메시지 배경색과 인용문 색상을 사용합니다. 기본형과 초상화형은 최대 2줄, 미니멀과 목록형은 한 줄을 표시합니다. |
+| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 정보 버블은 채팅창 배경 틴트, 태그는 사용자 메시지 배경색과 인용문 글자색을 사용합니다. 두 배경은 테마 RGB를 혼합하지 않고 불투명하게 표시하며 테마 테두리 색상을 따릅니다. 기본형과 초상화형은 최대 2줄, 미니멀과 목록형은 한 줄을 표시합니다. |
 | **페이지 버튼** | 필터링한 결과가 설정한 페이지당 개수를 넘으면 캐릭터 페이지를 이동합니다. |
 
 최근 대화순과 대화량 많은 순은 SillyTavern이 이미 불러온 캐릭터 정보 안의 메타데이터만 사용합니다. 대화량은 채팅방 개수가 아니라 이미 불러온 채팅 크기 정보를 기준으로 하며, 개별 채팅 파일을 훑어보지 않습니다.
