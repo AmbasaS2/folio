@@ -474,38 +474,45 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
     } finally { await f.close(); }
 });
 
-test('a visible top-left host balance badge reserves only one line without a Folio title', async () => {
-    const f = await fixture({ width: 320 });
-    const { page } = f;
-    try {
-        const title = page.locator('.folio-header');
-        const search = page.locator('.folio-search-wrap');
-        const before = await title.boundingBox();
-        const beforeSearch = await search.boundingBox();
-        await page.evaluate(() => {
-            const chat = document.getElementById('chat');
-            const host = document.createElement('div');
-            host.id = 'sheld';
-            chat.before(host);
-            host.appendChild(chat);
-            const badge = document.createElement('button');
-            badge.id = 'stng_badge';
-            badge.className = 'stng-badge-top stng-badge-left';
-            badge.style.cssText = 'position:absolute;left:8px;top:10px;width:106px;height:28px';
-            host.appendChild(badge);
-        });
-        const moved = await title.boundingBox();
-        const badge = await page.locator('#stng_badge').boundingBox();
-        assert.equal(moved.x, before.x, 'heading must remain left-aligned');
-        assert.ok(moved.y >= badge.y + badge.height, 'heading stays below the badge');
-        assert.ok(moved.y - before.y <= 40, 'only a single line is reserved');
-        const movedSearch = await search.boundingBox();
-        assert.equal(movedSearch.x, beforeSearch.x);
-        assert.equal(movedSearch.width, beforeSearch.width);
-        await page.locator('#stng_badge').evaluate(node => { node.style.display = 'none'; });
-        assert.deepEqual(await title.boundingBox(), before);
-        assert.deepEqual(await search.boundingBox(), beforeSearch);
-    } finally { await f.close(); }
+test('external floating badge visibility and position never change Folio layout', async () => {
+    for (const width of [320, 393, 1000]) {
+        const f = await fixture({ width });
+        const { page } = f;
+        try {
+            const header = page.locator('.folio-header');
+            const search = page.locator('.folio-search-wrap');
+            const grid = page.locator('.folio-grid');
+            await page.evaluate(() => {
+                const chat = document.getElementById('chat');
+                const host = document.createElement('div');
+                host.id = 'sheld';
+                chat.before(host);
+                host.appendChild(chat);
+            });
+            const geometry = async () => [await header.boundingBox(), await search.boundingBox(), await grid.boundingBox()];
+            const before = await geometry();
+            await page.evaluate(() => {
+                const badge = document.createElement('button');
+                badge.id = 'stng_badge';
+                badge.className = 'stng-badge-top stng-badge-left';
+                badge.style.cssText = 'position:absolute;left:8px;top:10px;width:106px;height:28px;z-index:100';
+                document.getElementById('sheld').appendChild(badge);
+            });
+            assert.deepEqual(await geometry(), before, 'top-left overlay must not reserve shelf space');
+            await page.locator('#stng_badge').evaluate(node => {
+                node.className = 'stng-badge-bottom stng-badge-right';
+                node.style.top = 'auto';
+                node.style.left = 'auto';
+                node.style.bottom = '10px';
+                node.style.right = '8px';
+            });
+            assert.deepEqual(await geometry(), before, 'moving the overlay must not change shelf geometry');
+            await page.locator('#stng_badge').evaluate(node => { node.hidden = true; });
+            assert.deepEqual(await geometry(), before, 'hiding the overlay must not change shelf geometry');
+            await page.locator('#stng_badge').evaluate(node => node.remove());
+            assert.deepEqual(await geometry(), before, 'removing the overlay must not change shelf geometry');
+        } finally { await f.close(); }
+    }
 });
 
 test('desktop drawer grows with content and marks the last chat without reserving an action column', async () => {

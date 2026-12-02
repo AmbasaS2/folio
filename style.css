@@ -1346,12 +1346,6 @@
         padding: 2px 4px 7px;
     }
 
-    /* The optional out-of-flow balance badge occupies its own single line.
-       Without it the shelf has no reserved title row or top gap. */
-    #sheld:has(> #stng_badge.stng-badge-top.stng-badge-left:not([hidden], [style*="display: none"])) #character-folio-root .folio-header {
-        margin-block-start: 2rem;
-    }
-
     #character-folio-root .folio-tag-filter,
     #character-folio-root .folio-sort-control {
         width: 26px;
