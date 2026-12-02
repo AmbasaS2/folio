@@ -555,6 +555,7 @@ test('desktop drawer grows with content and marks the last chat without reservin
         assert.equal(await active.locator('.folio-chat-last').evaluate(el => getComputedStyle(el).color), 'rgb(48, 52, 58)');
         assert.match(await active.evaluate(el => getComputedStyle(el).boxShadow), /inset/);
         assert.equal(await active.evaluate(el => getComputedStyle(el).borderBottomWidth), '0px');
+        assert.notEqual(await active.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.match(await active.locator('.folio-chat-row').getAttribute('aria-label'), /Last opened/i);
         const longRow = drawer.locator('.folio-chat-item').filter({ hasText: longTitle });
         const longGeometry = await longRow.evaluate(node => {
@@ -1261,7 +1262,7 @@ test('the whole information bubble uses the theme tint in every style and preser
             return [...context.getImageData(0, 0, 1, 1).data];
         }, value);
         const mix = (base, accent, percentage) => 'color-mix(in srgb, ' + base + ' ' + (100 - percentage) + '%, ' + accent + ' ' + percentage + '%)';
-        assert.deepEqual(await rgb(light.bg), await rgb(mix('rgba(245,216,187,0.8)', 'rgb(115,90,70)', 12)), 'user-message tint plus theme accent');
+        assert.deepEqual(await rgb(light.bg), await rgb('rgba(180,201,219,0.7)'), 'exact AI message tint and opacity');
         assert.deepEqual(await rgb(light.tagBg), await rgb(mix('rgba(245,216,187,0.8)', 'rgb(115,90,70)', 28)), 'distinct tag fill');
         assert.notEqual(light.bg, light.tagBg);
         assert.equal(light.outline, 'none');
@@ -1292,25 +1293,26 @@ test('the whole information bubble uses the theme tint in every style and preser
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(160, 190, 210)');
         });
         const dark = await check();
-        assert.deepEqual(await rgb(dark.bg), await rgb(mix('rgb(95,65,52)', 'rgb(160,190,210)', 12)), 'theme change needs no listener or rerender');
+        assert.deepEqual(await rgb(dark.bg), await rgb('rgb(52,65,79)'), 'AI-message tint follows live theme changes without rerender');
         assert.deepEqual(await rgb(dark.tagBg), await rgb(mix('rgb(95,65,52)', 'rgb(160,190,210)', 28)));
         assert.equal(dark.tagColor, 'rgb(160, 190, 210)');
         await page.evaluate(() => {
             // ST stores RGB channels even when the color-picker opacity is zero.
             document.documentElement.style.setProperty('--SmartThemeChatTintColor', 'rgba(76, 110, 98, 0)');
             document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgba(124, 87, 65, 0)');
-            document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgb(255, 0, 0)');
+            document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgba(76, 110, 98, 0)');
             document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(200, 200, 200)');
         });
         const transparent = await check();
-        assert.deepEqual(await rgb(transparent.bg), await rgb(mix('rgba(124,87,65,0)', 'rgb(160,190,210)', 12)));
+        assert.deepEqual(await rgb(transparent.bg), await rgb('rgba(76,110,98,0)'));
         assert.deepEqual(await rgb(transparent.tagBg), await rgb(mix('rgba(124,87,65,0)', 'rgb(160,190,210)', 28)));
         await page.evaluate(() => {
             document.documentElement.style.removeProperty('--SmartThemeChatTintColor');
             document.documentElement.style.removeProperty('--SmartThemeUserMesBlurTintColor');
+            document.documentElement.style.removeProperty('--SmartThemeBotMesBlurTintColor');
         });
         const fallback = await check();
-        assert.deepEqual(await rgb(fallback.bg), await rgb(mix('rgb(30,35,40)', 'rgb(160,190,210)', 12)));
+        assert.deepEqual(await rgb(fallback.bg), await rgb('rgb(30,35,40)'));
         assert.deepEqual(await rgb(fallback.tagBg), await rgb(mix('rgb(30,35,40)', 'rgb(160,190,210)', 28)));
         // Representative iRiver palette: very pale user tint and strong border.
         // Test the colors actually painted on the background, not only variable names.
@@ -1318,13 +1320,14 @@ test('the whole information bubble uses the theme tint in every style and preser
             const root = document.documentElement.style;
             root.setProperty('--SmartThemeBlurTintColor', 'rgb(246,249,252)');
             root.setProperty('--SmartThemeUserMesBlurTintColor', 'rgba(238,245,252,0.7)');
+            root.setProperty('--SmartThemeBotMesBlurTintColor', 'rgba(251,253,255,0.7)');
             root.setProperty('--SmartThemeUnderlineColor', 'rgb(46,110,166)');
             root.setProperty('--SmartThemeQuoteColor', 'rgb(108,127,149)');
             root.setProperty('--SmartThemeBodyColor', 'rgb(48,52,58)');
             root.setProperty('--SmartThemeBorderColor', 'rgb(0,0,0)');
         });
         const pale = await check();
-        assert.deepEqual(await rgb(pale.bg), await rgb(mix('rgba(238,245,252,0.7)', 'rgb(46,110,166)', 12)));
+        assert.deepEqual(await rgb(pale.bg), await rgb('rgba(251,253,255,0.7)'));
         assert.deepEqual(await rgb(pale.tagBg), await rgb(mix('rgba(238,245,252,0.7)', 'rgb(46,110,166)', 28)));
         const contrast = await page.evaluate(({ bg, tagBg }) => {
             const c = document.createElement('canvas');
@@ -1337,7 +1340,10 @@ test('the whole information bubble uses the theme tint in every style and preser
             const diff = (a,b) => Math.max(...a.slice(0,3).map((v,i)=>Math.abs(v-b[i])));
             return [diff(base,bubble), diff(bubble,tag)];
         }, pale);
-        assert.ok(contrast[0] >= 15 && contrast[1] >= 15, JSON.stringify(contrast));
+        // The AI tint may intentionally be nearly white or transparent; do
+        // not invent extra contrast in the native card fill. Tags still
+        // need to be distinct from it.
+        assert.ok(contrast[1] >= 15, JSON.stringify(contrast));
         assert.equal(pale.outline, 'none');
         assert.equal(pale.tagBorder, 'rgba(0, 0, 0, 0)');
         const toggle = mobile.locator('[data-folio-appearance="showMemo"]');
@@ -1391,15 +1397,24 @@ test('drawer aligns to the actual desktop chat area, packs the controls and keep
         });
         for (const width of [1600, 1280, 1000]) {
             await page.setViewportSize({ width, height: 850 });
-            await page.waitForFunction(() => Math.abs(document.querySelector('.folio-drawer').getBoundingClientRect().right - document.querySelector('#chat').getBoundingClientRect().right) <= 1);
+            await page.waitForFunction(() => Math.abs(document.querySelector('.folio-drawer').getBoundingClientRect().right - document.querySelector('#chat').getBoundingClientRect().right + 8) <= 1);
             const l = await layout();
-            assert.ok(l.left >= l.hostLeft && Math.abs(l.top - l.hostTop) <= 1 && l.bottom <= l.hostBottom + 1 && l.sameRow && l.gap >= 0 && l.pagerInset <= 15 && l.startInset <= 15, JSON.stringify(l));
+            assert.ok(l.left >= l.hostLeft && Math.abs(l.top - l.hostTop - 8) <= 1 && l.bottom <= l.hostBottom + 1 && l.sameRow && l.gap >= 0 && l.pagerInset <= 15 && l.startInset <= 15, JSON.stringify(l));
             assert.equal(l.overlay, 'rgba(0, 0, 0, 0)');
-            if (width >= 1024) {
-                const rootFont = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-                const expected = Math.min(l.hostRight-l.hostLeft, Math.max(20*rootFont, Math.min(28*rootFont, (l.hostRight-l.hostLeft)*.42)));
-                assert.ok(Math.abs(l.right-l.left-expected) <= 2, JSON.stringify({ l, expected }));
-            }
+            const expected = Math.min(460, l.hostRight-l.hostLeft-16);
+            assert.ok(Math.abs(l.right-l.left-expected) <= 2, JSON.stringify({ l, expected }));
+            const appearance = await drawer.evaluate(el => {
+                const css = getComputedStyle(el);
+                const item = el.querySelector('.folio-chat-item');
+                const row = item.querySelector('.folio-chat-row');
+                return { radius: css.borderTopRightRadius, border: getComputedStyle(item).borderBottomWidth,
+                    minRow: parseFloat(getComputedStyle(row).minHeight),
+                    sortBorder: getComputedStyle(el.querySelector('.folio-drawer-sort-control')).borderTopWidth };
+            });
+            assert.ok(parseFloat(appearance.radius) > 0);
+            assert.equal(appearance.border, '0px');
+            assert.equal(appearance.minRow, 40);
+            assert.equal(appearance.sortBorder, '0px');
         }
         await page.keyboard.press('Tab');
         assert.equal(await page.locator('.folio-chat-search').evaluate(el => document.activeElement === el), true);
