@@ -126,6 +126,7 @@ let activeMenuElement = null;
 let activeMenuCleanup = null;
 let activeListController = null;
 let activeListSequence = 0;
+let drawerCloseRevision = 0;
 let activeDrawerAvatar = '';
 let currentSearch = '';
 const currentTagIds = new Set();
@@ -1375,7 +1376,8 @@ function handleShelfCardAction(event) {
     const character = findCharacterByAvatar(button.closest('.folio-card')?.dataset.avatar);
     if (!character) return;
     if (button.classList.contains('folio-memo-edit')) openMemoEditor(character);
-    else void openCharacterDrawer(character, { resume: button.classList.contains('folio-resume') });
+    else if (button.classList.contains('folio-resume')) void resumeCharacterChat(character, button);
+    else void openCharacterDrawer(character);
 }
 
 function handlePortraitPageBreakpointChange() {
@@ -1424,7 +1426,7 @@ function renderRecentCharacters(ctx, characters, showRecent) {
         button.prepend(createIcon('play'));
         button.addEventListener('click', () => {
             const latest = findCharacterByAvatar(avatar);
-            if (latest) void openCharacterDrawer(latest, { resume: true });
+            if (latest) void resumeCharacterChat(latest, button);
         });
         return button;
     }));
@@ -2130,6 +2132,7 @@ function showDrawer() {
 }
 
 function closeDrawer({ restoreFocus = true } = {}) {
+    drawerCloseRevision += 1;
     activeListSequence += 1;
     activeListController?.abort();
     activeListController = null;
@@ -2165,15 +2168,22 @@ function buildDrawerHeader(character, titleText, { chatSort = false, onChatSortC
         avatarPlaceholder.hidden = false;
     }, { once: true });
     characterBlock.append(avatar, avatarPlaceholder);
+    const title = createElement('h3', 'folio-drawer-title', titleText);
+    title.id = 'folio-drawer-title';
+    title.title = titleText;
+    characterBlock.appendChild(title);
+
+    const close = createElement('button', 'folio-close', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', tr('drawer.close'));
+    close.addEventListener('click', () => closeDrawer());
+    header.append(characterBlock, close);
 
     if (chatSort) {
         const sortControl = createElement('button', 'folio-drawer-sort-control');
         sortControl.type = 'button';
         sortControl.setAttribute('aria-haspopup', 'menu');
         sortControl.setAttribute('aria-label', tr('drawer.sortLabel', titleText));
-        const title = createElement('span', 'folio-drawer-title', titleText);
-        title.id = 'folio-drawer-title';
-        const caret = createChevron('folio-drawer-sort-caret');
         sortControl.title = uiChatSortLabel(currentChatSortMode);
         sortControl.addEventListener('click', () => {
             openMenu({
@@ -2190,8 +2200,8 @@ function buildDrawerHeader(character, titleText, { chatSort = false, onChatSortC
                 })),
             });
         });
-        sortControl.append(title, caret);
-        characterBlock.appendChild(sortControl);
+        sortControl.appendChild(createIcon('sort'));
+        header.insertBefore(sortControl, close);
         header.classList.add('folio-drawer-header-with-search');
 
         // Keep the search in the stable header so filtering never replaces the focused input.
@@ -2213,19 +2223,9 @@ function buildDrawerHeader(character, titleText, { chatSort = false, onChatSortC
             }
         });
         searchWrap.append(searchIcon, search);
-        header.append(characterBlock, searchWrap);
-    } else {
-        const title = createElement('h3', 'folio-drawer-title', titleText);
-        title.id = 'folio-drawer-title';
-        characterBlock.appendChild(title);
-        header.appendChild(characterBlock);
+        header.appendChild(searchWrap);
     }
 
-    const close = createElement('button', 'folio-close', '×');
-    close.type = 'button';
-    close.setAttribute('aria-label', tr('drawer.close'));
-    close.addEventListener('click', () => closeDrawer());
-    header.appendChild(close);
     return header;
 }
 
@@ -2326,7 +2326,11 @@ function renderChatRows(container, character, chats) {
                 row.appendChild(icon);
             }
             row.appendChild(title);
-            if (isLast) row.appendChild(createElement('span', 'folio-chat-last', tr('chat.last')));
+            if (isLast) {
+                const last = createIcon('clock', 'folio-chat-last');
+                last.title = tr('chat.last');
+                row.appendChild(last);
+            }
             const showChatActionMenu = (point, anchor = row) => {
                 openMenu({
                     anchor,
@@ -2394,7 +2398,7 @@ function renderChatRows(container, character, chats) {
                 event.stopPropagation();
                 void requestDeleteChat(character, chat, remove);
             });
-            item.append(row, actions, rename, remove);
+            item.append(row, rename, remove, actions);
             list.appendChild(item);
         }
         content.appendChild(list);
@@ -2406,7 +2410,6 @@ function renderChatRows(container, character, chats) {
     renderPager(pager, currentChatPage, totalPages, page => {
         currentChatPage = page;
         renderChatRows(container, character, safeChats);
-        container.scrollTop = 0;
     }, tr('page.chats'));
     const start = createElement('button', 'folio-button primary folio-start-chat', tr('chat.newChat'));
     start.type = 'button';
@@ -2724,13 +2727,11 @@ async function requestDeleteChat(character, chat, trigger) {
     }
 }
 
-async function openCharacterDrawer(character, { resume = false } = {}) {
+async function openCharacterDrawer(character, { chats, loadError } = {}) {
     if (!folioRuntimeActive || cleaningFolioData || openingChat || !drawerElement || !overlayElement) return;
     const operationRevision = runtimeRevision;
     const avatar = getAvatarKey(character);
     if (!avatar) return;
-    const resumeId = resume ? getResumableChatId(character) : '';
-
     activeListSequence += 1;
     const requestSequence = activeListSequence;
     activeListController?.abort();
@@ -2758,10 +2759,11 @@ async function openCharacterDrawer(character, { resume = false } = {}) {
     drawerElement.replaceChildren(header, body);
     renderDrawerState(body, 'loading', tr('loading.chats'));
     showDrawer();
-    drawerElement.querySelector('.folio-close')?.focus();
+    header.querySelector('.folio-close')?.focus({ preventScroll: true });
 
     try {
-        const loadedChats = await fetchCharacterChats(character, controller.signal);
+        if (loadError) throw loadError;
+        const loadedChats = chats ?? await fetchCharacterChats(character, controller.signal);
         if (
             !isRuntimeCurrent(operationRevision) ||
             controller.signal.aborted ||
@@ -2772,18 +2774,10 @@ async function openCharacterDrawer(character, { resume = false } = {}) {
 
         // An authoritative complete list also retires stale pins from native
         // operations performed while the extension was fully disabled.
-        if (!renamingChat && !deletingChat && !cleaningFolioData && !nativeRenameTasks.has(avatar)) reconcileMissingChatPins(avatar, loadedChats);
-        if (resumeId && loadedChats.some(chat => chat.fileId === resumeId)) {
-            // The verified list is also the fallback when the native default
-            // changes during verification. Avoid a second list request.
-            activeChatState = { character, chats: loadedChats, body };
-            await openExistingChat(character, resumeId, null, { resume: true });
+        if (!chats && !renamingChat && !deletingChat && !cleaningFolioData && !nativeRenameTasks.has(avatar)) {
+            reconcileMissingChatPins(avatar, loadedChats);
         }
-        if (body.isConnected && activeDrawerAvatar === avatar && requestSequence === activeListSequence) {
-            const state = activeChatState;
-            if (state?.body === body && state.chats !== loadedChats) return;
-            if (!body.querySelector('.folio-state.is-error')) renderChatRows(body, character, loadedChats);
-        }
+        renderChatRows(body, character, loadedChats);
     } catch (error) {
         if (controller.signal.aborted || requestSequence !== activeListSequence) return;
         console.error('[Folio] Failed to load character chat filenames:', error);
@@ -2804,9 +2798,50 @@ async function openCharacterDrawer(character, { resume = false } = {}) {
     }
 }
 
+function setChatButtonBusy(button, busy) {
+    if (!(button instanceof HTMLButtonElement)) return;
+    button.disabled = busy;
+    if (busy) button.setAttribute('aria-busy', 'true');
+    else button.removeAttribute('aria-busy');
+}
+
+async function resumeCharacterChat(character, button) {
+    if (!folioRuntimeActive || cleaningFolioData || openingChat || !rootElement?.isConnected) return;
+    const resumeId = getResumableChatId(character);
+    if (!resumeId) return openCharacterDrawer(character);
+
+    const avatar = getAvatarKey(character);
+    const root = rootElement;
+    const revision = runtimeRevision;
+    const requestSequence = ++activeListSequence;
+    activeListController?.abort();
+    const controller = new AbortController();
+    activeListController = controller;
+    const isCurrent = () => isRuntimeCurrent(revision) && root.isConnected &&
+        rootElement === root && !controller.signal.aborted && requestSequence === activeListSequence;
+    setChatButtonBusy(button, true);
+    try {
+        const chats = await fetchCharacterChats(character, controller.signal);
+        if (!isCurrent()) return;
+        if (!renamingChat && !deletingChat && !cleaningFolioData && !nativeRenameTasks.has(avatar)) {
+            reconcileMissingChatPins(avatar, chats);
+        }
+        if (chats.some(chat => chat.fileId === resumeId)) {
+            if (await openExistingChat(character, resumeId, null, { resume: true, isCurrent })) return;
+        }
+        if (isCurrent()) await openCharacterDrawer(character, { chats });
+    } catch (loadError) {
+        if (isCurrent()) await openCharacterDrawer(character, { loadError });
+    } finally {
+        if (activeListController === controller) activeListController = null;
+        setChatButtonBusy(button, false);
+    }
+}
+
 async function startNewCharacterChat(character, button) {
     if (openingChat || deletingChat || renamingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
+    const closeRevision = drawerCloseRevision;
     const avatar = getAvatarKey(character);
     const operationBody = getChatOperationBody(avatar);
     const hadSavedChats = activeChatState && getAvatarKey(activeChatState.character) === avatar
@@ -2823,13 +2858,10 @@ async function startNewCharacterChat(character, button) {
     }
 
     openingChat = true;
-    if (button instanceof HTMLButtonElement) {
-        button.disabled = true;
-        button.setAttribute('aria-busy', 'true');
-    }
+    setChatButtonBusy(button, true);
     try {
         await ctx.selectCharacterById(characterId, { switchMenu: false });
-        if (!isRuntimeCurrent(operationRevision)) return;
+        if (!isRuntimeCurrent(operationRevision) || closeRevision !== drawerCloseRevision) return;
         const selectedContext = context();
         const selectedCharacters = Array.isArray(selectedContext.characters) ? selectedContext.characters : [];
         const selectedCharacter = selectedCharacters[Number(selectedContext.characterId)];
@@ -2857,18 +2889,17 @@ async function startNewCharacterChat(character, button) {
         }
     } finally {
         openingChat = false;
-        if (button instanceof HTMLButtonElement && button.isConnected) {
-            button.disabled = false;
-            button.removeAttribute('aria-busy');
-        }
+        if (button?.isConnected) setChatButtonBusy(button, false);
     }
 }
 
-async function openExistingChat(character, fileId, row, { resume = false } = {}) {
+async function openExistingChat(character, fileId, row, { resume = false, isCurrent } = {}) {
     if (openingChat || deletingChat || renamingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
+    const closeRevision = drawerCloseRevision;
     const avatar = getAvatarKey(character);
     const operationBody = getChatOperationBody(avatar);
+    const canSelect = isCurrent ?? (() => isChatOperationBodyCurrent(operationBody, avatar, operationRevision));
     const ctx = context();
     const characters = Array.isArray(ctx.characters) ? ctx.characters : [];
     const characterId = characters.findIndex(item => getAvatarKey(item) === avatar);
@@ -2884,30 +2915,28 @@ async function openExistingChat(character, fileId, row, { resume = false } = {})
         getAvatarKey(currentCharacter) === avatar &&
         ctx.getCurrentChatId?.() === fileId
     ) {
-        closeDrawer();
-        return;
+        if (!resume) closeDrawer();
+        return true;
     }
 
     openingChat = true;
     let stagedCharacter = null;
     let previousFileId;
     let selectedFile = false;
-    if (row instanceof HTMLButtonElement) {
-        row.disabled = true;
-        row.setAttribute('aria-busy', 'true');
-    }
+    setChatButtonBusy(row, true);
     try {
         await validateExactChatFilename(fileId, ctx);
-        if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
-        let latestCharacterId = context().characters.findIndex(item => getAvatarKey(item) === avatar);
+        if (!canSelect()) return;
+        const currentContext = context();
+        let latestCharacterId = currentContext.characters.findIndex(item => getAvatarKey(item) === avatar);
         if (latestCharacterId < 0) throw new Error('Character not found.');
         // A native character switch loads character.chat immediately. Hydrate
         // a shallow card before selecting and stage the explicit target so
         // the switch reads only that chat body.
-        const switching = String(ctx.characterId) !== String(latestCharacterId) || Boolean(ctx.groupId);
-        if (switching && typeof ctx.unshallowCharacter === 'function') {
-            await ctx.unshallowCharacter(latestCharacterId);
-            if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
+        const switching = String(currentContext.characterId) !== String(latestCharacterId) || Boolean(currentContext.groupId);
+        if (switching && typeof currentContext.unshallowCharacter === 'function') {
+            await currentContext.unshallowCharacter(latestCharacterId);
+            if (!canSelect()) return;
             const current = context();
             latestCharacterId = current.characters.findIndex(item => getAvatarKey(item) === avatar);
             const target = current.characters[latestCharacterId];
@@ -2921,8 +2950,8 @@ async function openExistingChat(character, fileId, row, { resume = false } = {})
         } else if (resume && getResumableChatId(context().characters[latestCharacterId]) !== fileId) {
             return;
         }
-        await ctx.selectCharacterById(latestCharacterId);
-        if (!isRuntimeCurrent(operationRevision)) return;
+        await currentContext.selectCharacterById(latestCharacterId, { switchMenu: false });
+        if (!isRuntimeCurrent(operationRevision) || closeRevision !== drawerCloseRevision) return;
 
         // SillyTavern can decline a character switch while a chat is saving or
         // a group is generating, without returning a success value. Never pass
@@ -2938,7 +2967,7 @@ async function openExistingChat(character, fileId, row, { resume = false } = {})
         selectedContext.saveSettingsDebounced?.();
         if (selectedContext.getCurrentChatId?.() !== fileId) {
             await selectedContext.openCharacterChat(fileId);
-            if (!isRuntimeCurrent(operationRevision)) return;
+            if (!isRuntimeCurrent(operationRevision) || closeRevision !== drawerCloseRevision) return;
         } else if (stagedCharacter) {
             selectedFile = true;
             // Finish with the same native save used by openCharacterChat.
@@ -2948,6 +2977,7 @@ async function openExistingChat(character, fileId, row, { resume = false } = {})
         sessionRecentByAvatar.set(avatar, Date.now());
         if (saveDeletedLastReplacement(avatar, '')) selectedContext.saveSettingsDebounced?.();
         if (isRuntimeCurrent(operationRevision)) closeDrawer({ restoreFocus: false });
+        return true;
     } catch (error) {
         console.error('[Folio] Failed to open chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
@@ -2960,10 +2990,7 @@ async function openExistingChat(character, fileId, row, { resume = false } = {})
                 || current?.getCurrentChatId?.() !== fileId) stagedCharacter.chat = previousFileId;
         }
         openingChat = false;
-        if (row instanceof HTMLButtonElement && row.isConnected) {
-            row.disabled = false;
-            row.removeAttribute('aria-busy');
-        }
+        if (row?.isConnected) setChatButtonBusy(row, false);
     }
 }
 
@@ -2980,7 +3007,7 @@ function openMemoEditor(character) {
 
     drawerElement.replaceChildren();
     drawerElement.appendChild(buildDrawerHeader(character, tr('memo.title', getCharacterName(character))));
-    const body = createElement('div', 'folio-drawer-body');
+    const body = createElement('div', 'folio-drawer-body folio-memo-body');
     const editor = createElement('form', 'folio-memo-editor');
     const input = createElement('textarea', 'folio-memo-input');
     input.maxLength = NOTE_LIMIT;

@@ -81,7 +81,11 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false,
             Popup: { show: { input: async () => host.nextName, confirm: async () => host.confirm, text: async (...args) => stats.notices.push(args) } },
             POPUP_RESULT: { AFFIRMATIVE: 1 },
             getCurrentChatId: () => chatId,
-            selectCharacterById: async id => { stats.selections.push(id); if (!window.host.refuseSelection) ctx.characterId = id; },
+            selectCharacterById: async id => {
+                stats.selections.push(id);
+                if (window.host.beforeSelection) await window.host.beforeSelection;
+                if (!window.host.refuseSelection) ctx.characterId = id;
+            },
             openCharacterChat: async id => { stats.opened.push(id); chatId = id; },
             executeSlashCommandsWithOptions: async command => stats.commands.push(command),
         };
@@ -426,6 +430,126 @@ test('mobile pin badges stay outside portraits across card styles and list view'
         assert.equal(await root.getAttribute('data-view'), 'list');
         await checkPin('list');
         assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
+test('the 320px toolbar and settings fit without covering the shelf search', async () => {
+    const f = await fixture({ width: 320, count: 260 });
+    const { page } = f;
+    try {
+        const header = page.locator('.folio-header');
+        assert.equal(await header.getByRole('heading').allTextContents().then(titles => titles.join('')), 'Folio');
+        const layout = await header.evaluate(node => {
+            const search = node.querySelector('.folio-search-wrap');
+            const shell = node.querySelector('.folio-filter-controls');
+            const buttons = [...node.querySelectorAll('.folio-tag-filter, .folio-sort-control, .folio-view-button')];
+            const searchRect = search.getBoundingClientRect();
+            const right = (shell ?? node).getBoundingClientRect().right;
+            return {
+                searchWidth: searchRect.width,
+                icon: search.querySelectorAll('.fa-magnifying-glass').length,
+                simpleSearch: search.querySelector('input')?.type === 'search' && search.children.length === 2,
+                controls: buttons.map(button => {
+                    const rect = button.getBoundingClientRect();
+                    return rect.left >= searchRect.right - 1 && rect.right <= right + 1;
+                }),
+            };
+        });
+        assert.ok(layout.searchWidth >= 125 && layout.simpleSearch);
+        assert.equal(layout.icon, 1);
+        assert.deepEqual(layout.controls, [true, true, true, true]);
+
+        for (const fieldset of await page.locator('.folio-device-settings').all()) {
+            const fits = await fieldset.evaluate(node => {
+                const parent = node.getBoundingClientRect();
+                return [...node.querySelectorAll('select')].every(select => {
+                    const bounds = select.getBoundingClientRect();
+                    return bounds.left >= parent.left && bounds.right <= parent.right && bounds.width > 60;
+                });
+            });
+            assert.ok(fits);
+        }
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
+test('a visible top-left host balance badge clears the Folio title without moving the toolbar', async () => {
+    const f = await fixture({ width: 320 });
+    const { page } = f;
+    try {
+        const title = page.locator('.folio-title');
+        const search = page.locator('.folio-search-wrap');
+        const before = await title.boundingBox();
+        const beforeSearch = await search.boundingBox();
+        await page.evaluate(() => {
+            const chat = document.getElementById('chat');
+            const host = document.createElement('div');
+            host.id = 'sheld';
+            chat.before(host);
+            host.appendChild(chat);
+            const badge = document.createElement('button');
+            badge.id = 'stng_badge';
+            badge.className = 'stng-badge-top stng-badge-left';
+            badge.style.cssText = 'position:absolute;left:8px;top:10px;width:106px;height:28px';
+            host.appendChild(badge);
+        });
+        const moved = await title.boundingBox();
+        const badge = await page.locator('#stng_badge').boundingBox();
+        assert.ok(moved.x >= badge.x + badge.width);
+        assert.equal(moved.y, before.y);
+        assert.deepEqual(await search.boundingBox(), beforeSearch);
+        await page.locator('#stng_badge').evaluate(node => { node.style.display = 'none'; });
+        assert.deepEqual(await title.boundingBox(), before);
+    } finally { await f.close(); }
+});
+
+test('desktop drawer grows with content and marks the last chat without reserving an action column', async () => {
+    const exactTitle = 'char1 Chat 1';
+    const longTitle = 'A long imported filename should wrap without crowding the chat row actions';
+    const f = await fixture({ width: 1100, settings: { chatPageSize: 20 }, files: {
+        'char0.png': [],
+        'char1.png': [exactTitle, longTitle],
+        'char2.png': Array.from({ length: 20 }, (_, i) => 'Archived chat ' + (i + 1)),
+    } });
+    const { page } = f;
+    try {
+        const drawer = page.locator('.folio-drawer');
+        const close = async () => page.locator('.folio-close').click();
+        await f.select('char0.png');
+        await drawer.locator('.folio-start-chat').waitFor();
+        const emptyHeight = (await drawer.boundingBox()).height;
+        await close();
+
+        await f.select('char1.png');
+        await drawer.locator('.folio-chat-row').last().waitFor();
+        const shortHeight = (await drawer.boundingBox()).height;
+        const active = drawer.locator('.folio-chat-item.is-last');
+        assert.equal(await active.locator('.folio-chat-title').textContent(), exactTitle);
+        assert.equal(await active.locator('.folio-chat-last.fa-clock').getAttribute('aria-hidden'), 'true');
+        assert.match(await active.locator('.folio-chat-row').getAttribute('aria-label'), /Last opened/i);
+        const longRow = drawer.locator('.folio-chat-item').filter({ hasText: longTitle });
+        const longGeometry = await longRow.evaluate(node => {
+            const bounds = node.querySelector('.folio-chat-title').getBoundingClientRect();
+            const menu = node.querySelector('.folio-chat-more').getBoundingClientRect();
+            return { gap: menu.left - bounds.right, titleWidth: bounds.width, rowWidth: node.clientWidth };
+        });
+        assert.ok(longGeometry.gap >= -1 && longGeometry.titleWidth >= longGeometry.rowWidth - 65);
+        assert.ok(shortHeight > emptyHeight && shortHeight < 350);
+        await longRow.hover();
+        const hoverGap = await longRow.evaluate(node => {
+            const title = node.querySelector('.folio-chat-title').getBoundingClientRect();
+            const rename = node.querySelector('.folio-chat-rename').getBoundingClientRect();
+            return rename.left - title.right;
+        });
+        assert.ok(hoverGap >= -1, 'quick actions stay outside the title when shown');
+        await close();
+
+        await f.select('char2.png');
+        await drawer.locator('.folio-chat-row').last().waitFor();
+        assert.ok((await drawer.boundingBox()).height > shortHeight);
+        const scrolls = await drawer.locator('.folio-chat-content').evaluate(node => node.scrollHeight > node.clientHeight);
+        assert.ok(scrolls);
+        assert.equal((await f.requests()).length, 3);
     } finally { await f.close(); }
 });
 
@@ -865,6 +989,69 @@ test('resume verifies the persisted exact chat ID, and a missing or changed ID f
         assert.deepEqual(await page.evaluate(() => host.stats.opened), ['char0 Chat 1']);
         assert.deepEqual((await f.requests()).filter(r => r.path === '/api/characters/chats').map(r => r.body.avatar_url),
             ['char0.png', 'char1.png', 'char2.png']);
+    } finally { await f.close(); }
+});
+
+test('resume confirms the exact chat without showing a drawer or starting duplicate work', async () => {
+    const f = await fixture({ defer: true });
+    const { page } = f;
+    try {
+        const resume = page.locator('[data-avatar="char1.png"] .folio-resume');
+        await resume.click();
+        await page.waitForFunction(() => host.pending.length === 1);
+        assert.equal(await resume.getAttribute('aria-busy'), 'true');
+        assert.equal(await page.locator('#character-folio-overlay').isVisible(), false);
+        await resume.evaluate(button => button.click());
+        assert.equal(await page.evaluate(() => host.pending.length), 1);
+
+        await page.evaluate(() => host.resolve(0, host.chats('char1.png')));
+        await page.waitForFunction(() => host.stats.opened.length === 1);
+        assert.deepEqual(await page.evaluate(() => host.stats.opened), ['char1 Chat 1']);
+        assert.equal(await page.locator('#character-folio-overlay').isVisible(), false);
+        assert.equal((await f.requests()).filter(request => request.path === '/api/characters/chats').length, 1);
+    } finally { await f.close(); }
+});
+
+test('opening then closing a list cancels both it and an earlier resume', async () => {
+    const f = await fixture({ defer: true });
+    const { page } = f;
+    try {
+        await page.locator('[data-avatar="char1.png"] .folio-resume').click();
+        await page.waitForFunction(() => host.pending.length === 1);
+        await f.select('char2.png');
+        await page.waitForFunction(() => host.pending.length === 2);
+        await page.locator('.folio-close').click();
+        assert.deepEqual(await page.evaluate(() => host.pending.map(request => request.signal.aborted)), [true, true]);
+
+        await page.evaluate(() => {
+            host.resolve(1, host.chats('char2.png'));
+            host.resolve(0, host.chats('char1.png'));
+        });
+        await f.tick();
+        assert.equal(await page.locator('#character-folio-overlay').isVisible(), false);
+        assert.deepEqual(await page.evaluate(() => host.stats.opened), []);
+    } finally { await f.close(); }
+});
+
+test('closing the drawer during native selection prevents a later explicit chat open', async () => {
+    const f = await fixture();
+    const { page } = f;
+    try {
+        await f.select('char1.png');
+        const row = page.locator('.folio-chat-row').first();
+        await row.waitFor();
+        await page.evaluate(() => {
+            host.beforeSelection = new Promise(resolve => { host.finishSelection = resolve; });
+        });
+        await row.click();
+        await page.waitForFunction(() => host.stats.selections.length === 1);
+        await page.locator('.folio-close').click();
+        await page.evaluate(() => host.finishSelection());
+        await page.waitForFunction(() => host.ctx.characterId === 1);
+        await f.tick();
+
+        assert.deepEqual(await page.evaluate(() => host.stats.opened), []);
+        assert.equal(await page.locator('#character-folio-overlay').isVisible(), false);
     } finally { await f.close(); }
 });
 
