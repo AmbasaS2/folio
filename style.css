@@ -138,7 +138,7 @@
     min-width: 0;
     margin-inline-start: auto;
     align-items: center;
-    gap: 1px;
+    gap: 6px;
     color: var(--folio-muted);
 }
 
@@ -1233,6 +1233,26 @@
     transform: translateY(-50%);
 }
 
+/* Shelf filters size to their labels, not a fixed 11rem minimum. */
+.folio-menu-filter {
+    min-width: 0;
+    max-width: min(15rem, calc(100vw - 24px));
+    grid-template-columns: minmax(0, 1fr);
+    padding: 3px;
+}
+
+.folio-menu-filter .folio-menu-item {
+    min-width: 0;
+    min-height: 30px;
+    padding: 5px 20px 5px 7px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.folio-menu-filter .folio-menu-item.is-selected::after {
+    right: 5px;
+}
+
 .folio-menu-compact {
     min-width: 0;
     padding: 3px;
@@ -1392,6 +1412,14 @@
 
     #character-folio-root .folio-title {
         font-size: 16px;
+    }
+
+    .folio-filter-controls {
+        gap: 1px;
+    }
+
+    .folio-menu-filter .folio-menu-item {
+        min-height: 36px;
     }
 
     .folio-search-wrap {

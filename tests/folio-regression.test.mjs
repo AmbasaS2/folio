@@ -1184,7 +1184,8 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             assert.ok(Math.abs(layout.titleMiddle - layout.rowMiddle) <= 1, 'same row');
             assert.ok(layout.headerHeight <= 28 && layout.controlsInRow, 'no second toolbar row');
             assert.ok(layout.searchWidth >= 54 && layout.searchWidth <= (width < 608 ? 104 : 128), 'search width is bounded');
-            assert.ok(layout.tagSortGap >= -1 && layout.tagSortGap <= 2, 'tag and sort have at most 2px separation');
+            if (width < 608) assert.ok(layout.tagSortGap >= -1 && layout.tagSortGap <= 2, 'compact mobile gap');
+            else assert.ok(layout.tagSortGap >= 5 && layout.tagSortGap <= 7, 'desktop controls have breathing room');
             if (width < 608) assert.ok(layout.tagSortDistance <= 23, 'compact adjacent mobile icons');
             assert.ok(layout.right <= layout.headerRight + 1);
             assert.equal(layout.height, 27);
@@ -1346,5 +1347,35 @@ test('drawer aligns to the actual desktop chat area, packs the controls and keep
         await page.keyboard.press('Escape');
         assert.equal(await drawer.isVisible(), false);
         assert.equal((await f.requests()).length, 1);
+    } finally { await f.close(); }
+});
+
+test('tag and sort menus fit their labels and remain anchored within the viewport', async () => {
+    const f = await fixture({ width: 1000, count: 37 });
+    const { page } = f;
+    try {
+        for (const width of [1000, 393, 320]) {
+            await page.setViewportSize({ width, height: 850 });
+            for (const selector of ['.folio-tag-filter', '.folio-sort-control']) {
+                const trigger = page.locator(selector);
+                await trigger.click();
+                const menu = page.locator('.folio-menu-filter');
+                await menu.waitFor();
+                const layout = await menu.evaluate(el => {
+                    const r = el.getBoundingClientRect();
+                    const a = el.folioAnchor.getBoundingClientRect();
+                    return { width: r.width, left: r.left, right: r.right, anchorRight: a.right,
+                        min: getComputedStyle(el).minWidth,
+                        fits: [...el.querySelectorAll('button')].every(b => b.scrollWidth <= b.clientWidth + 1) };
+                });
+                assert.equal(layout.min, '0px');
+                assert.ok(layout.width > 40 && layout.width < 176, JSON.stringify(layout));
+                assert.ok(layout.left >= 11 && layout.right <= width - 11 && layout.fits, JSON.stringify(layout));
+                assert.ok(Math.abs(layout.right - Math.max(12 + layout.width, Math.min(layout.anchorRight, width - 12))) <= 2, JSON.stringify(layout));
+                await page.keyboard.press('Escape');
+                assert.equal(await menu.count(), 0);
+            }
+        }
+        assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }
 });

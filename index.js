@@ -1031,7 +1031,9 @@ function positionMenu(menu, anchor, point) {
 
     if (!Number.isFinite(left) || !Number.isFinite(top)) {
         const anchorRect = anchor instanceof Element ? anchor.getBoundingClientRect() : null;
-        left = anchorRect?.left ?? viewportPadding;
+        left = anchorRect
+            ? (menu.classList.contains('folio-menu-filter') ? anchorRect.right - menuRect.width : anchorRect.left)
+            : viewportPadding;
         top = (anchorRect?.bottom ?? viewportPadding) + 6;
         if (top + menuRect.height > window.innerHeight - viewportPadding && anchorRect) {
             top = anchorRect.top - menuRect.height - 6;
@@ -1044,11 +1046,12 @@ function positionMenu(menu, anchor, point) {
     menu.style.top = `${Math.round(top)}px`;
 }
 
-function openMenu({ anchor = null, point = null, label = tr('menu.default'), items = [], closeOnSelect = true, compact = false } = {}) {
+function openMenu({ anchor = null, point = null, label = tr('menu.default'), items = [], closeOnSelect = true, compact = false, filterMenu = false } = {}) {
     closeMenu();
     if (!folioRuntimeActive || cleaningFolioData || !items.length) return;
 
     const menu = createElement('div', compact ? 'folio-menu folio-menu-compact' : 'folio-menu');
+    if (filterMenu) menu.classList.add('folio-menu-filter');
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', label);
     menu.folioAnchor = anchor;
@@ -1618,6 +1621,7 @@ function buildRoot() {
     sortControl.addEventListener('click', () => {
         openMenu({
             anchor: sortControl,
+            filterMenu: true,
             label: tr('sort.characterLabel'),
             items: SORT_OPTIONS.map(option => ({
                 label: uiSortLabel(option.value),
@@ -1663,6 +1667,7 @@ function buildRoot() {
         }
         openMenu({
             anchor: tagButton,
+            filterMenu: true,
             label: tr('filter.tagMenu'),
             closeOnSelect: false,
             items: [
@@ -2207,6 +2212,7 @@ function buildDrawerHeader(character, titleText, { chatSort = false, onChatSortC
         sortControl.addEventListener('click', () => {
             openMenu({
                 anchor: sortControl,
+                filterMenu: true,
                 label: tr('drawer.sortLabel', titleText),
                 items: CHAT_SORT_OPTIONS.map(option => ({
                     label: uiChatSortLabel(option.value),
