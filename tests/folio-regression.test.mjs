@@ -538,6 +538,8 @@ test('desktop drawer grows with content and marks the last chat without reservin
         const active = drawer.locator('.folio-chat-item.is-last');
         assert.equal(await active.locator('.folio-chat-title').textContent(), exactTitle);
         assert.equal(await active.locator('.folio-chat-last.fa-clock').getAttribute('aria-hidden'), 'true');
+        assert.match(await active.evaluate(el => getComputedStyle(el).boxShadow), /inset/);
+        assert.equal(await active.evaluate(el => getComputedStyle(el).borderBottomWidth), '0px');
         assert.match(await active.locator('.folio-chat-row').getAttribute('aria-label'), /Last opened/i);
         const longRow = drawer.locator('.folio-chat-item').filter({ hasText: longTitle });
         const longGeometry = await longRow.evaluate(node => {
@@ -1337,13 +1339,13 @@ test('drawer aligns to the actual desktop chat area, packs the controls and keep
             const start = el.querySelector('.folio-start-chat').getBoundingClientRect();
             return { right: r.right, left: r.left, top: r.top, bottom: r.bottom, hostTop: host.top, hostBottom: host.bottom, hostRight: host.right, hostLeft: host.left,
                 sameRow: controls.every(b => Math.abs((b.top+b.bottom)/2-(controls[0].top+controls[0].bottom)/2) <= 1),
-                gap: start.left-pager.right, overlay: getComputedStyle(el.parentElement).backgroundColor };
+                gap: start.left-pager.right, pagerInset: pager.left-r.left, startInset: r.right-start.right, overlay: getComputedStyle(el.parentElement).backgroundColor };
         });
         for (const width of [1280, 1000]) {
             await page.setViewportSize({ width, height: 850 });
             await page.waitForFunction(() => Math.abs(document.querySelector('.folio-drawer').getBoundingClientRect().right - document.querySelector('#chat').getBoundingClientRect().right) <= 1);
             const l = await layout();
-            assert.ok(l.left >= l.hostLeft && Math.abs(l.top - l.hostTop) <= 1 && l.bottom <= l.hostBottom + 1 && l.sameRow && l.gap >= 0 && l.gap <= 5, JSON.stringify(l));
+            assert.ok(l.left >= l.hostLeft && Math.abs(l.top - l.hostTop) <= 1 && l.bottom <= l.hostBottom + 1 && l.sameRow && l.gap >= 0 && l.pagerInset <= 15 && l.startInset <= 15, JSON.stringify(l));
             assert.equal(l.overlay, 'rgba(0, 0, 0, 0)');
         }
         await page.keyboard.press('Tab');
