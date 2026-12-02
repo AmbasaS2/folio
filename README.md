@@ -8,11 +8,11 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 ## 📸 Screenshots
 
 <p align="center">
-  <a href="assets/readme/guides/preview.webp"><img src="assets/readme/guides/preview.webp" alt="캐릭터 선반 / Character shelf" width="640" /></a>
+  <a href="assets/readme/1.6.0/en/preview.webp"><img src="assets/readme/1.6.0/en/preview.webp" alt="Character shelf" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/guides/mobile.webp"><img src="assets/readme/guides/mobile.webp" alt="모바일 선반 / Mobile shelf" width="640" /></a>
+  <a href="assets/readme/1.6.0/en/mobile.webp"><img src="assets/readme/1.6.0/en/mobile.webp" alt="Mobile character shelf" width="390" /></a>
 </p>
 
 ## 📥 Installation
@@ -32,15 +32,15 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 
 **Open the welcome screen → find a character → click the portrait or name → choose an existing chat or start a new one**
 
-The welcome shelf is built from the character list SillyTavern has already loaded. A character's chat filenames are requested only after you explicitly open that character's chat drawer.
+The welcome shelf is built from the character list SillyTavern has already loaded. A character's chat filenames are requested only when you open that character's chat drawer or choose to resume a chat.
 
 ## 🗂️ Character shelf
 
 <p align="center">
-  <a href="assets/readme/guides/shelf.webp"><img src="assets/readme/guides/shelf.webp" alt="캐릭터 선반 조작 / Character shelf controls" width="640" /></a>
+  <a href="assets/readme/1.6.0/en/shelf.webp"><img src="assets/readme/1.6.0/en/shelf.webp" alt="Character shelf in list view" width="640" /></a>
 </p>
 
-Each character card shows the portrait, name, assigned SillyTavern tags, and an optional personal note.
+Each character card shows the portrait and name. Use the display options to show or hide tags and personal notes.
 
 
 
@@ -53,7 +53,7 @@ Each character card shows the portrait, name, assigned SillyTavern tags, and an 
 | **Click a portrait or name** | Opens that character's chat drawer. |
 | **Resume button** | Checks the saved filename for that character's last chat, then opens the exact match. If the file is missing, the drawer shows the available chats. |
 | **Long-press or right-click a portrait** | Pins the character to the top of the shelf or removes the pin. Pinned characters stay above the selected sort order. |
-| **Click the note area** | Adds or edits a short note of up to 100 characters. Cards normally show up to three lines, or four when there is no tag row. |
+| **Click the note area** | Adds or edits a short note of up to 100 characters. The note preview shows up to two lines. |
 | **Page controls** | Moves between character pages when the filtered results exceed the selected page size. |
 
 The recent-chat and chat-volume sort modes use only metadata already present in SillyTavern's loaded character records. Chat volume is based on the loaded chat-size metadata, not the number of chat rooms, and Folio does not scan individual chat files.
@@ -62,20 +62,20 @@ Portraits are loaded as they approach the visible area. If a portrait cannot be 
 
 ## 💬 Character chat drawer
 
-Clicking a character opens a drawer containing that character's saved chat filenames.
+Clicking a character opens a drawer containing that character's saved chat filenames. The drawer opens from the right on desktop and from the bottom on mobile.
 
 <p align="center">
-  <a href="assets/readme/guides/drawer.webp"><img src="assets/readme/guides/drawer.webp" alt="채팅 서랍 / Chat drawer" width="640" /></a>
+  <a href="assets/readme/1.6.0/en/drawer.webp"><img src="assets/readme/1.6.0/en/drawer.webp" alt="Mobile chat drawer" width="390" /></a>
 </p>
 
 | Control or action | What it does |
 |---|---|
 | **Character name / sort menu** | Sorts chat titles ascending or descending, with pinned chats always at the top. |
 | **Search chat titles** | Filters already-loaded chat titles for the selected character without scanning messages or making requests on each keystroke. |
-| **Click a chat title** | Opens the selected chat through SillyTavern. |
-| **Long-press or right-click a chat title** | Opens pin/unpin, rename, and delete actions. Pinned chats are stored per character; pins follow renames and are removed when chats are deleted. |
-| **Desktop hover or keyboard focus on a chat row** | Reveals the pencil (rename) and trash-can (delete) buttons together. Deletion requires confirmation. Touch devices use the long-press menu instead. |
-| **New Chat** | Selects the character and starts a new chat. |
+| **Click a chat title** | Opens the selected chat through SillyTavern. The last chat is marked **Last opened** when it appears in the list. |
+| **More (⋯), long-press, or right-click a chat title** | Opens pin/unpin, rename, and delete actions. Pinned chats are stored per character; pins follow renames and are removed when chats are deleted. |
+| **Desktop hover or keyboard focus on a chat row** | Reveals the pencil (rename) and trash-can (delete) buttons together. Deletion requires confirmation. On touch devices, use **More (⋯)** or long-press a chat title. |
+| **Start new chat** | Selects the character and starts a new chat. |
 | **Page controls** | Moves between chat pages when the list exceeds the selected page size. |
 
 Renaming requires a non-empty name and will not overwrite another chat with the same name. Deleted chats cannot be recovered, so Folio always asks for confirmation first.
@@ -85,22 +85,22 @@ Renaming requires a non-empty name and will not overwrite another chat with the 
 Configure Folio under **Extensions → Folio**.
 
 <p align="center">
-  <a href="assets/readme/guides/settings.webp"><img src="assets/readme/guides/settings.webp" alt="배치 설정 / Layout settings" width="640" /></a>
-  <br /><sub>Folio 1.5 settings · test environment</sub>
+  <a href="assets/readme/1.6.0/en/settings.webp"><img src="assets/readme/1.6.0/en/settings.webp" alt="Folio desktop and mobile settings" width="640" /></a>
+  <br /><sub>Folio 1.6 settings · test environment</sub>
 </p>
 
 | Setting | Options and behavior |
 |---|---|
 | **Enable Folio** | Shows or hides Folio on the welcome screen. |
 | **Portrait quality** | Uses low-quality thumbnails or high-quality original portraits. |
-| **Portrait ratio** | Displays portraits vertically at 2:3 or as squares at 1:1. |
+| **Portrait ratio** | Uses 2:3 for Basic and Portrait cards and 4:5 for Minimal cards. Square sets all three styles to 1:1. |
 | **Desktop / Mobile** | Each device remembers its selected style, view, and style-specific columns and display options. Recommended desktop/mobile columns are **4/2** for Basic, **5/3** for Minimal, and **3/2** for Portrait. Saved horizontal counts carry over to Basic. |
 | **Vertical rows** | Choose 1–8 rows, with 4 as the default. Page size is columns × rows. The mobile profile applies up to 38rem viewport width. |
-| **Display options** | Choose whether to display notes, tags, resume buttons, and a row of recent chats. The recent row is off by default and uses loaded character metadata. |
+| **Display options** | Choose whether to display notes, tags, resume buttons, and a row of recent chats. The recent row is off by default. It uses loaded character metadata and lets you resume a recent chat. |
 | **Chats per page** | Shows 5, 10, 15, or 20 chats per page. The default is 10. |
 | **Font size** | Adjusts Folio's content text from 80% to 150%. |
 | **Corners** | Switches between sharp and rounded corners. |
-| **Clean up setting data** | Deletes Folio's stored settings after confirmation and returns its saved preferences to the defaults. Characters and chats are not deleted. |
+| **Clean up saved data** | Deletes Folio's stored settings after confirmation and returns its saved preferences to the defaults. Characters and chats are not deleted. |
 
 For a large character library or lighter mobile use, the low-quality thumbnail option is recommended. Choose high-quality originals when portrait sharpness matters more than loading weight.
 
@@ -117,7 +117,7 @@ Folio does not change SillyTavern's **Recent Chats** settings or make the base w
 | Stage | Data Folio uses |
 |---|---|
 | **Welcome shelf** | SillyTavern's already-loaded character array and the metadata on those character records. No chat-list request is made. |
-| **After a character click** | Only that character's chat filenames are requested for the drawer. |
+| **After opening a drawer or choosing Resume** | Folio requests chat filenames only for the selected character. |
 | **Not fetched or parsed by Folio** | Chat JSONL contents, message previews, per-chat statistics, file sizes, and timestamps. |
 
 Explicit rename/delete actions verify the affected character’s filenames before updating pins. Native chat changes synchronize only relevant pins or an already-open drawer; no polling or library-wide scan is used. A settings reset checks the saved result once and preserves the in-memory data if confirmation fails.
@@ -130,7 +130,7 @@ Opening a selected chat is handed back to SillyTavern's normal chat-opening flow
 - Search, tag filters, and the current page are retained when returning from a chat during the same session.
 - Search text, selected tag filters, and the current page are temporary view state and are not persisted.
 - Folio does not make copies of chat messages or create its own chat-content database.
-- **Clean up setting data** removes Folio's saved settings, sort choices, pins, and notes and restores the defaults. It does not delete character cards or chat files.
+- **Clean up saved data** removes Folio's saved settings, sort choices, pins, and notes and restores the defaults. It does not delete character cards or chat files.
 
 ---
 
@@ -144,11 +144,11 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 ## 📸 화면
 
 <p align="center">
-  <a href="assets/readme/guides/preview.webp"><img src="assets/readme/guides/preview.webp" alt="캐릭터 선반 / Character shelf" width="640" /></a>
+  <a href="assets/readme/1.6.0/ko/preview.webp"><img src="assets/readme/1.6.0/ko/preview.webp" alt="캐릭터 선반" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/guides/mobile.webp"><img src="assets/readme/guides/mobile.webp" alt="모바일 선반 / Mobile shelf" width="640" /></a>
+  <a href="assets/readme/1.6.0/ko/mobile.webp"><img src="assets/readme/1.6.0/ko/mobile.webp" alt="모바일 캐릭터 선반" width="390" /></a>
 </p>
 
 ## 📥 설치 방법
@@ -168,15 +168,15 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 **시작 화면 열기 → 캐릭터 찾기 → 초상화나 이름 누르기 → 기존 채팅을 열거나 새 대화 시작하기**
 
-시작 화면의 캐릭터 선반은 SillyTavern이 이미 불러온 캐릭터 목록으로 만듭니다. 캐릭터의 채팅 파일명은 사용자가 해당 캐릭터의 채팅 서랍을 직접 열었을 때만 요청합니다.
+시작 화면의 캐릭터 선반은 SillyTavern이 이미 불러온 캐릭터 목록으로 만듭니다. 캐릭터의 채팅 파일명은 해당 캐릭터의 채팅 서랍을 직접 열거나 이어하기를 선택했을 때만 요청합니다.
 
 ## 🗂️ 캐릭터 선반
 
 <p align="center">
-  <a href="assets/readme/guides/shelf.webp"><img src="assets/readme/guides/shelf.webp" alt="캐릭터 선반 조작 / Character shelf controls" width="640" /></a>
+  <a href="assets/readme/1.6.0/ko/shelf.webp"><img src="assets/readme/1.6.0/ko/shelf.webp" alt="목록 보기로 전환한 캐릭터 선반" width="640" /></a>
 </p>
 
-각 캐릭터 카드에는 초상화, 이름, SillyTavern에 지정된 태그와 선택적으로 작성한 개인 메모가 표시됩니다.
+각 캐릭터 카드에는 초상화와 이름이 표시됩니다. 표시 옵션에서 태그와 개인 메모를 켜거나 끌 수 있습니다.
 
 
 
@@ -189,7 +189,7 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 | **이어하기 버튼** | 해당 캐릭터의 마지막 채팅 파일명을 확인한 뒤 열어 줍니다. 파일이 사라졌다면 서랍에 남아 있는 채팅 목록을 표시합니다. |
 | **초상화 또는 이름 클릭** | 해당 캐릭터의 채팅 서랍을 엽니다. |
 | **초상화 길게 누르기 또는 우클릭** | 캐릭터를 선반 상단에 고정하거나 고정을 해제합니다. 고정한 캐릭터는 선택한 정렬 순서보다 위에 유지됩니다. |
-| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 카드에는 보통 최대 3줄, 태그 줄이 없으면 최대 4줄까지 표시됩니다. |
+| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 메모는 카드에서 최대 2줄까지 표시됩니다. |
 | **페이지 버튼** | 필터링한 결과가 설정한 페이지당 개수를 넘으면 캐릭터 페이지를 이동합니다. |
 
 최근 대화순과 대화량 많은 순은 SillyTavern이 이미 불러온 캐릭터 정보 안의 메타데이터만 사용합니다. 대화량은 채팅방 개수가 아니라 이미 불러온 채팅 크기 정보를 기준으로 하며, 개별 채팅 파일을 훑어보지 않습니다.
@@ -198,19 +198,19 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## 💬 캐릭터 채팅 서랍
 
-캐릭터를 누르면 그 캐릭터에게 저장된 채팅 파일명이 서랍에 표시됩니다.
+캐릭터를 누르면 그 캐릭터에게 저장된 채팅 파일명이 서랍에 표시됩니다. PC에서는 오른쪽에서, 모바일에서는 아래쪽에서 서랍이 열립니다.
 
 <p align="center">
-  <a href="assets/readme/guides/drawer.webp"><img src="assets/readme/guides/drawer.webp" alt="채팅 서랍 / Chat drawer" width="640" /></a>
+  <a href="assets/readme/1.6.0/ko/drawer.webp"><img src="assets/readme/1.6.0/ko/drawer.webp" alt="모바일 채팅 서랍" width="390" /></a>
 </p>
 
 | 조작 | 기능 |
 |---|---|
 | **캐릭터 이름 / 정렬 메뉴** | 채팅 제목을 오름차순 또는 내림차순으로 정렬하고, 고정한 채팅방은 맨 위에 표시합니다. |
 | **채팅방 이름 검색** | 선택한 캐릭터의 이미 불러온 채팅방 이름을 검색합니다. 입력할 때 새 파일을 열거나 추가 요청을 보내지 않습니다. |
-| **채팅 제목 클릭** | 선택한 채팅을 SillyTavern에서 엽니다. |
-| **채팅 제목 길게 누르기 또는 우클릭** | **상단 고정·고정 해제**, 이름 바꾸기, 삭제 메뉴를 엽니다. 고정은 캐릭터별로 저장하고 이름을 바꾸면 따라가며, 채팅방을 삭제하면 고정도 정리합니다. |
-| **데스크톱에서 채팅에 마우스를 올리거나 키보드 포커스 이동** | 연필(이름 변경)과 휴지통(삭제) 버튼이 함께 나타납니다. 삭제는 확인 후 진행합니다. 터치 기기에서는 기존 길게 누르기 메뉴를 사용합니다. |
+| **채팅 제목 클릭** | 선택한 채팅을 SillyTavern에서 엽니다. 마지막 채팅이 목록에 있으면 **마지막 대화** 표시가 붙습니다. |
+| **더보기(⋯), 채팅 제목 길게 누르기 또는 우클릭** | **상단 고정·고정 해제**, 이름 바꾸기, 삭제 메뉴를 엽니다. 고정은 캐릭터별로 저장하고 이름을 바꾸면 따라가며, 채팅방을 삭제하면 고정도 정리합니다. |
+| **데스크톱에서 채팅에 마우스를 올리거나 키보드 포커스 이동** | 연필(이름 변경)과 휴지통(삭제) 버튼이 함께 나타납니다. 삭제는 확인 후 진행합니다. 터치 기기에서는 **더보기(⋯)**를 누르거나 채팅 제목을 길게 누릅니다. |
 | **새 대화 시작** | 캐릭터를 선택하고 새 채팅을 시작합니다. |
 | **페이지 버튼** | 채팅 목록이 설정한 페이지당 개수를 넘으면 채팅 페이지를 이동합니다. |
 
@@ -218,21 +218,21 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## ⚙️ 확장 설정
 
-**Extensions → Folio**에서 설정합니다.
+**확장 프로그램 → Folio**에서 설정합니다.
 
 <p align="center">
-  <a href="assets/readme/guides/settings.webp"><img src="assets/readme/guides/settings.webp" alt="배치 설정 / Layout settings" width="640" /></a>
-  <br /><sub>Folio 1.5 설정 화면 · 테스트 환경</sub>
+  <a href="assets/readme/1.6.0/ko/settings.webp"><img src="assets/readme/1.6.0/ko/settings.webp" alt="Folio PC 및 모바일 설정" width="640" /></a>
+  <br /><sub>Folio 1.6 설정 화면 · 테스트 환경</sub>
 </p>
 
 | 설정 | 선택 항목과 기능 |
 |---|---|
 | **Folio 활성화** | 시작 화면에서 Folio를 표시하거나 숨깁니다. |
 | **초상화 화질** | 저화질 썸네일 또는 고화질 원본 초상화를 사용합니다. |
-| **초상화 비율** | 세로형 2:3 또는 정사각형 1:1로 표시합니다. |
+| **초상화 비율** | 기본형·초상화형은 2:3, 미니멀형은 4:5로 표시합니다. 정사각형을 고르면 세 스타일 모두 1:1로 표시합니다. |
 | **PC / 모바일** | 기기별로 선택한 스타일과 보기, 스타일별 열 개수와 표시 옵션을 기억합니다. 추천 열 개수는 PC/모바일에서 기본 **4/2**, 미니멀 **5/3**, 초상화 **3/2**입니다. 기존 가로 개수는 기본 스타일에서 이어받습니다. |
 | **세로 줄 수** | 1~8줄 중 선택하며 기본값은 4입니다. 한 페이지에 표시하는 개수는 가로 개수 × 세로 줄 수입니다. 화면 폭 38rem 이하에서는 모바일 설정을 사용합니다. |
-| **표시 옵션** | 메모, 태그, 이어하기 버튼, 최근 대화 영역을 표시할지 선택합니다. 최근 대화는 기본으로 숨겨지며 이미 불러온 캐릭터 정보를 사용합니다. |
+| **표시 옵션** | 메모, 태그, 이어하기 버튼, 최근 대화 영역을 표시할지 선택합니다. 최근 대화는 기본으로 숨겨집니다. 켜면 이미 불러온 캐릭터 정보를 사용해 최근 대화를 이어갈 수 있습니다. |
 | **페이지당 채팅 개수** | 한 페이지에 5, 10, 15, 20개 중 하나를 표시합니다. 기본값은 10개입니다. |
 | **글씨 크기** | Folio 내용의 글씨 크기를 80%에서 150%까지 조절합니다. |
 | **모서리** | 각진 모서리와 둥근 모서리를 전환합니다. |
@@ -253,7 +253,7 @@ Folio 자체가 SillyTavern의 **Recent Chats** 설정을 바꾸거나 기본 �
 | 단계 | Folio가 사용하는 정보 |
 |---|---|
 | **시작 화면의 캐릭터 선반** | SillyTavern이 이미 불러온 캐릭터 배열과 캐릭터 정보 안의 메타데이터만 사용합니다. 채팅 목록을 요청하지 않습니다. |
-| **캐릭터를 직접 누른 뒤** | 서랍에 표시할 해당 캐릭터의 채팅 파일명만 요청합니다. |
+| **채팅 서랍을 열거나 이어하기를 선택한 뒤** | 선택한 캐릭터의 채팅 파일명만 요청합니다. |
 | **Folio가 가져오거나 분석하지 않는 정보** | 채팅 JSONL 내용, 메시지 미리보기, 채팅별 통계, 파일 크기와 시각 정보입니다. |
 
 이름 변경·삭제 작업에서는 해당 캐릭터의 파일명을 확인한 뒤 고정 정보를 갱신합니다. 기본 채팅 관리 기능의 변경은 관련 고정 정보 또는 이미 열린 서랍에만 반영하며, 주기적 조회나 전체 채팅 목록 검색은 하지 않습니다. 세팅 데이터 정리는 저장 결과를 한 번 확인하고 확인 실패 시 메모리의 기존 데이터를 보존합니다.
