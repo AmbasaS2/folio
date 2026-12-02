@@ -796,19 +796,23 @@
     box-shadow: 0 4px 18px color-mix(in srgb, var(--folio-ink) 12%, transparent);
 }
 
-/* Desktop uses the same quiet list as the narrow bottom sheet,
-   with a bounded width and a small inset inside the host chat area. */
+/* Desktop chat drawer is a bottom sheet inside the existing host chat area.
+   Reuse the host geometry measured on open/resize; leave the memo editor alone. */
 @media (min-width: 38.01rem) {
     .folio-overlay:has(.folio-drawer-header-with-search) {
-        padding: calc(var(--folio-dock-top, 0px) + 8px)
-            calc(var(--folio-dock-end, 0px) + 8px)
-            calc(var(--folio-dock-bottom, 0px) + 8px) 0;
+        padding: var(--folio-dock-top, 0px)
+            var(--folio-dock-end, 0px)
+            var(--folio-dock-bottom, 0px)
+            max(0px, calc(100vw - var(--folio-dock-end, 0px) - var(--folio-dock-width, 100vw)));
+        align-items: flex-end;
+        justify-content: center;
     }
 
     .folio-drawer:has(.folio-drawer-header-with-search) {
-        width: min(460px, 100%, max(0px, calc(var(--folio-dock-width, 100%) - 16px)));
-        max-height: min(100%, 42rem);
-        border-radius: var(--folio-radius-large);
+        width: 100%;
+        max-height: min(100%, 55vh, 42rem);
+        max-height: min(100%, 55dvh, 42rem);
+        border-radius: var(--folio-radius-large) var(--folio-radius-large) 0 0;
     }
 }
 
@@ -983,8 +987,9 @@
 }
 
 .folio-chat-last {
+    order: -1;
     flex: 0 0 auto;
-    margin-inline-start: 5px;
+    margin-inline-end: 5px;
     color: var(--SmartThemeBodyColor, var(--folio-ink));
     opacity: .65;
     font-size: .72em;
@@ -1642,7 +1647,7 @@
 
 .folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item.is-last {
     background: var(--folio-tint);
-    box-shadow: inset 2px 0 0 var(--folio-accent);
+    box-shadow: none;
 }
 
 .folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-row {
@@ -1698,6 +1703,7 @@
    Keep the original mobile rules, typography settings and chat behavior. */
 @media (min-width: 38.01rem) {
     .folio-drawer-header-with-search {
+        grid-template-columns: minmax(0, 1fr) minmax(60px, min(34%, 180px)) auto auto;
         gap: 3px;
         padding: 5px 8px;
     }

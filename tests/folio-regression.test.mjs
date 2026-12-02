@@ -553,7 +553,14 @@ test('desktop drawer grows with content and marks the last chat without reservin
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(62, 124, 191)');
         });
         assert.equal(await active.locator('.folio-chat-last').evaluate(el => getComputedStyle(el).color), 'rgb(48, 52, 58)');
-        assert.match(await active.evaluate(el => getComputedStyle(el).boxShadow), /inset/);
+        assert.equal(await active.evaluate(el => getComputedStyle(el).boxShadow), 'none');
+        const clockGeometry = await active.evaluate(el => {
+            const clock = el.querySelector('.folio-chat-last').getBoundingClientRect();
+            const title = el.querySelector('.folio-chat-title').getBoundingClientRect();
+            const row = el.querySelector('.folio-chat-row').getBoundingClientRect();
+            return { left: clock.left, rowLeft: row.left, right: clock.right, titleLeft: title.left };
+        });
+        assert.ok(clockGeometry.left >= clockGeometry.rowLeft && clockGeometry.left - clockGeometry.rowLeft <= 12 && clockGeometry.right <= clockGeometry.titleLeft, JSON.stringify(clockGeometry));
         assert.equal(await active.evaluate(el => getComputedStyle(el).borderBottomWidth), '0px');
         assert.notEqual(await active.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.match(await active.locator('.folio-chat-row').getAttribute('aria-label'), /Last opened/i);
@@ -1376,7 +1383,7 @@ test('the name, tags and note occupy a single compact bubble with no photo actio
     } finally { await f.close(); }
 });
 
-test('drawer aligns to the actual desktop chat area, packs the controls and keeps keyboard access', async () => {
+test('desktop bottom sheet spans the host chat area, keeps compact controls and keyboard access', async () => {
     const f = await fixture({ width: 1280, settings: { chatPageSize: 5 } });
     const { page } = f;
     try {
@@ -1397,21 +1404,23 @@ test('drawer aligns to the actual desktop chat area, packs the controls and keep
         });
         for (const width of [1600, 1280, 1000]) {
             await page.setViewportSize({ width, height: 850 });
-            await page.waitForFunction(() => Math.abs(document.querySelector('.folio-drawer').getBoundingClientRect().right - document.querySelector('#chat').getBoundingClientRect().right + 8) <= 1);
+            await page.waitForFunction(() => Math.abs(document.querySelector('.folio-drawer').getBoundingClientRect().right - document.querySelector('#chat').getBoundingClientRect().right) <= 1);
             const l = await layout();
-            assert.ok(l.left >= l.hostLeft && Math.abs(l.top - l.hostTop - 8) <= 1 && l.bottom <= l.hostBottom + 1 && l.sameRow && l.gap >= 0 && l.pagerInset <= 15 && l.startInset <= 15, JSON.stringify(l));
+            assert.ok(Math.abs(l.left-l.hostLeft) <= 1 && l.top >= l.hostTop-1 && Math.abs(l.bottom-l.hostBottom) <= 1 && l.sameRow && l.gap >= 0 && l.pagerInset <= 15 && l.startInset <= 15, JSON.stringify(l));
+            assert.ok(l.bottom-l.top <= 850*.55+1, 'bottom sheet height cap');
             assert.equal(l.overlay, 'rgba(0, 0, 0, 0)');
-            const expected = Math.min(460, l.hostRight-l.hostLeft-16);
+            const expected = l.hostRight-l.hostLeft;
             assert.ok(Math.abs(l.right-l.left-expected) <= 2, JSON.stringify({ l, expected }));
             const appearance = await drawer.evaluate(el => {
                 const css = getComputedStyle(el);
                 const item = el.querySelector('.folio-chat-item');
                 const row = item.querySelector('.folio-chat-row');
-                return { radius: css.borderTopRightRadius, border: getComputedStyle(item).borderBottomWidth,
+                return { radius: css.borderTopRightRadius, bottomRadius: css.borderBottomRightRadius, border: getComputedStyle(item).borderBottomWidth,
                     minRow: parseFloat(getComputedStyle(row).minHeight),
                     sortBorder: getComputedStyle(el.querySelector('.folio-drawer-sort-control')).borderTopWidth };
             });
             assert.ok(parseFloat(appearance.radius) > 0);
+            assert.equal(appearance.bottomRadius, '0px');
             assert.equal(appearance.border, '0px');
             assert.equal(appearance.minRow, 40);
             assert.equal(appearance.sortBorder, '0px');
@@ -1451,5 +1460,30 @@ test('tag and sort menus fit their labels and remain anchored within the viewpor
             }
         }
         assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
+test('mobile bottom sheet highlights the last chat without a line and places the clock first', async () => {
+    const f = await fixture({ width: 390, files: { 'char1.png': ['char1 Chat 1', 'Another title'] } });
+    const { page } = f;
+    try {
+        await f.select('char1.png');
+        const active = page.locator('.folio-chat-item.is-last');
+        await active.waitFor();
+        const layout = await active.evaluate(el => {
+            const row = el.querySelector('.folio-chat-row').getBoundingClientRect();
+            const title = el.querySelector('.folio-chat-title').getBoundingClientRect();
+            const clock = el.querySelector('.folio-chat-last').getBoundingClientRect();
+            const sheet = el.closest('.folio-drawer').getBoundingClientRect();
+            const css = getComputedStyle(el);
+            return { clockLeft: clock.left, clockRight: clock.right, titleLeft: title.left,
+                rowLeft: row.left, sheetLeft: sheet.left, sheetRight: sheet.right,
+                sheetBottom: sheet.bottom, shadow: css.boxShadow, fill: css.backgroundColor };
+        });
+        assert.ok(layout.clockLeft-layout.rowLeft <= 12 && layout.clockRight <= layout.titleLeft);
+        assert.equal(layout.shadow, 'none');
+        assert.notEqual(layout.fill, 'rgba(0, 0, 0, 0)');
+        assert.ok(Math.abs(layout.sheetLeft) <= 1 && Math.abs(layout.sheetRight-390) <= 1 && Math.abs(layout.sheetBottom-850) <= 1, JSON.stringify(layout));
+        assert.equal((await f.requests()).length, 1);
     } finally { await f.close(); }
 });
