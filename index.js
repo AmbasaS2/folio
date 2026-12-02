@@ -1545,6 +1545,7 @@ function createOverlay() {
     const drawer = createElement('section', 'folio-drawer');
     drawer.setAttribute('role', 'dialog');
     drawer.setAttribute('aria-modal', 'true');
+    drawer.tabIndex = -1;
     drawer.setAttribute('aria-labelledby', 'folio-drawer-title');
     overlay.appendChild(drawer);
 
@@ -2043,6 +2044,7 @@ function mountFolio(welcomePanel) {
     disconnectPortraitObserver();
     restoreWelcomeShortcuts();
     existing?.remove();
+    window.removeEventListener('resize', syncDrawerInset);
     overlayElement?.remove();
     existingOverlay?.remove();
     overlayElement = null;
@@ -2091,7 +2093,7 @@ function ensureChatObserver() {
 function getFocusableElements(container) {
     return Array.from(container.querySelectorAll(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-    )).filter(element => element instanceof HTMLElement && !element.hidden);
+    )).filter(element => element instanceof HTMLElement && !element.hidden && element.getClientRects().length > 0);
 }
 
 function handleOverlayKeydown(event) {
@@ -2111,7 +2113,10 @@ function handleOverlayKeydown(event) {
     }
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (document.activeElement === drawerElement) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -2120,15 +2125,32 @@ function handleOverlayKeydown(event) {
     }
 }
 
+// One host geometry read when opening or resizing the visible drawer. The
+// overlay remains viewport-wide for dismissal; no observer or render loop.
+function syncDrawerInset() {
+    if (!overlayElement || overlayElement.hidden) return;
+    const host = rootElement?.parentElement;
+    if (!host?.isConnected) return;
+    const rect = host.getBoundingClientRect();
+    overlayElement.style.setProperty('--folio-host-end', `${Math.max(8, innerWidth - rect.right + 8)}px`);
+    overlayElement.style.setProperty('--folio-host-top', `${Math.max(8, Math.min(rect.top + 8, innerHeight / 3))}px`);
+    overlayElement.style.setProperty('--folio-host-width', `${Math.max(0, rect.width - 16)}px`);
+}
+
 function showDrawer() {
     if (!overlayElement || !drawerElement) return;
-    lastFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (overlayElement.hidden) {
+        lastFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     overlayElement.hidden = false;
     overlayElement.setAttribute('aria-hidden', 'false');
     overlayElement.classList.add('is-open');
+    syncDrawerInset();
+    window.addEventListener('resize', syncDrawerInset);
 }
 
 function closeDrawer({ restoreFocus = true } = {}) {
+    window.removeEventListener('resize', syncDrawerInset);
     drawerCloseRevision += 1;
     activeListSequence += 1;
     activeListController?.abort();
@@ -2220,7 +2242,7 @@ function buildDrawerHeader(character, titleText, { chatSort = false, onChatSortC
             }
         });
         searchWrap.append(searchIcon, search);
-        header.appendChild(searchWrap);
+        header.insertBefore(searchWrap, sortControl);
     }
 
     return header;
@@ -2756,7 +2778,7 @@ async function openCharacterDrawer(character, { chats, loadError } = {}) {
     drawerElement.replaceChildren(header, body);
     renderDrawerState(body, 'loading', tr('loading.chats'));
     showDrawer();
-    header.querySelector('.folio-close')?.focus({ preventScroll: true });
+    drawerElement.focus({ preventScroll: true });
 
     try {
         if (loadError) throw loadError;
@@ -3022,6 +3044,7 @@ function clearDetachedRootReferences() {
     disconnectPortraitObserver();
     closeMenu();
     restoreWelcomeShortcuts();
+    window.removeEventListener('resize', syncDrawerInset);
     overlayElement?.remove();
     document.getElementById(OVERLAY_ID)?.remove();
     rootElement = null;
@@ -3048,6 +3071,7 @@ function stopFolioRuntime() {
     restoreWelcomeShortcuts();
 
     document.getElementById(ROOT_ID)?.remove();
+    window.removeEventListener('resize', syncDrawerInset);
     overlayElement?.remove();
     document.getElementById(OVERLAY_ID)?.remove();
     rootElement = null;
