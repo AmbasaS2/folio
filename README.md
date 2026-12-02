@@ -7,19 +7,19 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 
 ## 📸 Screenshots
 
-Folio 1.6.3 rendered with sample characters in a browser test environment.
+Folio 1.6.4 rendered with sample characters in a browser test environment.
 
 <p align="center">
-  <a href="assets/readme/1.6.3/en-desktop.jpg"><img src="assets/readme/1.6.3/en-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
+  <a href="assets/readme/1.6.4/en-desktop.jpg"><img src="assets/readme/1.6.4/en-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/1.6.3/en-mobile.jpg"><img src="assets/readme/1.6.3/en-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
+  <a href="assets/readme/1.6.4/en-mobile.jpg"><img src="assets/readme/1.6.4/en-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
 </p>
 
 ## 📥 Installation
 
-**Current version: 1.6.3.**
+**Current version: 1.6.4.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -39,7 +39,7 @@ The welcome shelf is built from the character list SillyTavern has already loade
 ## 🗂️ Character shelf
 
 <p align="center">
-  <a href="assets/readme/1.6.3/en-list.jpg"><img src="assets/readme/1.6.3/en-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
+  <a href="assets/readme/1.6.4/en-list.jpg"><img src="assets/readme/1.6.4/en-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
 </p>
 
 Each character card shows the portrait and name. Tags and personal notes can be shown or hidden in settings.
@@ -52,10 +52,10 @@ Each character card shows the portrait and name. Tags and personal notes can be 
 | **Tag** | Selects one or more SillyTavern tags. When several tags are selected, only characters that have all of them are shown. |
 | **Sort menu** | Sorts by recent chat, name, chat volume, or **Random order**. Choosing Random again reshuffles. Page changes and filtering preserve the randomized order; pinned characters stay on top. |
 | **Grid / List** | Switches between portrait cards and a compact list. Each device remembers its view. |
-| **Resume** | Opens the confirmed last chat directly. If it is missing or has changed, the character’s chat list opens instead. |
+| **Resume (right arrow)** | The arrow on the right of the information area opens the confirmed last chat directly. If it is missing or has changed, the character’s chat list opens instead. |
 | **Click a portrait or name** | Opens that character's chat drawer. |
 | **Long-press or right-click a portrait** | Pins the character to the top of the shelf or removes the pin. Pinned characters stay above the selected sort order. |
-| **Click the note area** | Adds or edits a short note of up to 100 characters. The note area uses the current theme’s colors. Basic and Portrait cards show up to two lines; Minimal and List show one line. |
+| **Click the note area** | Adds or edits a short note of up to 100 characters. The name, tags and note share a theme-colored information area. Basic and Portrait cards show up to two lines; Minimal and List show one line. |
 | **Page controls** | Moves between character pages when the filtered results exceed the selected page size. |
 
 The recent-chat and chat-volume sort modes use only metadata already present in SillyTavern's loaded character records. Chat volume is based on the loaded chat-size metadata, not the number of chat rooms, and Folio does not scan individual chat files.
@@ -143,19 +143,19 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## 📸 화면
 
-Folio 1.6.3 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 환경에서 촬영한 화면입니다.
+Folio 1.6.4 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 환경에서 촬영한 화면입니다.
 
 <p align="center">
-  <a href="assets/readme/1.6.3/ko-desktop.jpg"><img src="assets/readme/1.6.3/ko-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
+  <a href="assets/readme/1.6.4/ko-desktop.jpg"><img src="assets/readme/1.6.4/ko-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/1.6.3/ko-mobile.jpg"><img src="assets/readme/1.6.3/ko-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
+  <a href="assets/readme/1.6.4/ko-mobile.jpg"><img src="assets/readme/1.6.4/ko-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
 </p>
 
 ## 📥 설치 방법
 
-**현재 버전: 1.6.3.**
+**현재 버전: 1.6.4.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -175,7 +175,7 @@ Folio 1.6.3 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 ## 🗂️ 캐릭터 선반
 
 <p align="center">
-  <a href="assets/readme/1.6.3/ko-list.jpg"><img src="assets/readme/1.6.3/ko-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
+  <a href="assets/readme/1.6.4/ko-list.jpg"><img src="assets/readme/1.6.4/ko-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
 </p>
 
 각 캐릭터 카드에는 초상화와 이름이 표시됩니다. 실리태번 태그와 개인 메모는 설정에서 표시하거나 숨길 수 있습니다.
@@ -188,10 +188,10 @@ Folio 1.6.3 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 | **태그** | SillyTavern 태그를 하나 이상 선택합니다. 여러 태그를 고르면 선택한 태그를 모두 가진 캐릭터만 표시됩니다. |
 | **정렬 메뉴** | 최근 대화순, 이름 오름차순·내림차순, 대화량 많은 순, **랜덤 정렬**을 지원합니다. 랜덤을 다시 선택하면 새로 섞고, 페이지를 넘기거나 필터를 바꿀 때는 순서가 유지됩니다. 고정한 캐릭터는 위에 남습니다. |
 | **그리드 / 목록** | 초상화 카드와 간결한 목록 보기를 전환합니다. PC와 모바일의 보기는 각각 저장됩니다. |
-| **이어하기** | 확인된 마지막 채팅으로 바로 들어갑니다. 대상이 사라졌거나 바뀌었다면 해당 캐릭터의 채팅 목록을 표시합니다. |
+| **이어하기** | 정보 영역 오른쪽의 화살표를 누르면 확인된 마지막 채팅으로 바로 들어갑니다. 대상이 사라졌거나 바뀌었다면 해당 캐릭터의 채팅 목록을 표시합니다. |
 | **초상화 또는 이름 클릭** | 해당 캐릭터의 채팅 서랍을 엽니다. |
 | **초상화 길게 누르기 또는 우클릭** | 캐릭터를 선반 상단에 고정하거나 고정을 해제합니다. 고정한 캐릭터는 선택한 정렬 순서보다 위에 유지됩니다. |
-| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 메모 영역에는 테마 색상의 은은한 배경이 들어갑니다. 기본형과 초상화형은 최대 2줄, 미니멀과 목록형은 한 줄을 표시합니다. |
+| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 이름·태그·메모는 테마 색상의 은은한 정보 영역에 함께 표시됩니다. 기본형과 초상화형은 최대 2줄, 미니멀과 목록형은 한 줄을 표시합니다. |
 | **페이지 버튼** | 필터링한 결과가 설정한 페이지당 개수를 넘으면 캐릭터 페이지를 이동합니다. |
 
 최근 대화순과 대화량 많은 순은 SillyTavern이 이미 불러온 캐릭터 정보 안의 메타데이터만 사용합니다. 대화량은 채팅방 개수가 아니라 이미 불러온 채팅 크기 정보를 기준으로 하며, 개별 채팅 파일을 훑어보지 않습니다.

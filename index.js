@@ -1337,15 +1337,22 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
         }
     }
 
+    const nameLine = createElement('div', 'folio-name-line');
+    nameLine.appendChild(nameButton);
     if (pinned) {
-        const nameLine = createElement('div', 'folio-pinned-name');
         const pin = createIcon('thumbtack', 'folio-pin-badge');
         pin.title = tr('card.pinned');
-        nameLine.append(nameButton, pin);
-        meta.appendChild(nameLine);
-    } else {
-        meta.appendChild(nameButton);
+        nameLine.appendChild(pin);
     }
+    if (canResume) {
+        const resume = createElement('button', 'folio-resume');
+        resume.type = 'button';
+        resume.title = tr('card.resume', name);
+        resume.setAttribute('aria-label', resume.title);
+        resume.appendChild(createIcon('arrow-right', 'folio-resume-icon'));
+        nameLine.appendChild(resume);
+    }
+    meta.appendChild(nameLine);
     if (tagList) meta.appendChild(tagList);
     body.appendChild(meta);
     let memoText = null;
@@ -1358,14 +1365,6 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
         body.appendChild(memoButton);
     }
     card.append(portraitButton, body);
-    if (canResume) {
-        const resume = createElement('button', 'folio-resume');
-        resume.type = 'button';
-        resume.title = tr('card.resume', name);
-        resume.setAttribute('aria-label', resume.title);
-        resume.appendChild(createIcon('play', 'folio-resume-icon'));
-        card.appendChild(resume);
-    }
     return { card, portrait, memoText };
 }
 
@@ -1604,12 +1603,10 @@ function keepWelcomeShortcutsLast(chatElement) {
 function buildRoot() {
     const root = createElement('section', 'folio-shell');
     root.id = ROOT_ID;
-    root.setAttribute('aria-labelledby', 'folio-title');
+    root.setAttribute('aria-label', 'Folio');
     currentSortMode = getStoredSortMode();
 
     const header = createElement('header', 'folio-header');
-    const title = createElement('h2', 'folio-title', 'Folio');
-    title.id = 'folio-title';
     const sortControl = createElement('button', 'folio-sort-control');
     sortControl.type = 'button';
     sortControl.setAttribute('aria-haspopup', 'menu');
@@ -1707,7 +1704,7 @@ function buildRoot() {
     const listView = createViewButton('list', 'list');
     viewToggle.append(gridView, listView);
     filterControls.append(searchWrap, tagButton, sortControl, viewToggle);
-    header.append(title, filterControls);
+    header.appendChild(filterControls);
 
     const recent = createElement('section', 'folio-recent');
     recent.setAttribute('aria-label', tr('shelf.recent'));

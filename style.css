@@ -12,7 +12,7 @@
     flex: 0 0 auto;
     align-self: stretch;
     margin: 0 0 16px;
-    padding: 16px clamp(12px, 2.4vw, 24px);
+    padding: 3px clamp(6px, 1vw, 12px) 8px;
     overflow: visible;
     color: var(--SmartThemeBodyColor);
     font-family: inherit;
@@ -108,47 +108,34 @@
     --folio-tint: color-mix(in srgb, var(--folio-accent) 16%, var(--folio-surface));
 }
 
-/* A small, left-aligned heading and independent, compact native controls.
-   The input itself is the visible field; there is no scaled or oversized copy. */
+/* The shelf starts directly with a single compact toolbar. */
 .folio-header {
-    display: grid;
-    gap: 9px;
-    margin-bottom: 13px;
-}
-
-#character-folio-root .folio-title {
-    justify-self: start;
-    margin: 0;
-    color: var(--folio-ink);
-    font-size: clamp(18px, 1.35em, 23px);
-    font-weight: 650;
-    line-height: 1.2;
-    letter-spacing: -.025em;
-    text-align: start;
+    min-width: 0;
+    margin: 0 0 7px;
 }
 
 .folio-filter-controls {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 6px;
+    gap: 3px;
     color: var(--folio-muted);
 }
 
 .folio-search-wrap {
     position: relative;
-    flex: 1 1 8em;
+    flex: 1 1 7em;
     min-width: 0;
 }
 
 .folio-search-icon {
     position: absolute;
-    inset-inline-start: 10px;
+    inset-inline-start: 7px;
     top: 50%;
     transform: translateY(-50%);
     z-index: 1;
     color: var(--folio-muted);
-    font-size: 12px;
+    font-size: 10px;
     pointer-events: none;
 }
 
@@ -157,17 +144,17 @@
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    height: 35px;
-    min-height: 35px;
+    height: 27px;
+    min-height: 27px;
     margin: 0;
-    padding: 4px 8px 4px 29px;
+    padding: 2px 6px 2px 23px;
     border: 1px solid var(--folio-line);
-    border-radius: var(--folio-radius-medium);
+    border-radius: var(--folio-radius-small);
     background: var(--folio-surface);
     box-shadow: none;
     color: var(--folio-ink);
-    font-size: 13px;
-    line-height: 1.35;
+    font-size: 12px;
+    line-height: 1.2;
     appearance: none;
 }
 
@@ -185,19 +172,19 @@
     display: inline-flex;
     max-width: 29%;
     min-width: 0;
-    height: 35px;
-    min-height: 35px;
+    height: 27px;
+    min-height: 27px;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     margin: 0;
-    padding: 0 8px;
+    padding: 0 5px;
     border: 0;
     border-radius: var(--folio-radius-small);
     background: transparent;
     box-shadow: none;
     color: var(--folio-muted);
-    font-size: 12px;
+    font-size: 11px;
 }
 
 #character-folio-root .folio-tag-filter.is-filtered {
@@ -234,16 +221,16 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 1px;
-    padding: 2px;
+    padding: 1px;
     border: 1px solid var(--folio-line);
-    border-radius: var(--folio-radius-medium);
+    border-radius: var(--folio-radius-small);
 }
 
 #character-folio-root .folio-view-button {
     display: grid;
-    width: 31px;
-    height: 29px;
-    min-height: 29px;
+    width: 26px;
+    height: 23px;
+    min-height: 23px;
     margin: 0;
     padding: 0;
     place-items: center;
@@ -252,7 +239,7 @@
     background: transparent;
     color: var(--folio-muted);
     box-shadow: none;
-    font-size: 12px;
+    font-size: 11px;
 }
 
 #character-folio-root .folio-view-button[aria-pressed="true"] {
@@ -387,41 +374,41 @@
     display: none;
 }
 
-.folio-resume-icon {
+/* Resume belongs to the information row, never on the portrait. */
+#character-folio-root .folio-resume {
     display: grid;
-    width: 17px;
-    height: 17px;
-    place-items: center;
-    border-radius: 50%;
-    color: var(--folio-ink);
-    background: color-mix(in srgb, var(--folio-surface) 32%, transparent);
-    font-size: 9px;
-}
-
-.folio-resume {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    display: grid;
-    width: 44px;
-    height: 44px;
-    margin: 0;
+    flex: 0 0 29px;
+    width: 29px;
+    height: 26px;
+    min-height: 26px;
+    margin: -3px -3px -3px auto;
     padding: 0;
     place-items: center;
     border: 0;
     border-radius: var(--folio-radius-small);
     background: transparent;
+    color: var(--folio-muted);
     box-shadow: none;
 }
 
-.folio-resume:hover .folio-resume-icon,
-.folio-resume:focus-visible .folio-resume-icon {
-    background: var(--folio-surface);
+.folio-resume-icon {
+    font-size: 11px;
+    line-height: 1;
 }
 
+#character-folio-root .folio-resume:hover,
+#character-folio-root .folio-resume:focus-visible {
+    background: var(--folio-tint);
+    color: var(--folio-accent);
+}
+
+/* The name, tags and editable note share one quiet theme-tinted bubble. */
 .folio-card-body {
     min-width: 0;
-    padding: 4px 1px 0;
+    margin-top: 4px;
+    padding: 5px 6px;
+    border-radius: var(--folio-radius-medium);
+    background: color-mix(in srgb, var(--folio-surface) 86%, var(--folio-accent) 14%);
 }
 
 .folio-character-name,
@@ -444,18 +431,15 @@
 }
 
 .folio-character-name {
-    width: 100%;
+    width: auto;
+    flex: 0 1 auto;
 }
 
-.folio-pinned-name {
+.folio-name-line {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 5px;
-}
-
-.folio-pinned-name .folio-character-name {
-    width: auto;
+    gap: 4px;
 }
 
 .folio-pin-badge {
@@ -495,8 +479,22 @@
     gap: 4px;
 }
 
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-name-line {
+    order: 1;
+    margin-inline-start: auto;
+    flex: 0 0 auto;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-name-line:not(:has(.folio-resume, .folio-pin-badge)) {
+    display: none;
+}
+
 #character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-card-tags {
     margin-top: 0;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-card-body:not(:has(.folio-card-tag, .folio-memo-edit, .folio-resume, .folio-pin-badge)) {
+    display: none;
 }
 
 #character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-grid {
@@ -504,7 +502,7 @@
 }
 
 #character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-card-body {
-    padding: 3px 0 0;
+    padding: 4px 5px;
 }
 
 #character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-character-name {
@@ -545,11 +543,11 @@
     display: block;
     width: 100%;
     min-width: 0;
-    margin: 4px 0 0;
-    padding: 4px 6px;
+    margin: 3px 0 0;
+    padding: 0;
     border: 0;
     border-radius: var(--folio-radius-small);
-    background: color-mix(in srgb, var(--folio-surface) 86%, var(--folio-accent) 14%);
+    background: transparent;
     color: var(--folio-muted);
     text-align: start;
 }
@@ -580,7 +578,7 @@
 
 #character-folio-root[data-view="list"] .folio-card {
     display: grid;
-    grid-template-columns: 43px minmax(0, 1fr) auto;
+    grid-template-columns: 43px minmax(0, 1fr);
     gap: 7px;
     align-items: center;
     min-height: 48px;
@@ -595,10 +593,8 @@
 }
 
 #character-folio-root[data-view="list"] .folio-card-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    padding: 0;
+    margin-top: 0;
+    padding: 4px 6px;
 }
 
 #character-folio-root[data-view="list"] .folio-card-tags {
@@ -606,17 +602,7 @@
 }
 
 #character-folio-root[data-view="list"] .folio-memo-edit {
-    grid-column: 1 / -1;
-    margin: 3px 0 0;
-    padding: 3px 6px;
-}
-
-#character-folio-root[data-view="list"] .folio-memo-edit:has(.folio-memo-placeholder) {
-    grid-area: 1 / 2;
-    width: 32px;
-    min-height: 26px;
-    margin: 0;
-    text-align: center;
+    margin: 2px 0 0;
 }
 
 #character-folio-root[data-view="list"] .folio-memo,
@@ -624,15 +610,6 @@
     display: block;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-#character-folio-root[data-view="list"] .folio-resume {
-    position: static;
-}
-
-#character-folio-root[data-view="list"] .folio-resume-icon {
-    background: var(--folio-tint);
-    color: var(--folio-ink);
 }
 
 .folio-pager {
@@ -1366,28 +1343,19 @@
 
 @media (max-width: 38rem) {
     #character-folio-root {
-        padding: 10px clamp(7px, 2vw, 11px);
+        padding: 2px 4px 7px;
     }
 
-    /* Only an actually present top-left out-of-flow balance badge reserves one
-       line. Keep the heading left-aligned; do not move it to the center. */
+    /* The optional out-of-flow balance badge occupies its own single line.
+       Without it the shelf has no reserved title row or top gap. */
     #sheld:has(> #stng_badge.stng-badge-top.stng-badge-left:not([hidden], [style*="display: none"])) #character-folio-root .folio-header {
-        margin-block-start: 2.25rem;
-    }
-
-    #character-folio-root .folio-header {
-        gap: 8px;
-        margin-bottom: 11px;
-    }
-
-    .folio-filter-controls {
-        gap: 4px;
+        margin-block-start: 2rem;
     }
 
     #character-folio-root .folio-tag-filter,
     #character-folio-root .folio-sort-control {
-        width: 32px;
-        flex: 0 0 32px;
+        width: 26px;
+        flex: 0 0 26px;
         padding: 0;
     }
 
@@ -1396,11 +1364,6 @@
     .folio-tag-filter-caret,
     .folio-sort-caret {
         display: none;
-    }
-
-    #character-folio-root .folio-search {
-        height: 34px;
-        min-height: 34px;
     }
 
     .folio-drawer {
@@ -1444,18 +1407,12 @@
         font-size: max(16px, 0.9em);
     }
 
-    .folio-resume-icon {
-        width: 15px;
-        height: 15px;
-        font-size: 8px;
-    }
 }
 
 /* Keep normal (untransformed) compact inputs. On WebKit, grow text only while
    editing to avoid unnecessarily triggering the input-focus zoom behavior. */
 @supports (-webkit-touch-callout: none) {
     @media (max-width: 38rem) {
-        #character-folio-root .folio-search:focus,
         .folio-drawer .folio-chat-search:focus {
             font-size: 16px;
         }

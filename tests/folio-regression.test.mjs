@@ -328,7 +328,7 @@ test('mobile searches fit their controls with compact text and retain native inp
             assert.ok(layout.font >= 12 && layout.font <= 14, 'actual input font remains compact');
             assert.ok(layout.visualFont >= 12 && layout.visualFont <= 14, 'visible search text has compact mobile sizing');
             assert.equal(layout.transform, 'none', 'no scaled input workaround');
-            assert.ok(Math.round(layout.tapHeight) >= 34, 'search still has a usable touch target');
+            assert.equal(Math.round(layout.tapHeight), search === shelfSearch ? 27 : 34, 'shelf search is compact; drawer search keeps its previous size');
             assert.ok(layout.fits, 'the real field stays inside its wrapper');
             assert.ok(layout.noPageOverflow, 'the input does not widen the page');
         }
@@ -439,7 +439,7 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
     const { page } = f;
     try {
         const header = page.locator('.folio-header');
-        assert.equal(await header.getByRole('heading').allTextContents().then(titles => titles.join('')), 'Folio');
+        assert.equal(await header.getByRole('heading').count(), 0, 'no visible Folio title');
         const layout = await header.evaluate(node => {
             const search = node.querySelector('.folio-search-wrap');
             const shell = node.querySelector('.folio-filter-controls');
@@ -474,11 +474,11 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
     } finally { await f.close(); }
 });
 
-test('a visible top-left host balance badge reserves only one line and keeps Folio left-aligned', async () => {
+test('a visible top-left host balance badge reserves only one line without a Folio title', async () => {
     const f = await fixture({ width: 320 });
     const { page } = f;
     try {
-        const title = page.locator('.folio-title');
+        const title = page.locator('.folio-header');
         const search = page.locator('.folio-search-wrap');
         const before = await title.boundingBox();
         const beforeSearch = await search.boundingBox();
@@ -1147,7 +1147,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
         for (const width of [320,375,390,430]) {
             await page.setViewportSize({ width, height: 852 });
             const layout = await page.locator('.folio-header').evaluate(header => {
-                const title = header.querySelector('.folio-title');
+                const title = header;
                 const input = header.querySelector('.folio-search');
                 const row = header.querySelector('.folio-filter-controls');
                 const rowRect = row.getBoundingClientRect(), rect = input.getBoundingClientRect();
@@ -1164,8 +1164,8 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             });
             assert.ok(Math.abs(layout.titleLeft - layout.rowLeft) <= 1);
             assert.ok(layout.searchWidth >= 125);
-            assert.ok(layout.height >= 34 && layout.height <= 36);
-            assert.ok(layout.font <= 14);
+            assert.equal(layout.height, 27);
+            assert.equal(layout.font, 12);
             assert.equal(layout.transform, 'none');
             assert.ok(layout.right <= layout.rowRight + 1);
         }
@@ -1173,8 +1173,8 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
     } finally { await f.close(); }
 });
 
-test('memo uses the active theme tint in every style and preserves edits when hidden', async () => {
-    const f = await fixture({ width: 390, settings: { notesByAvatar: { 'char1.png': 'Original note' } } });
+test('the whole information bubble uses the theme tint in every style and preserves notes', async () => {
+    const f = await fixture({ width: 390, settings: { notesByAvatar: { 'char0.png': 'Original note' } } });
     const { page } = f;
     try {
         await page.evaluate(() => {
@@ -1182,7 +1182,7 @@ test('memo uses the active theme tint in every style and preserves edits when hi
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(115, 90, 70)');
             document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(45, 40, 35)');
         });
-        const card = page.locator('.folio-card[data-avatar="char1.png"]');
+        const card = page.locator('.folio-card[data-avatar="char0.png"]');
         const mobile = page.locator('[data-folio-device="mobile"]');
         const style = mobile.locator('[data-folio-appearance="style"]');
         const check = async () => {
@@ -1190,19 +1190,34 @@ test('memo uses the active theme tint in every style and preserves edits when hi
             assert.equal(await memo.count(), 1);
             assert.equal(await memo.textContent(), 'Original note');
             return await memo.evaluate(el => {
-                const css = getComputedStyle(el);
-                return { bg: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius), padding: parseFloat(css.paddingInlineStart) };
+                const bubble = el.closest('.folio-card-body');
+                const css = getComputedStyle(bubble);
+                const arrow = bubble.querySelector('.folio-resume');
+                const image = bubble.parentElement.querySelector('.folio-portrait-wrap').getBoundingClientRect();
+                const bounds = bubble.getBoundingClientRect();
+                const ar = arrow.getBoundingClientRect();
+                return { bg: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius), padding: parseFloat(css.paddingInlineStart), memoBg: getComputedStyle(el).backgroundColor,
+                    nameInside: !!bubble.querySelector('.folio-character-name'), tagsInside: !!bubble.querySelector('.folio-card-tags'),
+                    arrowInside: !!arrow.closest('.folio-name-line'), arrowOutsidePhoto: ar.top >= image.bottom - 1 || ar.left >= image.right - 1,
+                    arrowOnRight: ar.right >= bounds.right - 12, arrowIcon: !!arrow.querySelector('.fa-arrow-right'), arrowBg: getComputedStyle(arrow).backgroundColor };
             });
         };
         const light = await check();
         assert.notEqual(light.bg, 'rgba(0, 0, 0, 0)');
         assert.ok(light.radius > 0 && light.padding >= 4);
+        assert.equal(light.memoBg, 'rgba(0, 0, 0, 0)');
+        assert.ok(light.nameInside && light.tagsInside && light.arrowInside && light.arrowOutsidePhoto && light.arrowOnRight && light.arrowIcon, JSON.stringify(light));
+        assert.equal(light.arrowBg, 'rgba(0, 0, 0, 0)');
         for (const value of ['minimal','portrait','basic']) {
             await style.selectOption(value);
-            assert.notEqual((await check()).bg, 'rgba(0, 0, 0, 0)');
+            const appearance = await check();
+            assert.notEqual(appearance.bg, 'rgba(0, 0, 0, 0)');
+            assert.ok(appearance.arrowOutsidePhoto && appearance.arrowOnRight);
         }
         await page.getByRole('button',{name:'List view',exact:true}).click();
-        assert.notEqual((await check()).bg, 'rgba(0, 0, 0, 0)');
+        const list = await check();
+        assert.notEqual(list.bg, 'rgba(0, 0, 0, 0)');
+        assert.ok(list.arrowOutsidePhoto && list.arrowOnRight);
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(30, 35, 40)');
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(160, 190, 210)');
@@ -1212,9 +1227,29 @@ test('memo uses the active theme tint in every style and preserves edits when hi
         const toggle = mobile.locator('[data-folio-appearance="showMemo"]');
         await toggle.uncheck();
         assert.equal(await card.locator('.folio-memo-edit').count(),0);
-        assert.equal(await page.evaluate(()=>host.ctx.extensionSettings.characterFolio.notesByAvatar['char1.png']),'Original note');
+        assert.equal(await page.evaluate(()=>host.ctx.extensionSettings.characterFolio.notesByAvatar['char0.png']),'Original note');
         await toggle.check();
         await check();
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
+test('the name, tags and note occupy a single compact bubble, with no title or photo action', async () => {
+    const f = await fixture({ width: 320, settings: { notesByAvatar: { 'char1.png': 'Keep this note' } } });
+    const { page } = f;
+    try {
+        assert.equal(await page.locator('#character-folio-root h2').count(), 0);
+        const card = page.locator('.folio-card[data-avatar="char1.png"]');
+        assert.equal(await card.locator('.folio-portrait-wrap .folio-resume, .folio-card-open .folio-resume').count(),0);
+        assert.equal(await card.locator('.folio-card-body .folio-name-line .folio-resume').count(),1);
+        assert.equal(await card.locator('.folio-card-body .folio-memo-edit').textContent(),'Keep this note');
+        const geometry = await page.locator('#character-folio-root').evaluate(root => {
+            const header = root.querySelector('.folio-header'), search = root.querySelector('.folio-search');
+            return { top: parseFloat(getComputedStyle(root).paddingTop), height: header.getBoundingClientRect().height, search: search.getBoundingClientRect().height };
+        });
+        assert.ok(geometry.top <= 3);
+        assert.equal(geometry.height,27);
+        assert.equal(geometry.search,27);
         assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }
 });
