@@ -8,16 +8,16 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 ## 📸 Screenshots
 
 <p align="center">
-  <a href="assets/readme/1.6.0/en/preview.webp"><img src="assets/readme/1.6.0/en/preview.webp" alt="Character shelf" width="640" /></a>
+  <a href="assets/readme/1.6.2/en/preview.png"><img src="assets/readme/1.6.2/en/preview.png" alt="Character shelf" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/1.6.0/en/mobile.webp"><img src="assets/readme/1.6.0/en/mobile.webp" alt="Mobile character shelf" width="390" /></a>
+  <a href="assets/readme/1.6.2/en/mobile.png"><img src="assets/readme/1.6.2/en/mobile.png" alt="Mobile character shelf" width="390" /></a>
 </p>
 
 ## 📥 Installation
 
-**Current version: 1.6.1.**
+**Current version: 1.6.2.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -37,7 +37,7 @@ The welcome shelf is built from the character list SillyTavern has already loade
 ## 🗂️ Character shelf
 
 <p align="center">
-  <a href="assets/readme/1.6.0/en/shelf.webp"><img src="assets/readme/1.6.0/en/shelf.webp" alt="Character shelf in list view" width="640" /></a>
+  <a href="assets/readme/1.6.2/en/shelf.png"><img src="assets/readme/1.6.2/en/shelf.png" alt="Character shelf in list view" width="640" /></a>
 </p>
 
 Each character card shows the portrait and name. Use the display options to show or hide tags and personal notes.
@@ -46,12 +46,12 @@ Each character card shows the portrait and name. Use the display options to show
 
 | Control or action | What it does |
 |---|---|
-| **Search** | Finds characters by name. Partial matches are supported. |
+| **Search** | Finds characters by name. Partial matches are supported. The search box shares one toolbar with tags, sorting, and the view switch. |
 | **Tag** | Selects one or more SillyTavern tags. When several tags are selected, only characters that have all of them are shown. |
 | **Sort menu** | Sorts by recent chat, name, chat volume, or **Random order**. Choosing Random again reshuffles. Page changes and filtering preserve the randomized order; pinned characters stay on top. |
 | **Grid / List** | Switches between portrait cards and a compact list. Desktop and mobile remember their own views. |
 | **Click a portrait or name** | Opens that character's chat drawer. |
-| **Resume button** | Checks the saved filename for that character's last chat, then opens the exact match. If the file is missing, the drawer shows the available chats. |
+| **Resume button** | Checks the saved filename and opens that exact chat directly from the shelf. If Folio can't open it, the character's chat drawer appears. |
 | **Long-press or right-click a portrait** | Pins the character to the top of the shelf or removes the pin. Pinned characters stay above the selected sort order. |
 | **Click the note area** | Adds or edits a short note of up to 100 characters. The note preview shows up to two lines. |
 | **Page controls** | Moves between character pages when the filtered results exceed the selected page size. |
@@ -62,17 +62,17 @@ Portraits are loaded as they approach the visible area. If a portrait cannot be 
 
 ## 💬 Character chat drawer
 
-Clicking a character opens a drawer containing that character's saved chat filenames. The drawer opens from the right on desktop and from the bottom on mobile.
+Clicking a character opens a drawer containing that character's saved chat filenames. The drawer opens from the right on desktop and from the bottom on mobile. Use **×** to close it.
 
 <p align="center">
-  <a href="assets/readme/1.6.0/en/drawer.webp"><img src="assets/readme/1.6.0/en/drawer.webp" alt="Mobile chat drawer" width="390" /></a>
+  <a href="assets/readme/1.6.2/en/drawer.png"><img src="assets/readme/1.6.2/en/drawer.png" alt="Mobile chat drawer" width="390" /></a>
 </p>
 
 | Control or action | What it does |
 |---|---|
-| **Character name / sort menu** | Sorts chat titles ascending or descending, with pinned chats always at the top. |
+| **Sort button** | Sorts chat titles ascending or descending, with pinned chats always at the top. |
 | **Search chat titles** | Filters already-loaded chat titles for the selected character without scanning messages or making requests on each keystroke. |
-| **Click a chat title** | Opens the selected chat through SillyTavern. The last chat is marked **Last opened** when it appears in the list. |
+| **Click a chat title** | Opens the selected chat through SillyTavern and closes the drawer. A clock icon marks the **Last opened** chat when it appears in the list. |
 | **More (⋯), long-press, or right-click a chat title** | Opens pin/unpin, rename, and delete actions. Pinned chats are stored per character; pins follow renames and are removed when chats are deleted. |
 | **Desktop hover or keyboard focus on a chat row** | Reveals the pencil (rename) and trash-can (delete) buttons together. Deletion requires confirmation. On touch devices, use **More (⋯)** or long-press a chat title. |
 | **Start new chat** | Selects the character and starts a new chat. |
@@ -85,7 +85,7 @@ Renaming requires a non-empty name and will not overwrite another chat with the 
 Configure Folio under **Extensions → Folio**.
 
 <p align="center">
-  <a href="assets/readme/1.6.0/en/settings.webp"><img src="assets/readme/1.6.0/en/settings.webp" alt="Folio desktop and mobile settings" width="640" /></a>
+  <a href="assets/readme/1.6.2/en/settings.webp"><img src="assets/readme/1.6.2/en/settings.webp" alt="Folio desktop and mobile settings" width="640" /></a>
   <br /><sub>Folio 1.6 settings · test environment</sub>
 </p>
 
@@ -144,16 +144,16 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 ## 📸 화면
 
 <p align="center">
-  <a href="assets/readme/1.6.0/ko/preview.webp"><img src="assets/readme/1.6.0/ko/preview.webp" alt="캐릭터 선반" width="640" /></a>
+  <a href="assets/readme/1.6.2/ko/preview.png"><img src="assets/readme/1.6.2/ko/preview.png" alt="캐릭터 선반" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/1.6.0/ko/mobile.webp"><img src="assets/readme/1.6.0/ko/mobile.webp" alt="모바일 캐릭터 선반" width="390" /></a>
+  <a href="assets/readme/1.6.2/ko/mobile.png"><img src="assets/readme/1.6.2/ko/mobile.png" alt="모바일 캐릭터 선반" width="390" /></a>
 </p>
 
 ## 📥 설치 방법
 
-**현재 버전: 1.6.1.**
+**현재 버전: 1.6.2.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -173,7 +173,7 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 ## 🗂️ 캐릭터 선반
 
 <p align="center">
-  <a href="assets/readme/1.6.0/ko/shelf.webp"><img src="assets/readme/1.6.0/ko/shelf.webp" alt="목록 보기로 전환한 캐릭터 선반" width="640" /></a>
+  <a href="assets/readme/1.6.2/ko/shelf.png"><img src="assets/readme/1.6.2/ko/shelf.png" alt="목록 보기로 전환한 캐릭터 선반" width="640" /></a>
 </p>
 
 각 캐릭터 카드에는 초상화와 이름이 표시됩니다. 표시 옵션에서 태그와 개인 메모를 켜거나 끌 수 있습니다.
@@ -182,11 +182,11 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 | 조작 | 기능 |
 |---|---|
-| **검색** | 캐릭터 이름으로 찾습니다. 이름 일부만 입력해도 검색됩니다. |
+| **검색** | 캐릭터 이름으로 찾습니다. 이름 일부만 입력해도 검색됩니다. 검색창과 태그, 정렬, 보기 전환 버튼은 한 줄에 모여 있습니다. |
 | **태그** | SillyTavern 태그를 하나 이상 선택합니다. 여러 태그를 고르면 선택한 태그를 모두 가진 캐릭터만 표시됩니다. |
 | **정렬 메뉴** | 최근 대화순, 이름 오름차순·내림차순, 대화량 많은 순, **랜덤 정렬**을 지원합니다. 랜덤을 다시 선택하면 새로 섞고, 페이지를 넘기거나 필터를 바꿀 때는 순서가 유지됩니다. 고정한 캐릭터는 위에 남습니다. |
 | **그리드 / 목록** | 초상화 카드와 간결한 목록을 오갑니다. PC와 모바일에서 선택한 보기를 각각 기억합니다. |
-| **이어하기 버튼** | 해당 캐릭터의 마지막 채팅 파일명을 확인한 뒤 열어 줍니다. 파일이 사라졌다면 서랍에 남아 있는 채팅 목록을 표시합니다. |
+| **이어하기 버튼** | 해당 캐릭터의 마지막 채팅 파일명을 확인하고, 일치하는 채팅을 선반에서 바로 엽니다. 해당 채팅을 열 수 없으면 그 캐릭터의 채팅 서랍이 열립니다. |
 | **초상화 또는 이름 클릭** | 해당 캐릭터의 채팅 서랍을 엽니다. |
 | **초상화 길게 누르기 또는 우클릭** | 캐릭터를 선반 상단에 고정하거나 고정을 해제합니다. 고정한 캐릭터는 선택한 정렬 순서보다 위에 유지됩니다. |
 | **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 메모는 카드에서 최대 2줄까지 표시됩니다. |
@@ -198,17 +198,17 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## 💬 캐릭터 채팅 서랍
 
-캐릭터를 누르면 그 캐릭터에게 저장된 채팅 파일명이 서랍에 표시됩니다. PC에서는 오른쪽에서, 모바일에서는 아래쪽에서 서랍이 열립니다.
+캐릭터를 누르면 그 캐릭터에게 저장된 채팅 파일명이 서랍에 표시됩니다. PC에서는 오른쪽에서, 모바일에서는 아래쪽에서 서랍이 열립니다. **×**를 눌러 서랍을 닫을 수 있습니다.
 
 <p align="center">
-  <a href="assets/readme/1.6.0/ko/drawer.webp"><img src="assets/readme/1.6.0/ko/drawer.webp" alt="모바일 채팅 서랍" width="390" /></a>
+  <a href="assets/readme/1.6.2/ko/drawer.png"><img src="assets/readme/1.6.2/ko/drawer.png" alt="모바일 채팅 서랍" width="390" /></a>
 </p>
 
 | 조작 | 기능 |
 |---|---|
-| **캐릭터 이름 / 정렬 메뉴** | 채팅 제목을 오름차순 또는 내림차순으로 정렬하고, 고정한 채팅방은 맨 위에 표시합니다. |
+| **정렬 버튼** | 채팅 제목을 오름차순 또는 내림차순으로 정렬하고, 고정한 채팅방은 맨 위에 표시합니다. |
 | **채팅방 이름 검색** | 선택한 캐릭터의 이미 불러온 채팅방 이름을 검색합니다. 입력할 때 새 파일을 열거나 추가 요청을 보내지 않습니다. |
-| **채팅 제목 클릭** | 선택한 채팅을 SillyTavern에서 엽니다. 마지막 채팅이 목록에 있으면 **마지막 대화** 표시가 붙습니다. |
+| **채팅 제목 클릭** | 선택한 채팅을 SillyTavern에서 열고 서랍을 닫습니다. 목록에 **마지막 대화**가 있으면 시계 아이콘이 표시됩니다. |
 | **더보기(⋯), 채팅 제목 길게 누르기 또는 우클릭** | **상단 고정·고정 해제**, 이름 바꾸기, 삭제 메뉴를 엽니다. 고정은 캐릭터별로 저장하고 이름을 바꾸면 따라가며, 채팅방을 삭제하면 고정도 정리합니다. |
 | **데스크톱에서 채팅에 마우스를 올리거나 키보드 포커스 이동** | 연필(이름 변경)과 휴지통(삭제) 버튼이 함께 나타납니다. 삭제는 확인 후 진행합니다. 터치 기기에서는 **더보기(⋯)**를 누르거나 채팅 제목을 길게 누릅니다. |
 | **새 대화 시작** | 캐릭터를 선택하고 새 채팅을 시작합니다. |
@@ -221,7 +221,7 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 **확장 프로그램 → Folio**에서 설정합니다.
 
 <p align="center">
-  <a href="assets/readme/1.6.0/ko/settings.webp"><img src="assets/readme/1.6.0/ko/settings.webp" alt="Folio PC 및 모바일 설정" width="640" /></a>
+  <a href="assets/readme/1.6.2/ko/settings.webp"><img src="assets/readme/1.6.2/ko/settings.webp" alt="Folio PC 및 모바일 설정" width="640" /></a>
   <br /><sub>Folio 1.6 설정 화면 · 테스트 환경</sub>
 </p>
 
