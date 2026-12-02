@@ -19,7 +19,7 @@ Folio 1.6.6 rendered with sample characters in a browser test environment.
 
 ## 📥 Installation
 
-**Current version: 1.6.11.**
+**Current version: 1.6.12.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -55,7 +55,7 @@ Each character card shows the portrait and name. Tags and personal notes can be 
 | **Resume (right arrow)** | The arrow on the right of the information area opens the confirmed last chat directly. If it is missing or has changed, the character’s chat list opens instead. |
 | **Click a portrait or name** | Opens that character's chat drawer. |
 | **Long-press or right-click a portrait** | Pins the character to the top of the shelf or removes the pin. Pinned characters stay above the selected sort order. |
-| **Click the note area** | Adds or edits a short note of up to 100 characters. The information bubble and tags both use the user message background tint; tag text uses the quote color. Both backgrounds retain the selected RGB color at full opacity with theme-colored outlines. Basic and Portrait cards show up to two lines; Minimal and List show one line. |
+| **Click the note area** | Adds or edits a short note of up to 100 characters. The information bubble and tags use the user message background tint with different amounts of the theme underline accent. Tag text uses the quote color; visible outlines are removed. Basic and Portrait cards show up to two lines; Minimal and List show one line. |
 | **Page controls** | Moves between character pages when the filtered results exceed the selected page size. |
 
 The recent-chat and chat-volume sort modes use only metadata already present in SillyTavern's loaded character records. Chat volume is based on the loaded chat-size metadata, not the number of chat rooms, and Folio does not scan individual chat files.
@@ -99,7 +99,7 @@ Configure Folio under **Extensions → Folio**.
 | **Portrait quality** | Uses low-quality thumbnails or high-quality original portraits. |
 | **Portrait ratio** | Vertical portraits are 2:3 for Basic and Portrait, 4:5 for Minimal; square portraits are 1:1. |
 | **Portrait display settings** | Desktop (2–7) and mobile (1–5) independently remember the selected card style and horizontal count. Suggested desktop/mobile counts: Basic 4/2, Minimal 5/3, Portrait 3/2. Vertical rows: 1–8 (default 4). Existing explicit counts carry over to Basic. |
-| **Display options** | Choose whether to show notes, tags, Resume and recent chats for each device and style. Recent chats is off by default. |
+| **Display options** | Choose whether to show notes, tags, Resume and recently chatted characters for each device and style. Recently chatted characters are hidden by default. |
 | **Chats per page** | Shows 5, 10, 15, or 20 chats per page. The default is 10. |
 | **Font size** | Adjusts Folio's content text from 80% to 150%. |
 | **Corners** | Switches between sharp and rounded corners. |
@@ -157,7 +157,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 
 ## 📥 설치 방법
 
-**현재 버전: 1.6.11.**
+**현재 버전: 1.6.12.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -193,7 +193,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 | **이어하기** | 정보 영역 오른쪽의 화살표를 누르면 확인된 마지막 채팅으로 바로 들어갑니다. 대상이 사라졌거나 바뀌었다면 해당 캐릭터의 채팅 목록을 표시합니다. |
 | **초상화 또는 이름 클릭** | 해당 캐릭터의 채팅 서랍을 엽니다. |
 | **초상화 길게 누르기 또는 우클릭** | 캐릭터를 선반 상단에 고정하거나 고정을 해제합니다. 고정한 캐릭터는 선택한 정렬 순서보다 위에 유지됩니다. |
-| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 정보 버블과 태그 배경은 사용자 메시지 배경색을 사용하며, 태그 글씨는 인용문 색상을 사용합니다. 두 배경은 테마 RGB를 혼합하지 않고 불투명하게 표시하며 테마 테두리 색상을 따릅니다. 기본형과 초상화형은 최대 2줄, 미니멀과 목록형은 한 줄을 표시합니다. |
+| **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 정보 버블과 태그는 사용자 메시지 배경색을 바탕으로 테마 밑줄 색을 서로 다른 비율로 더해 구분합니다. 태그 글씨는 인용문 색상을 사용하고 진한 테두리는 제거했습니다. 기본형과 초상화형은 최대 2줄, 미니멀과 목록형은 한 줄을 표시합니다. |
 | **페이지 버튼** | 필터링한 결과가 설정한 페이지당 개수를 넘으면 캐릭터 페이지를 이동합니다. |
 
 최근 대화순과 대화량 많은 순은 SillyTavern이 이미 불러온 캐릭터 정보 안의 메타데이터만 사용합니다. 대화량은 채팅방 개수가 아니라 이미 불러온 채팅 크기 정보를 기준으로 하며, 개별 채팅 파일을 훑어보지 않습니다.
@@ -237,7 +237,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 | **초상화 화질** | 저화질 썸네일 또는 고화질 원본 초상화를 사용합니다. |
 | **초상화 비율** | 세로형은 기본·초상화 2:3, 미니멀 4:5로 표시합니다. 정사각형은 1:1입니다. |
 | **초상화 노출 설정** | PC 가로 2~7개, 모바일 가로 1~5개를 스타일별로 저장합니다. 추천값은 PC/모바일 순으로 기본 4/2개, 미니멀 5/3개, 초상화 3/2개입니다. 기존 가로 개수는 기본형에 이어받습니다. 세로 1~8줄(기본 4줄)입니다. |
-| **표시 설정** | 메모, 태그, 이어하기 버튼, 최근 대화 표시 여부를 기기별·스타일별로 선택합니다. 최근 대화는 기본으로 꺼져 있습니다. |
+| **표시 설정** | 메모, 태그, 이어하기 버튼, 최근 대화 캐릭터 표시 여부를 기기별·스타일별로 선택합니다. 최근 대화 캐릭터 표시는 기본으로 꺼져 있습니다. |
 | **페이지당 채팅 개수** | 한 페이지에 5, 10, 15, 20개 중 하나를 표시합니다. 기본값은 10개입니다. |
 | **글씨 크기** | Folio 내용의 글씨 크기를 80%에서 150%까지 조절합니다. |
 | **모서리** | 각진 모서리와 둥근 모서리를 전환합니다. |

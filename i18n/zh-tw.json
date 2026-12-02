@@ -108,6 +108,6 @@
   "folio.settings.showMemo": "顯示備註",
   "folio.settings.showTags": "顯示標籤",
   "folio.settings.showResume": "顯示繼續按鈕",
-  "folio.settings.showRecent": "顯示最近的聊天",
+  "folio.settings.showRecent": "顯示最近聊天的角色",
   "folio.chat.last": "上次聊天"
 }

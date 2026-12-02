@@ -205,7 +205,7 @@ const UI_ENGLISH = Object.freeze({
   "settings.showMemo": "Show notes",
   "settings.showTags": "Show tags",
   "settings.showResume": "Show resume button",
-  "settings.showRecent": "Show recent chats",
+  "settings.showRecent": "Show recently chatted characters",
   "empty.searchCharacters": "No matching characters.",
   "empty.characters": "No characters to display.",
   "shortcuts.label": "SillyTavern shortcuts",

@@ -108,6 +108,6 @@
   "folio.settings.showMemo": "メモを表示",
   "folio.settings.showTags": "タグを表示",
   "folio.settings.showResume": "再開ボタンを表示",
-  "folio.settings.showRecent": "最近のチャットを表示",
+  "folio.settings.showRecent": "最近チャットしたキャラクターを表示",
   "folio.chat.last": "前回のチャット"
 }
