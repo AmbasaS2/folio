@@ -2205,7 +2205,8 @@ function buildDrawerHeader(character, titleText, { chatSort = false, onChatSortC
     title.title = titleText;
     characterBlock.appendChild(title);
 
-    const close = createElement('button', 'folio-close', '×');
+    const close = createElement('button', 'folio-close', chatSort ? '' : '×');
+    if (chatSort) close.appendChild(createIcon('xmark'));
     close.type = 'button';
     close.setAttribute('aria-label', tr('drawer.close'));
     close.addEventListener('click', () => closeDrawer());

@@ -1487,3 +1487,36 @@ test('mobile bottom sheet highlights the last chat without a line and places the
         assert.equal((await f.requests()).length, 1);
     } finally { await f.close(); }
 });
+
+test('drawer sort and close are matching compact Font Awesome controls across widths', async () => {
+    const f = await fixture({ width: 1000 });
+    const {page} = f;
+    try {
+        await f.select('char1.png');
+        const header = page.locator('.folio-drawer-header-with-search');
+        await header.waitFor();
+        for (const width of [1440, 1000, 629, 490, 390, 320]) {
+            await page.setViewportSize({ width, height: 850 });
+            const a = await header.evaluate(el => {
+                const search = el.querySelector('.folio-chat-search');
+                const sort = el.querySelector('.folio-drawer-sort-control');
+                const close = el.querySelector('.folio-close');
+                const [q,s,c] = [search,sort,close].map(n=>n.getBoundingClientRect());
+                return { gap1: s.left-q.right, gap2:c.left-s.right, sortWidth:s.width, closeWidth:c.width,
+                    sortHeight:s.height, closeHeight:c.height, sortFont:getComputedStyle(sort.querySelector('i')).fontSize,
+                    closeFont:getComputedStyle(close.querySelector('i')).fontSize,
+                    sortIcon:!!sort.querySelector('.fa-solid.fa-sort'), closeIcon:!!close.querySelector('.fa-solid.fa-xmark'),
+                    closeLabel:close.getAttribute('aria-label'), right:c.right, headerRight:el.getBoundingClientRect().right };
+            });
+            assert.ok(a.sortIcon && a.closeIcon && a.closeLabel, JSON.stringify(a));
+            assert.equal(a.sortFont,a.closeFont);
+            assert.equal(a.sortFont,'12px');
+            assert.equal(a.sortWidth,a.closeWidth);
+            assert.equal(a.sortHeight,a.closeHeight);
+            assert.ok(a.gap1>=0 && a.gap1<=2 && a.gap2>=0 && a.gap2<=2 && a.right<=a.headerRight, JSON.stringify(a));
+        }
+        await header.locator('.folio-close').click();
+        assert.equal(await page.locator('.folio-drawer').isVisible(),false);
+        assert.equal((await f.requests()).length,1);
+    } finally {await f.close();}
+});

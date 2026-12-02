@@ -1615,6 +1615,14 @@
 .folio-drawer-header-with-search .folio-drawer-sort-control,
 .folio-drawer-header-with-search .folio-close {
     color: var(--folio-muted);
+    font-size: 12px;
+    line-height: 1;
+}
+
+.folio-drawer-header-with-search .folio-drawer-sort-control > i,
+.folio-drawer-header-with-search .folio-close > i {
+    font-size: inherit;
+    line-height: 1;
 }
 
 .folio-drawer-header-with-search .folio-chat-search {
@@ -1695,7 +1703,13 @@
 @media (max-width: 38rem) {
     .folio-drawer-header-with-search {
         padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
-        gap: 3px;
+        gap: 1px;
+    }
+
+    .folio-drawer-header-with-search .folio-drawer-sort-control,
+    .folio-drawer-header-with-search .folio-close {
+        width: 28px;
+        height: 40px;
     }
 }
 
@@ -1704,13 +1718,13 @@
 @media (min-width: 38.01rem) {
     .folio-drawer-header-with-search {
         grid-template-columns: minmax(0, 1fr) minmax(60px, min(34%, 180px)) auto auto;
-        gap: 3px;
+        gap: 1px;
         padding: 5px 8px;
     }
 
     .folio-drawer-header-with-search .folio-drawer-sort-control,
     .folio-drawer-header-with-search .folio-close {
-        width: 32px;
+        width: 24px;
         height: 36px;
     }
 

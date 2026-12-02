@@ -7,19 +7,19 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 
 ## 📸 Screenshots
 
-Folio 1.6.6 rendered with sample characters in a browser test environment.
+Folio 1.6.15 rendered with sample characters in a browser test environment.
 
 <p align="center">
-  <a href="assets/readme/1.6.6/en-desktop.jpg"><img src="assets/readme/1.6.6/en-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
+  <a href="assets/readme/1.6.15/en-desktop.jpg"><img src="assets/readme/1.6.15/en-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/1.6.6/en-mobile.jpg"><img src="assets/readme/1.6.6/en-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
+  <a href="assets/readme/1.6.15/en-mobile.jpg"><img src="assets/readme/1.6.15/en-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
 </p>
 
 ## 📥 Installation
 
-**Current version: 1.6.14.**
+**Current version: 1.6.15.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -39,7 +39,7 @@ The welcome shelf is built from the character list SillyTavern has already loade
 ## 🗂️ Character shelf
 
 <p align="center">
-  <a href="assets/readme/1.6.6/en-list.jpg"><img src="assets/readme/1.6.6/en-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
+  <a href="assets/readme/1.6.15/en-list.jpg"><img src="assets/readme/1.6.15/en-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
 </p>
 
 Each character card shows the portrait and name. Tags and personal notes can be shown or hidden in settings.
@@ -69,7 +69,11 @@ The compact drawer keeps its one-line controls. On desktop it opens as a bottom 
 Clicking a character opens a drawer containing that character’s saved chat filenames. The drawer fits the number of visible chats, with a height limit for long lists. A small clock marks the last opened chat.
 
 <p align="center">
-  <a href="assets/readme/1.6.3/en-drawer.jpg"><img src="assets/readme/1.6.3/en-drawer.jpg" alt="채팅 서랍 / Chat drawer" width="390" /></a>
+  <a href="assets/readme/1.6.15/en-desktop-drawer.jpg"><img src="assets/readme/1.6.15/en-desktop-drawer.jpg" alt="PC 하단 채팅 서랍 / Desktop bottom sheet" width="640" /></a>
+</p>
+
+<p align="center">
+  <a href="assets/readme/1.6.15/en-drawer.jpg"><img src="assets/readme/1.6.15/en-drawer.jpg" alt="채팅 서랍 / Chat drawer" width="390" /></a>
 </p>
 
 | Control or action | What it does |
@@ -89,7 +93,7 @@ Renaming requires a non-empty name and will not overwrite another chat with the 
 Configure Folio under **Extensions → Folio**.
 
 <p align="center">
-  <a href="assets/readme/1.6.2/en/settings.webp"><img src="assets/readme/1.6.2/en/settings.webp" alt="배치 설정 / Layout settings" width="640" /></a>
+  <a href="assets/readme/1.6.15/en-settings.jpg"><img src="assets/readme/1.6.15/en-settings.jpg" alt="배치 설정 / Layout settings" width="640" /></a>
   <br /><sub>Settings layout · test environment</sub>
 </p>
 
@@ -145,19 +149,19 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## 📸 화면
 
-Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 환경에서 촬영한 화면입니다.
+Folio 1.6.15 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 환경에서 촬영한 화면입니다.
 
 <p align="center">
-  <a href="assets/readme/1.6.6/ko-desktop.jpg"><img src="assets/readme/1.6.6/ko-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
+  <a href="assets/readme/1.6.15/ko-desktop.jpg"><img src="assets/readme/1.6.15/ko-desktop.jpg" alt="캐릭터 선반 / Character shelf" width="640" /></a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/1.6.6/ko-mobile.jpg"><img src="assets/readme/1.6.6/ko-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
+  <a href="assets/readme/1.6.15/ko-mobile.jpg"><img src="assets/readme/1.6.15/ko-mobile.jpg" alt="모바일 선반 / Mobile shelf" width="390" /></a>
 </p>
 
 ## 📥 설치 방법
 
-**현재 버전: 1.6.14.**
+**현재 버전: 1.6.15.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -177,7 +181,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 ## 🗂️ 캐릭터 선반
 
 <p align="center">
-  <a href="assets/readme/1.6.6/ko-list.jpg"><img src="assets/readme/1.6.6/ko-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
+  <a href="assets/readme/1.6.15/ko-list.jpg"><img src="assets/readme/1.6.15/ko-list.jpg" alt="캐릭터 선반 조작 / Character shelf controls" width="390" /></a>
 </p>
 
 각 캐릭터 카드에는 초상화와 이름이 표시됩니다. 실리태번 태그와 개인 메모는 설정에서 표시하거나 숨길 수 있습니다.
@@ -207,7 +211,11 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 캐릭터를 누르면 그 캐릭터에게 저장된 채팅 파일명이 서랍에 표시됩니다. 채팅 개수에 맞춰 높이가 조절되고, 마지막 대화는 작은 시계 아이콘으로 구분됩니다.
 
 <p align="center">
-  <a href="assets/readme/1.6.3/ko-drawer.jpg"><img src="assets/readme/1.6.3/ko-drawer.jpg" alt="채팅 서랍 / Chat drawer" width="390" /></a>
+  <a href="assets/readme/1.6.15/ko-desktop-drawer.jpg"><img src="assets/readme/1.6.15/ko-desktop-drawer.jpg" alt="PC 하단 채팅 서랍 / Desktop bottom sheet" width="640" /></a>
+</p>
+
+<p align="center">
+  <a href="assets/readme/1.6.15/ko-drawer.jpg"><img src="assets/readme/1.6.15/ko-drawer.jpg" alt="채팅 서랍 / Chat drawer" width="390" /></a>
 </p>
 
 | 조작 | 기능 |
@@ -227,7 +235,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 **Extensions → Folio**에서 설정합니다.
 
 <p align="center">
-  <a href="assets/readme/1.6.2/ko/settings.webp"><img src="assets/readme/1.6.2/ko/settings.webp" alt="배치 설정 / Layout settings" width="640" /></a>
+  <a href="assets/readme/1.6.15/ko-settings.jpg"><img src="assets/readme/1.6.15/ko-settings.jpg" alt="배치 설정 / Layout settings" width="640" /></a>
   <br /><sub>설정 화면 · 테스트 환경</sub>
 </p>
 
