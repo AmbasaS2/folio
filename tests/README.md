@@ -24,9 +24,13 @@ running the tests. Do not commit node_modules.
 - Welcome shelf with 240 characters, zero chat-list requests and zero writes.
 - Desktop/mobile column-and-row pagination, resizing, name search and pins.
 - Combined tag filters, bounded tag overflow, height-only viewport changes.
+- Independent desktop/mobile views and style profiles, including legacy column
+  preferences, display toggles, and returning to an existing shelf page.
 - Character pinning and memo saving without rebuilding an unchanged card.
 - Only the chosen character's filenames are fetched (simple: true).
 - Local chat title search, pin ordering, pagination and native chat opening.
+- Exact last-chat resume, missing or changed targets, and native default-chat
+  replacements after deleting the last chat.
 - Deferred out-of-order responses, drawer closure and welcome replacement.
 - Exact server file IDs (including whitespace and repeated suffixes), unsafe imported filenames, and a refused native character switch.
 - Native rename/delete success, cancellation, silent failure, sanitized targets, and correct pin/default-chat updates.

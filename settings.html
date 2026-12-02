@@ -28,31 +28,92 @@
                     </label>
                 </div>
 
-                <div class="folio-setting-row folio-column-setting" role="group" aria-labelledby="folio-columns-label">
-                    <span class="folio-setting-label" id="folio-columns-label" data-folio-i18n="settings.columns">초상화 노출 설정</span>
+                <fieldset class="folio-device-settings" data-folio-device="desktop">
+                    <legend data-folio-i18n="settings.deviceDesktop">PC</legend>
                     <div class="folio-column-options">
+                        <label class="folio-column-option">
+                            <span data-folio-i18n="settings.style">카드 스타일</span>
+                            <select class="text_pole" data-folio-appearance="style">
+                                <option value="basic" data-folio-i18n="style.basic">기본</option>
+                                <option value="minimal" data-folio-i18n="style.minimal">미니멀</option>
+                                <option value="portrait" data-folio-i18n="style.portrait">초상화</option>
+                            </select>
+                        </label>
                         <label class="folio-column-option" for="folio-desktop-columns">
-                            <span data-folio-i18n="settings.desktop">가로 (🖥️)</span>
-                            <select id="folio-desktop-columns" class="text_pole">
+                            <span data-folio-i18n="settings.desktop">가로</span>
+                            <select id="folio-desktop-columns" class="text_pole" data-folio-appearance="columns">
                                 <option value="2" data-folio-count="2">2개</option>
-                                <option value="3" selected data-folio-count="3">3개</option>
+                                <option value="3" data-folio-count="3">3개</option>
                                 <option value="4" data-folio-count="4">4개</option>
                                 <option value="5" data-folio-count="5">5개</option>
                                 <option value="6" data-folio-count="6">6개</option>
                                 <option value="7" data-folio-count="7">7개</option>
                             </select>
                         </label>
+                    </div>
+                    <div class="folio-display-toggles">
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showMemo">
+                            <span data-folio-i18n="settings.showMemo">메모 표시</span>
+                        </label>
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showTags">
+                            <span data-folio-i18n="settings.showTags">태그 표시</span>
+                        </label>
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showResume">
+                            <span data-folio-i18n="settings.showResume">이어하기 버튼 표시</span>
+                        </label>
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showRecent">
+                            <span data-folio-i18n="settings.showRecent">최근 대화 표시</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="folio-device-settings" data-folio-device="mobile">
+                    <legend data-folio-i18n="settings.deviceMobile">모바일</legend>
+                    <div class="folio-column-options">
+                        <label class="folio-column-option">
+                            <span data-folio-i18n="settings.style">카드 스타일</span>
+                            <select class="text_pole" data-folio-appearance="style">
+                                <option value="basic" data-folio-i18n="style.basic">기본</option>
+                                <option value="minimal" data-folio-i18n="style.minimal">미니멀</option>
+                                <option value="portrait" data-folio-i18n="style.portrait">초상화</option>
+                            </select>
+                        </label>
                         <label class="folio-column-option" for="folio-mobile-columns">
-                            <span data-folio-i18n="settings.mobile">가로 (📱)</span>
-                            <select id="folio-mobile-columns" class="text_pole">
+                            <span data-folio-i18n="settings.mobile">가로</span>
+                            <select id="folio-mobile-columns" class="text_pole" data-folio-appearance="columns">
                                 <option value="1" data-folio-count="1">1개</option>
                                 <option value="2" data-folio-count="2">2개</option>
-                                <option value="3" selected data-folio-count="3">3개</option>
+                                <option value="3" data-folio-count="3">3개</option>
                                 <option value="4" data-folio-count="4">4개</option>
                                 <option value="5" data-folio-count="5">5개</option>
                             </select>
                         </label>
-                        <label class="folio-column-option" for="folio-portrait-rows">
+                    </div>
+                    <div class="folio-display-toggles">
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showMemo">
+                            <span data-folio-i18n="settings.showMemo">메모 표시</span>
+                        </label>
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showTags">
+                            <span data-folio-i18n="settings.showTags">태그 표시</span>
+                        </label>
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showResume">
+                            <span data-folio-i18n="settings.showResume">이어하기 버튼 표시</span>
+                        </label>
+                        <label class="checkbox_label">
+                            <input type="checkbox" data-folio-appearance="showRecent">
+                            <span data-folio-i18n="settings.showRecent">최근 대화 표시</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <label class="folio-column-option" for="folio-portrait-rows">
                             <span data-folio-i18n="settings.rows">세로 줄 수</span>
                             <select id="folio-portrait-rows" class="text_pole">
                                 <option value="1" data-folio-rows="1">1줄</option>
@@ -65,8 +126,6 @@
                                 <option value="8" data-folio-rows="8">8줄</option>
                             </select>
                         </label>
-                    </div>
-                </div>
 
                 <label class="folio-setting-row" for="folio-corner-style">
                     <span class="folio-setting-label" data-folio-i18n="settings.corner">모서리</span>

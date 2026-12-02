@@ -92,5 +92,22 @@
   "folio.settings.rows": "세로 줄 수",
   "folio.unit.rows": "{0}줄",
   "folio.error.cleanup": "Folio 데이터 정리를 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.",
-  "folio.action.retry": "다시 시도"
+  "folio.action.retry": "다시 시도",
+  "folio.card.resume": "‘{0}’의 마지막 대화 이어하기",
+  "folio.card.pinned": "고정됨",
+  "folio.shelf.recent": "최근 대화",
+  "folio.shelf.view": "선반 보기",
+  "folio.shelf.grid": "그리드 보기",
+  "folio.shelf.list": "목록 보기",
+  "folio.style.basic": "기본",
+  "folio.style.minimal": "미니멀",
+  "folio.style.portrait": "초상화",
+  "folio.settings.deviceDesktop": "PC",
+  "folio.settings.deviceMobile": "모바일",
+  "folio.settings.style": "카드 스타일",
+  "folio.settings.showMemo": "메모 표시",
+  "folio.settings.showTags": "태그 표시",
+  "folio.settings.showResume": "이어하기 버튼 표시",
+  "folio.settings.showRecent": "최근 대화 표시",
+  "folio.chat.last": "마지막 대화"
 }

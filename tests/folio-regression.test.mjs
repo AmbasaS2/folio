@@ -9,6 +9,7 @@ const settingsHtml = await readFile(new URL('../settings.html', import.meta.url)
 const base = 'http://folio.test';
 const modulePath = '/scripts/extensions/third-party/folio/index.js';
 const stub = [
+    "export const createOrEditCharacter = async () => {};",
     "export const default_avatar = '/avatar/default.png';",
     "export const formatCharacterAvatar = name => '/avatar/' + encodeURIComponent(name);",
     "export const saveSettings = async () => window.host.saveSettings();",
@@ -113,6 +114,9 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false,
                 if (this.failDelete) return;
                 const avatar = characters[Number(characterId)].avatar;
                 this.files[avatar] = this.ids(avatar).filter(id => id !== fileId);
+                if (this.replaceDeletedDefault && characters[Number(characterId)].chat === fileId) {
+                    characters[Number(characterId)].chat = this.files[avatar][0];
+                }
                 this.emit('CHAT_DELETED', fileId);
             },
             renameChat(options) {
@@ -347,7 +351,7 @@ test('disable aborts pending list, disconnects observers and restores shortcuts;
         const originalCount=await f.page.evaluate(()=>host.listenerCount());
         assert.ok(originalCount>0);
         assert.equal(await f.page.evaluate(()=>host.activeObservers().filter(k=>k==='MutationObserver').length),1);
-        assert.ok(await f.page.evaluate(()=>host.activeObservers().includes('ResizeObserver')));
+        assert.equal(await f.page.evaluate(()=>host.activeObservers().includes('ResizeObserver')), false);
         await f.select('char0.png');
         await f.page.waitForFunction(()=>host.pending.length===1);
         await f.page.evaluate(()=>folio.onDisable());
@@ -384,7 +388,7 @@ test('height-only viewport changes do not rebuild cards; tag overflow is bounded
             }
             return centers.length;
         });
-        assert.ok(rows<=2,'name and tag overflow must fit the two-line contract');
+        assert.ok(rows<=2,`name and tag overflow must fit the two-line contract (saw ${rows})`);
         const count=await f.page.evaluate(()=>host.stats.observers.length);
         await f.page.setViewportSize({width:390,height:500});
         await f.tick();
@@ -648,4 +652,145 @@ test('chained native renames preserve pin order without loading any chat lists',
         await f.page.waitForSelector('.folio-chat-row');
         assert.deepEqual(await f.page.locator('.folio-chat-row.is-pinned .folio-chat-title').allTextContents(),['C','other']);
     }finally{await f.close();}
+});
+
+test('style profiles and views stay independent, preserving legacy columns and settings', async () => {
+    const f = await fixture({ count: 260, settings: { desktopColumns: 6, mobileColumns: 4, portraitRatio: 'square', fontScale: 120 } });
+    const { page } = f;
+    try {
+        const root = page.locator('#character-folio-root');
+        const desktop = page.locator('[data-folio-device="desktop"]');
+        const mobile = page.locator('[data-folio-device="mobile"]');
+        const appearance = (device, key) => device.locator(`[data-folio-appearance="${key}"]`);
+        assert.equal(await appearance(desktop, 'columns').inputValue(), '6');
+        assert.equal(await appearance(mobile, 'columns').inputValue(), '4');
+        assert.equal(await root.getAttribute('data-portrait-ratio'), 'square');
+        assert.equal(await page.locator('.folio-recent').isVisible(), false);
+        assert.equal(await page.evaluate(() => host.stats.saves), 0);
+        await appearance(desktop, 'style').selectOption('minimal');
+        assert.equal(await appearance(desktop, 'columns').inputValue(), '5');
+        await appearance(desktop, 'columns').selectOption('7');
+        await appearance(desktop, 'showTags').uncheck();
+        await appearance(desktop, 'showMemo').uncheck();
+        await appearance(desktop, 'showResume').uncheck();
+        await appearance(desktop, 'showRecent').check();
+        assert.equal(await page.locator('.folio-recent-button').count(), 3);
+        assert.equal(await page.locator('.folio-card-tags, .folio-memo-edit, .folio-resume').count(), 0);
+        await page.getByRole('button', { name: 'List view', exact: true }).click();
+        assert.equal(await root.getAttribute('data-view'), 'list');
+        await page.setViewportSize({ width: 390, height: 780 });
+        await page.waitForFunction(() => document.querySelector('#character-folio-root').dataset.view === 'grid');
+        assert.equal(await root.getAttribute('data-card-style'), 'basic');
+        assert.equal(await appearance(mobile, 'columns').inputValue(), '4');
+        await appearance(mobile, 'style').selectOption('portrait');
+        assert.equal(await appearance(mobile, 'columns').inputValue(), '2');
+        assert.equal(await page.locator('.folio-portrait-name').first().isVisible(), true);
+        assert.equal(await page.locator('.folio-recent').isVisible(), false);
+        await page.setViewportSize({ width: 1000, height: 780 });
+        await page.waitForFunction(() => document.querySelector('#character-folio-root').dataset.view === 'list');
+        await appearance(desktop, 'style').selectOption('basic');
+        assert.equal(await appearance(desktop, 'columns').inputValue(), '6');
+        await appearance(desktop, 'style').selectOption('minimal');
+        assert.equal(await appearance(desktop, 'columns').inputValue(), '7');
+        assert.equal(await appearance(desktop, 'showRecent').isChecked(), true);
+        assert.equal(await appearance(desktop, 'showMemo').isChecked(), false);
+        await page.evaluate(() => { folio.onDisable(); folio.onEnable(); });
+        await root.waitFor();
+        assert.equal(await root.getAttribute('data-card-style'), 'minimal');
+        assert.equal(await root.getAttribute('data-view'), 'list');
+        assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.fontScale), 120);
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
+test('resume verifies the persisted exact chat ID, and a missing or changed ID falls back to the same list', async () => {
+    const f = await fixture({
+        defer: true,
+        files: { 'char0.png': ['char0 Chat 1', 'Other'], 'char1.png': ['Rescued'], 'char2.png': ['char2 Chat 1', 'Different'] },
+    });
+    const { page } = f;
+    try {
+        const resume = avatar => page.locator(`.folio-card[data-avatar="${avatar}"] .folio-resume`);
+        await resume('char0.png').click();
+        await page.waitForFunction(() => host.pending.length === 1);
+        await page.evaluate(() => host.resolve(0, host.chats('char0.png')));
+        await page.waitForFunction(() => host.stats.opened.includes('char0 Chat 1'));
+        await page.locator('.folio-overlay').waitFor({ state: 'hidden' });
+
+        await resume('char1.png').click();
+        await page.waitForFunction(() => host.pending.length === 2);
+        await page.evaluate(() => host.resolve(1, host.chats('char1.png')));
+        await page.locator('.folio-chat-row').filter({ hasText: 'Rescued' }).waitFor();
+        assert.equal(await page.locator('.folio-chat-last').count(), 0);
+        await page.locator('.folio-close').click();
+
+        await resume('char2.png').click();
+        await page.waitForFunction(() => host.pending.length === 3);
+        await page.evaluate(() => {
+            host.ctx.characters[2].chat = 'Different';
+            host.resolve(2, host.chats('char2.png'));
+        });
+        await page.locator('.folio-chat-item.is-last').filter({ hasText: 'Different' }).waitFor();
+        assert.deepEqual(await page.evaluate(() => host.stats.opened), ['char0 Chat 1']);
+        assert.deepEqual((await f.requests()).filter(r => r.path === '/api/characters/chats').map(r => r.body.avatar_url),
+            ['char0.png', 'char1.png', 'char2.png']);
+    } finally { await f.close(); }
+});
+
+test('deletion of the last chat leaves an unopened native substitute in the drawer', async () => {
+    const f = await fixture({ files: { 'char0.png': ['char0 Chat 1', 'Replacement'] } });
+    const { page } = f;
+    try {
+        await page.evaluate(() => { host.replaceDeletedDefault = true; });
+        await f.select('char0.png');
+        const last = page.locator('.folio-chat-item.is-last');
+        await last.locator('.folio-chat-row').click({ button: 'right' });
+        await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+        await page.locator('.folio-chat-row').filter({ hasText: 'Replacement' }).waitFor();
+        await last.waitFor({ state: 'detached' });
+        await page.locator('.folio-close').click();
+        await page.evaluate(() => { folio.onDisable(); folio.onEnable(); });
+        await page.locator('.folio-card[data-avatar="char0.png"] .folio-resume').click();
+        const replacement = page.locator('.folio-chat-row').filter({ hasText: 'Replacement' });
+        await replacement.waitFor();
+        assert.deepEqual(await page.evaluate(() => host.stats.opened), []);
+        await replacement.click();
+        await page.waitForFunction(() => host.stats.opened.includes('Replacement'));
+        await page.locator('.folio-overlay').waitFor({ state: 'hidden' });
+        await f.select('char0.png');
+        await page.locator('.folio-chat-item.is-last').filter({ hasText: 'Replacement' }).waitFor();
+    } finally { await f.close(); }
+});
+
+test('shelf return restores search, tags, sort, and page and matching search keeps its card nodes', async () => {
+    const f = await fixture({ count: 260 });
+    const { page } = f;
+    try {
+        const first = await page.locator('.folio-card').first().elementHandle();
+        await page.locator('.folio-search').fill('character');
+        assert.equal(await first.evaluate(card => card.isConnected), true);
+        await page.locator('.folio-tag-filter').click();
+        await page.getByRole('menuitemcheckbox', {name: 'Even', exact: true}).click();
+        await page.keyboard.press('Escape');
+        await page.locator('.folio-sort-control').click();
+        await page.getByRole('menuitemradio', {name: 'Name (Z–A)', exact: true}).click();
+        await page.locator('.folio-character-pager .folio-page-button').last().click();
+        const cards = await f.cards();
+        await page.evaluate(() => {
+            const chat = document.querySelector('#chat');
+            chat.replaceChildren(document.createElement('div'));
+            host.emit('CHAT_CHANGED');
+            const welcome = document.createElement('div');
+            welcome.className = 'welcomePanel';
+            welcome.innerHTML = '<div class="welcomeShortcuts"><button id="native-shortcut">Native shortcut</button></div>';
+            chat.replaceChildren(welcome);
+            host.emit('CHAT_CHANGED');
+        });
+        await page.locator('#character-folio-root').waitFor();
+        assert.equal(await page.locator('.folio-search').inputValue(), 'character');
+        assert.equal(await page.locator('.folio-tag-filter').getAttribute('title'), 'Even');
+        assert.equal(await page.locator('.folio-sort-control').getAttribute('title'), 'Name (Z–A)');
+        assert.deepEqual(await f.cards(), cards);
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
 });
