@@ -1172,3 +1172,49 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
         assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }
 });
+
+test('memo uses the active theme tint in every style and preserves edits when hidden', async () => {
+    const f = await fixture({ width: 390, settings: { notesByAvatar: { 'char1.png': 'Original note' } } });
+    const { page } = f;
+    try {
+        await page.evaluate(() => {
+            document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(250, 245, 235)');
+            document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(115, 90, 70)');
+            document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(45, 40, 35)');
+        });
+        const card = page.locator('.folio-card[data-avatar="char1.png"]');
+        const mobile = page.locator('[data-folio-device="mobile"]');
+        const style = mobile.locator('[data-folio-appearance="style"]');
+        const check = async () => {
+            const memo = card.locator('.folio-memo-edit');
+            assert.equal(await memo.count(), 1);
+            assert.equal(await memo.textContent(), 'Original note');
+            return await memo.evaluate(el => {
+                const css = getComputedStyle(el);
+                return { bg: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius), padding: parseFloat(css.paddingInlineStart) };
+            });
+        };
+        const light = await check();
+        assert.notEqual(light.bg, 'rgba(0, 0, 0, 0)');
+        assert.ok(light.radius > 0 && light.padding >= 4);
+        for (const value of ['minimal','portrait','basic']) {
+            await style.selectOption(value);
+            assert.notEqual((await check()).bg, 'rgba(0, 0, 0, 0)');
+        }
+        await page.getByRole('button',{name:'List view',exact:true}).click();
+        assert.notEqual((await check()).bg, 'rgba(0, 0, 0, 0)');
+        await page.evaluate(() => {
+            document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(30, 35, 40)');
+            document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(160, 190, 210)');
+        });
+        const dark = await check();
+        assert.notEqual(dark.bg, light.bg, 'theme change needs no listener or rerender');
+        const toggle = mobile.locator('[data-folio-appearance="showMemo"]');
+        await toggle.uncheck();
+        assert.equal(await card.locator('.folio-memo-edit').count(),0);
+        assert.equal(await page.evaluate(()=>host.ctx.extensionSettings.characterFolio.notesByAvatar['char1.png']),'Original note');
+        await toggle.check();
+        await check();
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
