@@ -108,24 +108,42 @@
     --folio-tint: color-mix(in srgb, var(--folio-accent) 16%, var(--folio-surface));
 }
 
-/* The shelf starts directly with a single compact toolbar. */
+/* Keep the title and all shelf controls on one compact row. */
 .folio-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
     margin: 0 0 7px;
 }
 
+#character-folio-root .folio-title {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    color: var(--SmartThemeBodyColor, var(--folio-ink));
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
 .folio-filter-controls {
     display: flex;
+    flex: 0 1 auto;
     min-width: 0;
+    margin-inline-start: auto;
     align-items: center;
-    gap: 3px;
+    gap: 1px;
     color: var(--folio-muted);
 }
 
 .folio-search-wrap {
     position: relative;
-    flex: 1 1 7em;
-    min-width: 0;
+    flex: 0 1 128px;
+    width: 128px;
+    min-width: 54px;
+    margin-inline-end: 3px;
 }
 
 .folio-search-icon {
@@ -176,9 +194,9 @@
     min-height: 27px;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 2px;
     margin: 0;
-    padding: 0 5px;
+    padding: 0 3px;
     border: 0;
     border-radius: var(--folio-radius-small);
     background: transparent;
@@ -408,7 +426,7 @@
     margin-top: 4px;
     padding: 5px 6px;
     border-radius: var(--folio-radius-medium);
-    background: color-mix(in srgb, var(--folio-surface) 86%, var(--folio-accent) 14%);
+    background: var(--SmartThemeBotMesBlurTintColor, var(--SmartThemeChatTintColor, var(--folio-surface)));
 }
 
 .folio-character-name,
@@ -464,7 +482,7 @@
     max-width: 85%;
     padding: 2px 6px;
     border-radius: var(--folio-radius-small);
-    background: color-mix(in srgb, var(--folio-surface) 66%, transparent);
+    background: var(--SmartThemeBotMesBlurTintColor, var(--SmartThemeChatTintColor, var(--folio-surface)));
     font-size: .82em;
 }
 
@@ -526,9 +544,10 @@
     max-width: 100%;
     overflow: hidden;
     padding: 1px 3px;
-    border: 1px solid var(--folio-line);
+    border: 1px solid var(--SmartThemeBorderColor, var(--folio-line));
     border-radius: var(--folio-radius-small);
-    color: var(--folio-muted);
+    background: var(--SmartThemeUserMesBlurTintColor, var(--folio-surface));
+    color: var(--SmartThemeQuoteColor, var(--folio-ink));
     font-size: .69em;
     line-height: 1.25;
     text-overflow: ellipsis;
@@ -1346,10 +1365,19 @@
         padding: 2px 4px 7px;
     }
 
+    #character-folio-root .folio-title {
+        font-size: 16px;
+    }
+
+    .folio-search-wrap {
+        flex-basis: clamp(60px, 25vw, 104px);
+        width: clamp(60px, 25vw, 104px);
+    }
+
     #character-folio-root .folio-tag-filter,
     #character-folio-root .folio-sort-control {
-        width: 26px;
-        flex: 0 0 26px;
+        width: 21px;
+        flex: 0 0 21px;
         padding: 0;
     }
 

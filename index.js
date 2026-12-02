@@ -1607,6 +1607,7 @@ function buildRoot() {
     currentSortMode = getStoredSortMode();
 
     const header = createElement('header', 'folio-header');
+    const title = createElement('h2', 'folio-title', 'Folio');
     const sortControl = createElement('button', 'folio-sort-control');
     sortControl.type = 'button';
     sortControl.setAttribute('aria-haspopup', 'menu');
@@ -1704,7 +1705,7 @@ function buildRoot() {
     const listView = createViewButton('list', 'list');
     viewToggle.append(gridView, listView);
     filterControls.append(searchWrap, tagButton, sortControl, viewToggle);
-    header.appendChild(filterControls);
+    header.append(title, filterControls);
 
     const recent = createElement('section', 'folio-recent');
     recent.setAttribute('aria-label', tr('shelf.recent'));

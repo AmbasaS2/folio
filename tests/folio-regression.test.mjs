@@ -439,7 +439,7 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
     const { page } = f;
     try {
         const header = page.locator('.folio-header');
-        assert.equal(await header.getByRole('heading').count(), 0, 'no visible Folio title');
+        assert.equal(await header.getByRole('heading', { name: 'Folio', exact: true }).count(), 1);
         const layout = await header.evaluate(node => {
             const search = node.querySelector('.folio-search-wrap');
             const shell = node.querySelector('.folio-filter-controls');
@@ -456,7 +456,7 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
                 }),
             };
         });
-        assert.ok(layout.searchWidth >= 125 && layout.simpleSearch);
+        assert.ok(layout.searchWidth >= 60 && layout.searchWidth <= 104 && layout.simpleSearch);
         assert.equal(layout.icon, 1);
         assert.deepEqual(layout.controls, [true, true, true, true]);
 
@@ -1151,16 +1151,27 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
     const { page } = f;
     try {
         await page.addStyleTag({ content: 'body { font-size: 20px; } input, button { font-size: inherit; }' });
-        for (const width of [320,375,390,430]) {
+        for (const width of [320,375,390,430,1000]) {
             await page.setViewportSize({ width, height: 852 });
             const layout = await page.locator('.folio-header').evaluate(header => {
-                const title = header;
+                const title = header.querySelector('.folio-title');
                 const input = header.querySelector('.folio-search');
                 const row = header.querySelector('.folio-filter-controls');
                 const rowRect = row.getBoundingClientRect(), rect = input.getBoundingClientRect();
+                const titleRect = title.getBoundingClientRect(), headerRect = header.getBoundingClientRect();
+                const tag = row.querySelector('.folio-tag-filter').getBoundingClientRect();
+                const sort = row.querySelector('.folio-sort-control').getBoundingClientRect();
+                const controls = [...row.querySelectorAll('button')].map(el => el.getBoundingClientRect());
                 return {
-                    titleLeft: title.getBoundingClientRect().left,
+                    titleRight: titleRect.right,
+                    titleMiddle: (titleRect.top + titleRect.bottom) / 2,
+                    headerRight: headerRect.right,
+                    headerHeight: headerRect.height,
+                    rowMiddle: (rowRect.top + rowRect.bottom) / 2,
                     rowLeft: rowRect.left,
+                    controlsInRow: controls.every(b => b.top >= headerRect.top - 1 && b.bottom <= headerRect.bottom + 1),
+                    tagSortGap: sort.left - tag.right,
+                    tagSortDistance: (sort.left + sort.right - tag.left - tag.right) / 2,
                     rowRight: rowRect.right,
                     searchWidth: rect.width,
                     height: rect.height,
@@ -1169,8 +1180,13 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                     right: Math.max(...[...row.querySelectorAll('button')].map(el => el.getBoundingClientRect().right)),
                 };
             });
-            assert.ok(Math.abs(layout.titleLeft - layout.rowLeft) <= 1);
-            assert.ok(layout.searchWidth >= 125);
+            assert.ok(layout.titleRight <= layout.rowLeft + 1, 'Folio heading stays left of controls');
+            assert.ok(Math.abs(layout.titleMiddle - layout.rowMiddle) <= 1, 'same row');
+            assert.ok(layout.headerHeight <= 28 && layout.controlsInRow, 'no second toolbar row');
+            assert.ok(layout.searchWidth >= 54 && layout.searchWidth <= (width < 608 ? 104 : 128), 'search width is bounded');
+            assert.ok(layout.tagSortGap >= -1 && layout.tagSortGap <= 2, 'tag and sort have at most 2px separation');
+            if (width < 608) assert.ok(layout.tagSortDistance <= 23, 'compact adjacent mobile icons');
+            assert.ok(layout.right <= layout.headerRight + 1);
             assert.equal(layout.height, 27);
             assert.equal(layout.font, 12);
             assert.equal(layout.transform, 'none');
@@ -1186,6 +1202,8 @@ test('the whole information bubble uses the theme tint in every style and preser
     try {
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(250, 245, 235)');
+            document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgba(180, 201, 219, 0.7)');
+            document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgba(245, 216, 187, 0.8)');
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(115, 90, 70)');
             document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(45, 40, 35)');
         });
@@ -1204,13 +1222,17 @@ test('the whole information bubble uses the theme tint in every style and preser
                 const bounds = bubble.getBoundingClientRect();
                 const ar = arrow.getBoundingClientRect();
                 return { bg: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius), padding: parseFloat(css.paddingInlineStart), memoBg: getComputedStyle(el).backgroundColor,
+                    tagBg: getComputedStyle(bubble.querySelector('.folio-card-tag')).backgroundColor,
+                    tagColor: getComputedStyle(bubble.querySelector('.folio-card-tag')).color,
                     nameInside: !!bubble.querySelector('.folio-character-name'), tagsInside: !!bubble.querySelector('.folio-card-tags'),
                     arrowInside: !!arrow.closest('.folio-name-line'), arrowOutsidePhoto: ar.top >= image.bottom - 1 || ar.left >= image.right - 1,
                     arrowOnRight: ar.right >= bounds.right - 12, arrowIcon: !!arrow.querySelector('.fa-arrow-right'), arrowBg: getComputedStyle(arrow).backgroundColor };
             });
         };
         const light = await check();
-        assert.notEqual(light.bg, 'rgba(0, 0, 0, 0)');
+        assert.equal(light.bg, 'rgba(180, 201, 219, 0.7)', 'exact bot message background');
+        assert.equal(light.tagBg, 'rgba(245, 216, 187, 0.8)', 'exact user message background');
+        assert.equal(light.tagColor, 'rgb(115, 90, 70)', 'exact quote text color');
         assert.ok(light.radius > 0 && light.padding >= 4);
         assert.equal(light.memoBg, 'rgba(0, 0, 0, 0)');
         assert.ok(light.nameInside && light.tagsInside && light.arrowInside && light.arrowOutsidePhoto && light.arrowOnRight && light.arrowIcon, JSON.stringify(light));
@@ -1218,19 +1240,29 @@ test('the whole information bubble uses the theme tint in every style and preser
         for (const value of ['minimal','portrait','basic']) {
             await style.selectOption(value);
             const appearance = await check();
-            assert.notEqual(appearance.bg, 'rgba(0, 0, 0, 0)');
+            assert.equal(appearance.bg, light.bg);
+            assert.equal(appearance.tagBg, light.tagBg);
             assert.ok(appearance.arrowOutsidePhoto && appearance.arrowOnRight);
         }
         await page.getByRole('button',{name:'List view',exact:true}).click();
         const list = await check();
-        assert.notEqual(list.bg, 'rgba(0, 0, 0, 0)');
+        assert.equal(list.bg, light.bg);
+        assert.equal(list.tagBg, light.tagBg);
         assert.ok(list.arrowOutsidePhoto && list.arrowOnRight);
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(30, 35, 40)');
+            document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgb(52, 65, 79)');
+            document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgb(95, 65, 52)');
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(160, 190, 210)');
         });
         const dark = await check();
-        assert.notEqual(dark.bg, light.bg, 'theme change needs no listener or rerender');
+        assert.equal(dark.bg, 'rgb(52, 65, 79)', 'theme change needs no listener or rerender');
+        assert.equal(dark.tagBg, 'rgb(95, 65, 52)');
+        assert.equal(dark.tagColor, 'rgb(160, 190, 210)');
+        await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'transparent'));
+        const transparent = await check();
+        assert.equal(transparent.bg, dark.bg);
+        assert.equal(transparent.tagBg, 'rgba(0, 0, 0, 0)', 'honor the native theme transparency');
         const toggle = mobile.locator('[data-folio-appearance="showMemo"]');
         await toggle.uncheck();
         assert.equal(await card.locator('.folio-memo-edit').count(),0);
@@ -1241,11 +1273,11 @@ test('the whole information bubble uses the theme tint in every style and preser
     } finally { await f.close(); }
 });
 
-test('the name, tags and note occupy a single compact bubble, with no title or photo action', async () => {
+test('the name, tags and note occupy a single compact bubble with no photo action', async () => {
     const f = await fixture({ width: 320, settings: { notesByAvatar: { 'char1.png': 'Keep this note' } } });
     const { page } = f;
     try {
-        assert.equal(await page.locator('#character-folio-root h2').count(), 0);
+        assert.equal(await page.locator('#character-folio-root h2.folio-title').textContent(), 'Folio');
         const card = page.locator('.folio-card[data-avatar="char1.png"]');
         assert.equal(await card.locator('.folio-portrait-wrap .folio-resume, .folio-card-open .folio-resume').count(),0);
         assert.equal(await card.locator('.folio-card-body .folio-name-line .folio-resume').count(),1);
