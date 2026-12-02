@@ -106,9 +106,9 @@
     --folio-accent: var(--SmartThemeQuoteColor, var(--folio-ink));
     --folio-muted: color-mix(in srgb, var(--folio-ink) 75%, var(--folio-surface));
     --folio-tint: color-mix(in srgb, var(--folio-accent) 16%, var(--folio-surface));
-    /* Use the selected chat-area and user-message colors directly.
+    /* Use the selected user-message background color directly.
        Do not mix the text color into either background. */
-    --folio-card-bubble: var(--SmartThemeChatTintColor, var(--folio-surface));
+    --folio-card-bubble: var(--SmartThemeUserMesBlurTintColor, var(--folio-surface));
     --folio-tag-bubble: var(--SmartThemeUserMesBlurTintColor, var(--folio-surface));
 }
 

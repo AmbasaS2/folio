@@ -1243,9 +1243,9 @@ test('the whole information bubble uses the theme tint in every style and preser
             context.fillRect(0, 0, 1, 1);
             return [...context.getImageData(0, 0, 1, 1).data];
         }, value);
-        assert.deepEqual(await rgb(light.bg), [207, 232, 218, 255], 'exact chat-area tint');
+        assert.deepEqual(await rgb(light.bg), [245, 216, 187, 255], 'exact user-message tint');
         assert.deepEqual(await rgb(light.tagBg), [245, 216, 187, 255], 'exact user-message tint');
-        assert.notEqual(light.bg, light.tagBg);
+        assert.equal(light.bg, light.tagBg);
         assert.equal(light.tagColor, 'rgb(115, 90, 70)', 'exact quote text color');
         assert.ok(light.radius > 0 && light.padding >= 4);
         assert.equal(light.memoBg, 'rgba(0, 0, 0, 0)');
@@ -1272,7 +1272,7 @@ test('the whole information bubble uses the theme tint in every style and preser
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(160, 190, 210)');
         });
         const dark = await check();
-        assert.deepEqual(await rgb(dark.bg), [45, 77, 64, 255], 'theme change needs no listener or rerender');
+        assert.deepEqual(await rgb(dark.bg), [95, 65, 52, 255], 'theme change needs no listener or rerender');
         assert.deepEqual(await rgb(dark.tagBg), [95, 65, 52, 255]);
         assert.equal(dark.tagColor, 'rgb(160, 190, 210)');
         await page.evaluate(() => {
@@ -1283,7 +1283,7 @@ test('the whole information bubble uses the theme tint in every style and preser
             document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(200, 200, 200)');
         });
         const transparent = await check();
-        assert.deepEqual(await rgb(transparent.bg), [76, 110, 98, 255]);
+        assert.deepEqual(await rgb(transparent.bg), [124, 87, 65, 255]);
         assert.deepEqual(await rgb(transparent.tagBg), [124, 87, 65, 255]);
         await page.evaluate(() => {
             document.documentElement.style.removeProperty('--SmartThemeChatTintColor');
