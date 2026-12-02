@@ -1,4 +1,5 @@
 import {
+    createOrEditCharacter,
     default_avatar,
     deleteCharacterChatByName,
     formatCharacterAvatar,
@@ -9,7 +10,7 @@ import {
 } from '../../../../script.js';
 
 /*
- * Folio v1.5.8
+ * Folio
  * A lightweight, character-first doorway to existing SillyTavern chats.
  *
  * Performance contract:
@@ -43,23 +44,24 @@ const NOTE_LIMIT = 100;
 const CHAT_LIST_ENDPOINT = '/api/characters/chats';
 const LONG_PRESS_DELAY = 550;
 const LONG_PRESS_DISTANCE = 10;
-const PORTRAIT_SCALES = Object.freeze([50, 60, 70, 80, 90, 100, 110, 120]);
 const DESKTOP_COLUMN_COUNTS = Object.freeze([2, 3, 4, 5, 6, 7]);
 const MOBILE_COLUMN_COUNTS = Object.freeze([1, 2, 3, 4, 5]);
 const PORTRAIT_ROW_COUNTS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 const MOBILE_PORTRAIT_MEDIA_QUERY = '(max-width: 38rem)';
-const CHARACTER_PAGE_SIZES = Object.freeze([3, 4, 6, 8, 9, 12, 15, 16]);
 const FONT_SCALES = Object.freeze([80, 90, 100, 110, 120, 130, 140, 150]);
 const CHAT_PAGE_SIZES = Object.freeze([5, 10, 15, 20]);
+const DEVICES = ['desktop', 'mobile'];
+const CARD_STYLES = {
+    basic: { desktop: 4, mobile: 2 },
+    minimal: { desktop: 5, mobile: 3 },
+    portrait: { desktop: 3, mobile: 2 },
+};
+const DISPLAY_DEFAULTS = { showMemo: true, showTags: true, showResume: true, showRecent: false };
 const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     imageQuality: 'high',
-    portraitScale: 100, // Retained as legacy setting data for safe rollback; no longer controls layout.
     portraitRatio: 'portrait',
-    desktopColumns: 3,
-    mobileColumns: 3,
     portraitRows: 4,
-    characterPageSize: 12, // Legacy page-size preference kept for rollback; the grid now uses columns × rows.
     fontScale: 100,
     cornerStyle: 'round',
     chatPageSize: 10,
@@ -67,27 +69,22 @@ const DEFAULT_SETTINGS = Object.freeze({
 const SETTING_OPTIONS = Object.freeze({
     enabled: new Set([true, false]),
     imageQuality: new Set(['low', 'high']),
-    portraitScale: new Set(PORTRAIT_SCALES),
     portraitRatio: new Set(['portrait', 'square']),
-    desktopColumns: new Set(DESKTOP_COLUMN_COUNTS),
-    mobileColumns: new Set(MOBILE_COLUMN_COUNTS),
     portraitRows: new Set(PORTRAIT_ROW_COUNTS),
-    characterPageSize: new Set(CHARACTER_PAGE_SIZES),
     fontScale: new Set(FONT_SCALES),
     cornerStyle: new Set(['sharp', 'round']),
     chatPageSize: new Set(CHAT_PAGE_SIZES),
 });
+const DEVICE_COLUMNS = { desktop: new Set(DESKTOP_COLUMN_COUNTS), mobile: new Set(MOBILE_COLUMN_COUNTS) };
 const SELECT_SETTING_CONTROLS = Object.freeze([
     { id: 'folio-image-quality', key: 'imageQuality' },
     { id: 'folio-portrait-ratio', key: 'portraitRatio' },
-    { id: 'folio-desktop-columns', key: 'desktopColumns' },
-    { id: 'folio-mobile-columns', key: 'mobileColumns' },
     { id: 'folio-portrait-rows', key: 'portraitRows' },
     { id: 'folio-corner-style', key: 'cornerStyle' },
 ]);
 const RANGE_SETTING_CONTROLS = Object.freeze([
     { id: 'folio-chat-page-size', key: 'chatPageSize', values: CHAT_PAGE_SIZES, unit: 'count' },
-    { id: 'folio-font-scale', key: 'fontScale', values: FONT_SCALES, unit: '%', live: true },
+    { id: 'folio-font-scale', key: 'fontScale', values: FONT_SCALES, unit: '%' },
 ]);
 const DEFAULT_SORT_MODE = 'recent';
 const SORT_OPTIONS = Object.freeze([
@@ -112,16 +109,11 @@ let folioRuntimeActive = false;
 let runtimeRevision = 0;
 let chatObserver = null;
 let portraitObserver = null;
-let tagLayoutObserver = null;
-let tagLayoutObservedGrid = null;
-let tagLayoutObservedWidth = null;
-let tagLayoutFrame = null;
-let tagLayoutResizeHandler = null;
-let tagLayoutFontReadyRoot = null;
 let domReadyHandler = null;
 let hostEventBindings = [];
 let runtimeEventBindings = [];
 let rootElement = null;
+let shelf = null;
 let overlayElement = null;
 let drawerElement = null;
 let settingsElement = null;
@@ -198,6 +190,22 @@ const UI_ENGLISH = Object.freeze({
   "card.tags": "Tags for {0}",
   "card.editNote": "Edit note for {0}",
   "card.hiddenTags": "{0} hidden tags: {1}",
+  "card.resume": "Resume {0}'s last chat",
+  "card.pinned": "Pinned",
+  "shelf.recent": "Recent chats",
+  "shelf.view": "Shelf view",
+  "shelf.grid": "Grid view",
+  "shelf.list": "List view",
+  "style.basic": "Basic",
+  "style.minimal": "Minimal",
+  "style.portrait": "Portrait",
+  "settings.deviceDesktop": "Desktop",
+  "settings.deviceMobile": "Mobile",
+  "settings.style": "Card style",
+  "settings.showMemo": "Show notes",
+  "settings.showTags": "Show tags",
+  "settings.showResume": "Show resume button",
+  "settings.showRecent": "Show recent chats",
   "empty.searchCharacters": "No matching characters.",
   "empty.characters": "No characters to display.",
   "shortcuts.label": "SillyTavern shortcuts",
@@ -216,6 +224,7 @@ const UI_ENGLISH = Object.freeze({
   "empty.chatSearch": "No matching chat titles.",
   "chat.open": "Open {0}. Long-press for actions{1}",
   "chat.pinnedSuffix": ". Pinned",
+  "chat.last": "Last opened",
   "chat.menu": "Chat menu for {0}",
   "chat.rename": "Rename",
   "chat.delete": "Delete",
@@ -308,12 +317,45 @@ function createElement(tagName, className = '', text = '') {
     return element;
 }
 
+function createIcon(name, className = '') {
+    const icon = createElement('i', `fa-solid fa-${name} ${className}`.trim());
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+}
+
 function getCharacterName(character) {
     return String(character?.name || character?.data?.name || tr('character.unnamed')).trim();
 }
 
 function getAvatarKey(character) {
     return typeof character?.avatar === 'string' ? character.avatar : '';
+}
+
+function getLastChatId(character) {
+    // ST already stores the selected individual chat ID on its character card.
+    // Its aggregate timestamp cannot identify which filename to open.
+    return typeof character?.chat === 'string' && character.chat.trim() ? character.chat : '';
+}
+
+function getResumableChatId(character, ctx = safeContext()) {
+    const currentId = getLastChatId(character);
+    const replacement = ctx?.extensionSettings?.[MODULE_NAME]?.deletedLastReplacement?.[getAvatarKey(character)];
+    return currentId === replacement ? '' : currentId;
+}
+
+function saveDeletedLastReplacement(avatar, value, ctx = context()) {
+    const moduleSettings = ctx.extensionSettings[MODULE_NAME];
+    const replacements = moduleSettings?.deletedLastReplacement;
+    if (value) {
+        if (replacements?.[avatar] === value) return false;
+        (ensureModuleSettings(ctx).deletedLastReplacement ??= {})[avatar] = value;
+    } else {
+        if (!replacements || !Object.hasOwn(replacements, avatar)) return false;
+        delete replacements[avatar];
+        if (!Object.keys(replacements).length) delete moduleSettings.deletedLastReplacement;
+        cleanEmptySettings(ctx);
+    }
+    return true;
 }
 
 function getCharacterInitial(character) {
@@ -448,18 +490,18 @@ function characterMatchesSelectedTags(character, selectedTagIds = currentTagIds,
     return Array.from(selectedTagIds).every(tagId => assignedTagIds.has(String(tagId)));
 }
 
-function updateTagFilterControl(contextValue = safeContext(), expectedRoot = rootElement) {
-    if (!(expectedRoot instanceof HTMLElement)) return;
-    const label = expectedRoot.querySelector('.folio-tag-filter-label');
-    const button = expectedRoot.querySelector('.folio-tag-filter');
-    if (!(label instanceof HTMLElement) || !(button instanceof HTMLButtonElement)) return;
-
-    const selectedNames = getAvailableTags(contextValue)
+function updateTagFilterControl(availableTags) {
+    const { tagButton: button, tagLabel: label } = shelf;
+    const selectedNames = availableTags
         .filter(tag => currentTagIds.has(tag.id))
         .map(tag => tag.name);
     const selectedCount = selectedNames.length;
-    label.textContent = selectedNames.length ? selectedNames.join(', ') : tr('filter.tags');
-    button.title = selectedNames.length ? selectedNames.join(', ') : tr('filter.all');
+    const selection = selectedNames.join(', ');
+    if (shelf.tagSelection === selection) return;
+    shelf.tagSelection = selection;
+    label.textContent = selection || tr('filter.tags');
+    button.title = selection || tr('filter.all');
+    button.classList.toggle('is-filtered', selectedCount > 0);
     button.setAttribute(
         'aria-label',
         selectedCount ? tr('filter.selected', selectedCount) : tr('filter.allSelected'),
@@ -505,7 +547,7 @@ function ensureModuleSettings(contextValue) {
 function normalizeSettingValue(key, rawValue) {
     const options = SETTING_OPTIONS[key];
     if (!options) return DEFAULT_SETTINGS[key];
-    if (key === 'portraitScale' || key === 'desktopColumns' || key === 'mobileColumns' || key === 'portraitRows' || key === 'characterPageSize' || key === 'fontScale' || key === 'chatPageSize') {
+    if (typeof DEFAULT_SETTINGS[key] === 'number') {
         const numeric = Number(rawValue);
         return options.has(numeric) ? numeric : DEFAULT_SETTINGS[key];
     }
@@ -517,16 +559,56 @@ function getFolioSettings(contextValue = safeContext()) {
     return {
         enabled: normalizeSettingValue('enabled', stored?.enabled),
         imageQuality: normalizeSettingValue('imageQuality', stored?.imageQuality),
-        portraitScale: normalizeSettingValue('portraitScale', stored?.portraitScale),
         portraitRatio: normalizeSettingValue('portraitRatio', stored?.portraitRatio),
-        desktopColumns: normalizeSettingValue('desktopColumns', stored?.desktopColumns),
-        mobileColumns: normalizeSettingValue('mobileColumns', stored?.mobileColumns),
         portraitRows: normalizeSettingValue('portraitRows', stored?.portraitRows),
-        characterPageSize: normalizeSettingValue('characterPageSize', stored?.characterPageSize),
         fontScale: normalizeSettingValue('fontScale', stored?.fontScale),
         cornerStyle: normalizeSettingValue('cornerStyle', stored?.cornerStyle),
         chatPageSize: normalizeSettingValue('chatPageSize', stored?.chatPageSize),
     };
+}
+
+function getActiveDevice() {
+    return (portraitPageMediaQuery ?? globalThis.matchMedia?.(MOBILE_PORTRAIT_MEDIA_QUERY))?.matches
+        ? 'mobile' : 'desktop';
+}
+
+function getDeviceAppearance(device, ctx = safeContext()) {
+    const stored = ctx?.extensionSettings?.[MODULE_NAME];
+    const layout = stored?.shelfLayout?.[device];
+    const style = Object.hasOwn(CARD_STYLES, layout?.style) ? layout.style : 'basic';
+    const profile = layout?.styles?.[style];
+    const allowedColumns = DEVICE_COLUMNS[device];
+    // Read the previous explicit count as the Basic profile's fallback. Keep
+    // the original keys on disk so the pre-profile release can read them.
+    const savedColumns = Number(profile?.columns);
+    const legacyColumns = Number(stored?.[`${device}Columns`]);
+    let columns = CARD_STYLES[style][device];
+    if (allowedColumns.has(savedColumns)) columns = savedColumns;
+    else if (style === 'basic' && allowedColumns.has(legacyColumns)) columns = legacyColumns;
+    const display = {};
+    for (const [key, value] of Object.entries(DISPLAY_DEFAULTS)) {
+        display[key] = typeof profile?.[key] === 'boolean' ? profile[key] : value;
+    }
+    return { style, view: layout?.view === 'list' ? 'list' : 'grid', columns, ...display };
+}
+
+function saveDeviceAppearance(device, key, value) {
+    const ctx = context();
+    const current = getDeviceAppearance(device, ctx);
+    if (current[key] === value) return;
+    const stored = ensureModuleSettings(ctx);
+    const layout = (stored.shelfLayout ??= {})[device] ??= {};
+    if (key === 'style' || key === 'view') {
+        layout[key] = value;
+    } else {
+        const profile = (layout.styles ??= {})[current.style] ??= {};
+        profile[key] = value;
+    }
+    ctx.saveSettingsDebounced?.();
+    if (settingsElement) syncAppearanceControls(settingsElement, ctx);
+    if (device !== getActiveDevice() || !rootElement?.isConnected) return;
+    if (key === 'columns' || key === 'view' || key === 'style') currentCharacterPage = 1;
+    renderCharacterGrid();
 }
 
 function isRuntimeCurrent(revision = runtimeRevision) {
@@ -625,7 +707,9 @@ function migratePinnedChatId(avatar, oldFileId, newFileId) {
 
 function removePinnedChatId(avatar, fileId) {
     const pinned = getPinnedChatIds(avatar);
-    if (pinned.includes(fileId)) savePinnedChatIds(avatar, pinned.filter(id => id !== fileId));
+    if (!pinned.includes(fileId)) return false;
+    savePinnedChatIds(avatar, pinned.filter(id => id !== fileId));
+    return true;
 }
 
 function migratePinnedChatsForAvatar(oldAvatar, newAvatar) {
@@ -660,10 +744,6 @@ function savePinnedAvatars(avatars) {
         }
     }
     ctx.saveSettingsDebounced?.();
-}
-
-function isAvatarPinned(avatar, contextValue = safeContext()) {
-    return getStoredPinnedAvatars(contextValue).includes(avatar);
 }
 
 function togglePinnedAvatar(avatar) {
@@ -756,8 +836,15 @@ function saveNote(avatar, rawValue) {
 
 function saveSortMode(sortMode) {
     if (!SORT_MODE_VALUES.has(sortMode)) return false;
-    if (sortMode === 'random') shuffleCharacterOrder();
-    if (sortMode === currentSortMode && sortMode !== 'random') return false;
+    if (sortMode === 'random') {
+        shuffleCharacterOrder();
+        if (sortMode === currentSortMode) {
+            currentCharacterPage = 1;
+            renderCharacterGrid();
+            return true;
+        }
+    }
+    if (sortMode === currentSortMode) return false;
     const ctx = context();
     currentSortMode = sortMode;
 
@@ -851,8 +938,8 @@ function getOriginalAvatarUrl(character) {
     return !avatar || avatar === 'none' ? default_avatar : formatCharacterAvatar(avatar);
 }
 
-function getPortraitUrl(character, contextValue = safeContext()) {
-    return getFolioSettings(contextValue).imageQuality === 'low'
+function getPortraitUrl(character, contextValue, imageQuality) {
+    return imageQuality === 'low'
         ? getThumbnailUrl(character, contextValue)
         : getOriginalAvatarUrl(character);
 }
@@ -1157,14 +1244,7 @@ function renderPager(container, currentPage, totalPages, onChange, label) {
     container.append(previous, status, next);
 }
 
-function buildCard(characterRecord, contextValue, notes, availableTags) {
-    const { character } = characterRecord;
-    const avatar = getAvatarKey(character);
-    const name = getCharacterName(character);
-    const note = getStoredNote(avatar, notes);
-    const pinned = isAvatarPinned(avatar, contextValue);
-    const characterTags = getCharacterTags(character, contextValue, availableTags);
-
+function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, canResume, showMemo }) {
     const card = createElement('article', 'folio-card');
     card.dataset.avatar = avatar;
     card.dataset.pinned = pinned ? 'true' : 'false';
@@ -1181,8 +1261,8 @@ function buildCard(characterRecord, contextValue, notes, availableTags) {
     portrait.decoding = 'async';
     portrait.fetchPriority = 'low';
     portrait.draggable = false;
-    portrait.dataset.src = getPortraitUrl(character, contextValue);
-    const portraitPlaceholder = createElement('span', 'folio-portrait-placeholder', getCharacterInitial(character));
+    portrait.dataset.src = portraitUrl;
+    const portraitPlaceholder = createElement('span', 'folio-portrait-placeholder', Array.from(name)[0] || '?');
     portraitPlaceholder.hidden = false;
     portraitPlaceholder.setAttribute('aria-hidden', 'true');
     portrait.addEventListener('load', () => {
@@ -1195,10 +1275,12 @@ function buildCard(characterRecord, contextValue, notes, availableTags) {
     }, { once: true });
     portraitWrap.append(portrait, portraitPlaceholder);
     if (pinned) {
-        const pin = createElement('span', 'folio-pin-badge fa-solid fa-thumbtack');
-        pin.setAttribute('aria-hidden', 'true');
+        const pin = createIcon('thumbtack', 'folio-pin-badge');
+        pin.title = tr('card.pinned');
+        portraitButton.setAttribute('aria-label', `${tr('card.openChats', name)} · ${tr('card.pinned')}`);
         portraitWrap.appendChild(pin);
     }
+    portraitWrap.appendChild(createElement('span', 'folio-portrait-name', name));
     portraitButton.appendChild(portraitWrap);
 
     const showPinMenu = point => {
@@ -1224,9 +1306,14 @@ function buildCard(characterRecord, contextValue, notes, availableTags) {
             event.preventDefault();
             return;
         }
-        openCharacterDrawer(character);
+        const character = findCharacterByAvatar(avatar);
+        if (character) void openCharacterDrawer(character);
     });
-    observePortrait(portrait);
+    portraitButton.addEventListener('keydown', event => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        showPinMenu();
+    });
 
     const body = createElement('div', 'folio-card-body');
     const meta = createElement('div', 'folio-card-meta');
@@ -1234,198 +1321,58 @@ function buildCard(characterRecord, contextValue, notes, availableTags) {
     nameButton.type = 'button';
     nameButton.title = name;
     nameButton.setAttribute('aria-label', tr('card.openChats', name));
-    nameButton.addEventListener('click', () => openCharacterDrawer(character));
 
     const tagList = characterTags.length ? createElement('ul', 'folio-card-tags') : null;
     if (tagList) {
         tagList.setAttribute('aria-label', tr('card.tags', name));
         tagList.title = characterTags.map(tag => tag.name).join(', ');
-        for (const tag of characterTags) {
+        const visibleTags = characterTags.slice(0, 2);
+        for (const tag of visibleTags) {
             const badge = createElement('li', 'folio-card-tag', tag.name);
             badge.title = tag.name;
             tagList.appendChild(badge);
         }
-        const overflowBadge = createElement('li', 'folio-card-tag folio-card-tag-overflow');
-        overflowBadge.hidden = true;
-        tagList.appendChild(overflowBadge);
+        const omitted = characterTags.slice(visibleTags.length);
+        card.dataset.hiddenTagCount = String(omitted.length);
+        if (omitted.length) {
+            const overflowBadge = createElement('li', 'folio-card-tag folio-card-tag-overflow', `+${omitted.length}`);
+            overflowBadge.title = omitted.map(tag => tag.name).join(', ');
+            overflowBadge.setAttribute('aria-label', tr('card.hiddenTags', omitted.length, overflowBadge.title));
+            tagList.appendChild(overflowBadge);
+        }
     }
-
-    const memoButton = createElement('button', 'folio-memo-edit');
-    memoButton.type = 'button';
-    memoButton.setAttribute('aria-label', tr('card.editNote', name));
-    const memoText = createElement(
-        'span',
-        note ? 'folio-memo' : 'folio-memo folio-memo-placeholder',
-        note || '...',
-    );
-    memoButton.appendChild(memoText);
-    memoButton.addEventListener('click', () => openMemoEditor(character));
 
     meta.appendChild(nameButton);
     if (tagList) meta.appendChild(tagList);
     body.appendChild(meta);
-    body.appendChild(memoButton);
+    let memoText = null;
+    if (showMemo) {
+        const memoButton = createElement('button', 'folio-memo-edit');
+        memoButton.type = 'button';
+        memoButton.setAttribute('aria-label', tr('card.editNote', name));
+        memoText = createElement('span', note ? 'folio-memo' : 'folio-memo folio-memo-placeholder', note || '…');
+        memoButton.appendChild(memoText);
+        body.appendChild(memoButton);
+    }
     card.append(portraitButton, body);
-    return card;
-}
-
-function getTagFlowLineMap(meta) {
-    if (!(meta instanceof HTMLElement)) return new Map();
-    const elements = [
-        meta.querySelector('.folio-character-name'),
-        ...meta.querySelectorAll('.folio-card-tag:not([hidden])'),
-    ].filter(element => element instanceof HTMLElement);
-    const lineCenters = [];
-    const elementCenters = new Map();
-
-    for (const element of elements) {
-        const rect = element.getBoundingClientRect();
-        if (!(rect.width > 0) || !(rect.height > 0)) continue;
-        const center = rect.top + (rect.height / 2);
-        elementCenters.set(element, center);
-        if (!lineCenters.some(existing => Math.abs(existing - center) <= 2)) lineCenters.push(center);
+    if (canResume) {
+        const resume = createElement('button', 'folio-resume');
+        resume.type = 'button';
+        resume.title = tr('card.resume', name);
+        resume.setAttribute('aria-label', resume.title);
+        resume.appendChild(createIcon('play', 'folio-resume-icon'));
+        card.appendChild(resume);
     }
-
-    lineCenters.sort((left, right) => left - right);
-    return new Map(Array.from(elementCenters, ([element, elementCenter]) => [
-        element,
-        lineCenters.findIndex(center => Math.abs(center - elementCenter) <= 2),
-    ]));
+    return { card, portrait, memoText };
 }
 
-function getTagFlowLineIndex(meta, target) {
-    return getTagFlowLineMap(meta).get(target) ?? Number.POSITIVE_INFINITY;
-}
-
-function layoutCardTagOverflow(card) {
-    if (!(card instanceof HTMLElement)) return false;
-    const meta = card.querySelector('.folio-card-meta');
-    const tagList = card.querySelector('.folio-card-tags');
-    const overflowBadge = card.querySelector('.folio-card-tag-overflow');
-    if (!(meta instanceof HTMLElement) || !(tagList instanceof HTMLElement) || !(overflowBadge instanceof HTMLElement)) {
-        return false;
-    }
-    if (!(meta.getBoundingClientRect().width > 0)) return false;
-
-    const badges = Array.from(tagList.querySelectorAll('.folio-card-tag:not(.folio-card-tag-overflow)'))
-        .filter(badge => badge instanceof HTMLElement);
-    for (const badge of badges) badge.hidden = false;
-    overflowBadge.hidden = true;
-    overflowBadge.textContent = '';
-    overflowBadge.removeAttribute('title');
-    overflowBadge.removeAttribute('aria-label');
-
-    const initialLineMap = getTagFlowLineMap(meta);
-    let visibleCount = badges.findIndex(badge => (initialLineMap.get(badge) ?? Number.POSITIVE_INFINITY) >= 2);
-    if (visibleCount < 0) visibleCount = badges.length;
-    if (visibleCount === badges.length) {
-        card.dataset.hiddenTagCount = '0';
-        return true;
-    }
-
-    for (let index = visibleCount; index < badges.length; index += 1) badges[index].hidden = true;
-    overflowBadge.hidden = false;
-
-    while (true) {
-        const hiddenBadges = badges.slice(visibleCount);
-        const hiddenNames = hiddenBadges.map(badge => badge.textContent || '').filter(Boolean);
-        overflowBadge.textContent = `+${hiddenBadges.length}`;
-        overflowBadge.title = hiddenNames.join(', ');
-        overflowBadge.setAttribute('aria-label', tr('card.hiddenTags', hiddenBadges.length, hiddenNames.join(', ')));
-
-        if (getTagFlowLineIndex(meta, overflowBadge) < 2 || visibleCount === 0) break;
-        visibleCount -= 1;
-        badges[visibleCount].hidden = true;
-    }
-
-    card.dataset.hiddenTagCount = String(badges.length - visibleCount);
-    return true;
-}
-
-function runCardTagLayout(expectedRoot = rootElement) {
-    if (!expectedRoot?.isConnected || rootElement !== expectedRoot) return;
-    for (const card of expectedRoot.querySelectorAll('.folio-card[data-has-tags="true"]')) {
-        layoutCardTagOverflow(card);
-    }
-}
-
-function cancelScheduledCardTagLayout() {
-    if (tagLayoutFrame === null) return;
-    if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(tagLayoutFrame);
-    else globalThis.clearTimeout?.(tagLayoutFrame);
-    tagLayoutFrame = null;
-}
-
-function scheduleCardTagLayout(expectedRoot = rootElement) {
-    if (!(expectedRoot instanceof HTMLElement)) return;
-    cancelScheduledCardTagLayout();
-    const operationRevision = runtimeRevision;
-    const run = () => {
-        tagLayoutFrame = null;
-        if (!isRuntimeCurrent(operationRevision)) return;
-        runCardTagLayout(expectedRoot);
-    };
-    tagLayoutFrame = typeof globalThis.requestAnimationFrame === 'function'
-        ? globalThis.requestAnimationFrame(run)
-        : globalThis.setTimeout(run, 0);
-}
-
-function disconnectTagLayoutObserver() {
-    tagLayoutObserver?.disconnect();
-    tagLayoutObserver = null;
-    tagLayoutObservedGrid = null;
-    tagLayoutObservedWidth = null;
-    tagLayoutFontReadyRoot = null;
-    if (tagLayoutResizeHandler && typeof globalThis.removeEventListener === 'function') {
-        globalThis.removeEventListener('resize', tagLayoutResizeHandler);
-    }
-    tagLayoutResizeHandler = null;
-    cancelScheduledCardTagLayout();
-}
-
-function observeTagLayout(expectedRoot = rootElement) {
-    if (!(expectedRoot instanceof HTMLElement)) return;
-    const grid = expectedRoot.querySelector('.folio-grid');
-    if (!(grid instanceof HTMLElement)) return;
-    if (tagLayoutObservedGrid === grid) return;
-
-    disconnectTagLayoutObserver();
-    tagLayoutObservedGrid = grid;
-    const observerRevision = runtimeRevision;
-    if (typeof globalThis.ResizeObserver === 'function') {
-        const observer = new globalThis.ResizeObserver(entries => {
-            if (!isRuntimeCurrent(observerRevision) || tagLayoutObserver !== observer || rootElement !== expectedRoot) return;
-            const entry = entries.find(candidate => candidate.target === grid);
-            const width = Number(entry?.contentRect?.width);
-            if (!Number.isFinite(width) || Math.abs(width - (tagLayoutObservedWidth ?? -1)) < 0.5) return;
-            tagLayoutObservedWidth = width;
-            scheduleCardTagLayout(expectedRoot);
-        });
-        tagLayoutObserver = observer;
-        observer.observe(grid);
-    } else if (typeof globalThis.addEventListener === 'function') {
-        tagLayoutResizeHandler = () => scheduleCardTagLayout(expectedRoot);
-        globalThis.addEventListener('resize', tagLayoutResizeHandler, { passive: true });
-    }
-    const fontReady = globalThis.document?.fonts?.ready;
-    if (globalThis.document?.fonts?.status === 'loading' && typeof fontReady?.then === 'function') {
-        tagLayoutFontReadyRoot = expectedRoot;
-        void fontReady.then(() => {
-            if (
-                tagLayoutFontReadyRoot === expectedRoot
-                && isRuntimeCurrent(observerRevision)
-                && rootElement === expectedRoot
-            ) scheduleCardTagLayout(expectedRoot);
-        });
-    }
-    scheduleCardTagLayout(expectedRoot);
-}
-
-function getPortraitsPerPage(settings = getFolioSettings()) {
-    // Match the exact 38rem CSS breakpoint, not a guessed device type.
-    const mobile = globalThis.matchMedia?.(MOBILE_PORTRAIT_MEDIA_QUERY)?.matches === true;
-    const columns = mobile ? settings.mobileColumns : settings.desktopColumns;
-    return columns * settings.portraitRows;
+function handleShelfCardAction(event) {
+    const button = event.target.closest?.('.folio-character-name, .folio-memo-edit, .folio-resume');
+    if (!button) return;
+    const character = findCharacterByAvatar(button.closest('.folio-card')?.dataset.avatar);
+    if (!character) return;
+    if (button.classList.contains('folio-memo-edit')) openMemoEditor(character);
+    else void openCharacterDrawer(character, { resume: button.classList.contains('folio-resume') });
 }
 
 function handlePortraitPageBreakpointChange() {
@@ -1450,64 +1397,136 @@ function unbindPortraitPageBreakpoint() {
     portraitPageMediaQuery = null;
 }
 
-function renderCharacterGrid(expectedRoot = rootElement) {
-    // This deliberately also renders a detached root. mountFolio builds the
-    // complete first frame before inserting it, so Folio never flashes in late.
-    if (!expectedRoot || rootElement !== expectedRoot) return;
-    const grid = expectedRoot.querySelector('.folio-grid');
-    const pager = expectedRoot.querySelector('.folio-character-pager');
-    if (!(grid instanceof HTMLElement) || !(pager instanceof HTMLElement)) return;
+function renderRecentCharacters(ctx, characters, showRecent) {
+    if (!showRecent) {
+        shelf.recent.hidden = true;
+        return;
+    }
+    const recent = characters
+        .filter(({ character }) => getResumableChatId(character, ctx) && (
+            parseTimestamp(character.date_last_chat) || sessionRecentByAvatar.has(getAvatarKey(character))
+        ))
+        .sort(compareByRecent)
+        .slice(0, 3);
+    const signature = JSON.stringify(recent.map(({ character }) => [getAvatarKey(character), getCharacterName(character)]));
+    shelf.recent.hidden = recent.length === 0;
+    if (shelf.recentSignature === signature) return;
+    shelf.recentSignature = signature;
+    shelf.recentTrack.replaceChildren(...recent.map(({ character }) => {
+        const avatar = getAvatarKey(character);
+        const name = getCharacterName(character);
+        const button = createElement('button', 'folio-recent-button', name);
+        button.type = 'button';
+        button.title = tr('card.resume', name);
+        button.prepend(createIcon('play'));
+        button.addEventListener('click', () => {
+            const latest = findCharacterByAvatar(avatar);
+            if (latest) void openCharacterDrawer(latest, { resume: true });
+        });
+        return button;
+    }));
+}
 
-    const contextValue = safeContext();
-    const notes = getStoredNotes(contextValue);
-    const settings = getFolioSettings(contextValue);
+function renderCharacterGrid(expectedRoot = rootElement) {
+    if (!expectedRoot || rootElement !== expectedRoot || !shelf) return;
+    const { grid, pager, cards, gridView, listView } = shelf;
+    const ctx = safeContext();
+    const settings = getFolioSettings(ctx);
+    const appearance = getDeviceAppearance(getActiveDevice(), ctx);
+    const { style, view, columns, showTags, showMemo, showResume, showRecent } = appearance;
+    const layoutKey = `${style}/${view}/${columns}`;
+    if (shelf.layoutKey !== layoutKey) {
+        shelf.layoutKey = layoutKey;
+        expectedRoot.dataset.cardStyle = style;
+        expectedRoot.dataset.view = view;
+        expectedRoot.style.setProperty('--folio-columns', String(columns));
+        gridView.setAttribute('aria-pressed', String(view === 'grid'));
+        listView.setAttribute('aria-pressed', String(view === 'list'));
+    }
+
     const normalizedSearch = currentSearch.trim().toLocaleLowerCase();
-    const allCharacters = getCharactersForDisplay(contextValue);
-    const availableTags = getAvailableTags(contextValue);
+    const allCharacters = getCharactersForDisplay(ctx);
+    const availableTags = getAvailableTags(ctx);
     const availableTagIds = new Set(availableTags.map(tag => tag.id));
     for (const tagId of currentTagIds) {
         if (!availableTagIds.has(tagId)) currentTagIds.delete(tagId);
     }
-    updateTagFilterControl(contextValue, expectedRoot);
-    const filtered = allCharacters.filter(({ character }) => {
-        const matchesSearch = !normalizedSearch || getCharacterName(character).toLocaleLowerCase().includes(normalizedSearch);
-        return matchesSearch && characterMatchesSelectedTags(character, currentTagIds, contextValue);
-    });
-    const portraitsPerPage = getPortraitsPerPage(settings);
-    const totalPages = Math.max(1, Math.ceil(filtered.length / portraitsPerPage));
+    updateTagFilterControl(availableTags);
+    const filtered = allCharacters.filter(({ character }) => (
+        (!normalizedSearch || getCharacterName(character).toLocaleLowerCase().includes(normalizedSearch))
+        && characterMatchesSelectedTags(character, currentTagIds, ctx)
+    ));
+    const pageSize = columns * settings.portraitRows;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
     currentCharacterPage = Math.min(Math.max(1, currentCharacterPage), totalPages);
-    const startIndex = (currentCharacterPage - 1) * portraitsPerPage;
-    const visible = filtered.slice(startIndex, startIndex + portraitsPerPage);
-
-    disconnectPortraitObserver();
-    const fragment = document.createDocumentFragment();
-    for (const characterRecord of visible) {
-        fragment.appendChild(buildCard(characterRecord, contextValue, notes, availableTags));
+    const startIndex = (currentCharacterPage - 1) * pageSize;
+    const visible = filtered.slice(startIndex, startIndex + pageSize);
+    const notes = getStoredNotes(ctx);
+    const pinnedAvatars = new Set(getStoredPinnedAvatars(ctx));
+    const ordered = [];
+    const visibleAvatars = new Set();
+    for (const { character } of visible) {
+        const avatar = getAvatarKey(character);
+        if (visibleAvatars.has(avatar)) continue;
+        visibleAvatars.add(avatar);
+        const name = getCharacterName(character);
+        const pinned = pinnedAvatars.has(avatar);
+        const note = getStoredNote(avatar, notes);
+        const characterTags = showTags ? getCharacterTags(character, ctx, availableTags) : [];
+        const portraitUrl = getPortraitUrl(character, ctx, settings.imageQuality);
+        const canResume = showResume && Boolean(getLastChatId(character));
+        const signature = JSON.stringify([name, pinned, characterTags, portraitUrl, canResume, showMemo]);
+        let cached = cards.get(avatar);
+        if (cached?.signature !== signature) {
+            if (cached) {
+                portraitObserver?.unobserve(cached.portrait);
+                cached.card.remove();
+            }
+            cached = { ...buildCard({ avatar, name, pinned, note, characterTags, portraitUrl, canResume, showMemo }), signature, note };
+            cards.set(avatar, cached);
+            observePortrait(cached.portrait);
+        } else if (cached.note !== note) {
+            updateVisibleNote(avatar, note);
+        }
+        ordered.push(cached.card);
     }
-
-    grid.replaceChildren(fragment);
-    if (visible.length === 0) {
-        const message = tr(normalizedSearch || currentTagIds.size ? 'empty.searchCharacters' : 'empty.characters');
-        grid.appendChild(createElement('p', 'folio-state is-empty', message));
+    for (const [avatar, cached] of cards) {
+        if (visibleAvatars.has(avatar)) continue;
+        portraitObserver?.unobserve(cached.portrait);
+        cached.card.remove();
+        cards.delete(avatar);
     }
-    renderPager(pager, currentCharacterPage, totalPages, page => {
-        if (rootElement !== expectedRoot || !expectedRoot.isConnected) return;
-        currentCharacterPage = page;
-        renderCharacterGrid(expectedRoot);
-        scrollFolioToTopInsideChat(expectedRoot);
-    }, tr('page.characters'));
-    scheduleCardTagLayout(expectedRoot);
+    if (ordered.length) {
+        shelf.empty.remove();
+        let cursor = grid.firstElementChild;
+        for (const card of ordered) {
+            if (card === cursor) cursor = cursor.nextElementSibling;
+            else grid.insertBefore(card, cursor);
+        }
+    } else {
+        shelf.empty.textContent = tr(normalizedSearch || currentTagIds.size ? 'empty.searchCharacters' : 'empty.characters');
+        if (!shelf.empty.parentNode) grid.appendChild(shelf.empty);
+    }
+    const pageKey = `${currentCharacterPage}/${totalPages}`;
+    if (shelf.pageKey !== pageKey) {
+        shelf.pageKey = pageKey;
+        renderPager(pager, currentCharacterPage, totalPages, page => {
+            if (rootElement !== expectedRoot || !expectedRoot.isConnected) return;
+            currentCharacterPage = page;
+            renderCharacterGrid(expectedRoot);
+            scrollFolioToTopInsideChat(expectedRoot);
+        }, tr('page.characters'));
+    }
+    renderRecentCharacters(ctx, allCharacters, showRecent);
 }
 
 function updateVisibleNote(avatar, note) {
-    if (!rootElement?.isConnected) return;
-    for (const card of rootElement.querySelectorAll('.folio-card')) {
-        if (!(card instanceof HTMLElement) || card.dataset.avatar !== avatar) continue;
-        const memo = card.querySelector('.folio-memo');
-        if (!(memo instanceof HTMLElement)) continue;
-        memo.textContent = note || '...';
-        memo.classList.toggle('folio-memo-placeholder', !note);
-    }
+    const cached = shelf?.cards.get(avatar);
+    if (!cached) return;
+    cached.note = note;
+    if (!cached.memoText) return;
+    cached.memoText.textContent = note || '…';
+    cached.memoText.classList.toggle('folio-memo-placeholder', !note);
 }
 
 function createOverlay() {
@@ -1585,14 +1604,13 @@ function buildRoot() {
     currentSortMode = getStoredSortMode();
 
     const header = createElement('header', 'folio-header');
-    const heading = createElement('div', 'folio-heading');
+    const title = createElement('h2', 'folio-title', 'Folio');
+    title.id = 'folio-title';
     const sortControl = createElement('button', 'folio-sort-control');
     sortControl.type = 'button';
     sortControl.setAttribute('aria-haspopup', 'menu');
     sortControl.setAttribute('aria-label', tr('sort.characterLabel'));
-    const title = createElement('span', 'folio-title', 'Folio');
-    title.id = 'folio-title';
-    const sortCaret = createChevron('folio-sort-caret');
+    const sortLabel = createElement('span', 'folio-sort-label', uiSortLabel(currentSortMode));
     sortControl.title = uiSortLabel(currentSortMode);
     sortControl.addEventListener('click', () => {
         openMenu({
@@ -1604,12 +1622,12 @@ function buildRoot() {
                 action: () => {
                     saveSortMode(option.value);
                     sortControl.title = uiSortLabel(option.value);
+                    sortLabel.textContent = sortControl.title;
                 },
             })),
         });
     });
-    sortControl.append(title, sortCaret);
-    heading.appendChild(sortControl);
+    sortControl.append(createIcon('sort'), sortLabel, createChevron('folio-sort-caret'));
 
     const filterControls = createElement('div', 'folio-filter-controls');
     const searchWrap = createElement('div', 'folio-search-wrap');
@@ -1618,19 +1636,22 @@ function buildRoot() {
     search.placeholder = tr('sort.searchPlaceholder');
     search.autocomplete = 'off';
     search.setAttribute('aria-label', tr('sort.searchLabel'));
+    search.value = currentSearch;
     search.addEventListener('input', () => {
+        const previous = currentSearch.trim().toLocaleLowerCase();
         currentSearch = search.value;
+        if (previous === currentSearch.trim().toLocaleLowerCase()) return;
         currentCharacterPage = 1;
         renderCharacterGrid();
     });
-    searchWrap.appendChild(search);
+    searchWrap.append(createIcon('magnifying-glass', 'folio-search-icon'), search);
 
     const tagButton = createElement('button', 'folio-tag-filter');
     tagButton.type = 'button';
     tagButton.setAttribute('aria-haspopup', 'menu');
     tagButton.setAttribute('aria-label', tr('filter.tagLabel'));
     const tagLabel = createElement('span', 'folio-tag-filter-label', tr('filter.tags'));
-    tagButton.append(tagLabel, createChevron('folio-tag-filter-caret'));
+    tagButton.append(createIcon('tag'), tagLabel, createChevron('folio-tag-filter-caret'));
     tagButton.addEventListener('click', () => {
         const tags = getAvailableTags();
         const availableTagIds = new Set(tags.map(tag => tag.id));
@@ -1666,17 +1687,44 @@ function buildRoot() {
             ],
         });
     });
-    filterControls.append(searchWrap, tagButton);
-    header.append(heading, filterControls);
+    const viewToggle = createElement('div', 'folio-view-toggle');
+    viewToggle.setAttribute('role', 'group');
+    viewToggle.setAttribute('aria-label', tr('shelf.view'));
+    const createViewButton = (view, icon) => {
+        const control = createElement('button', 'folio-view-button');
+        control.type = 'button';
+        control.title = tr(`shelf.${view}`);
+        control.setAttribute('aria-label', control.title);
+        control.appendChild(createIcon(icon));
+        control.addEventListener('click', () => saveDeviceAppearance(getActiveDevice(), 'view', view));
+        return control;
+    };
+    const gridView = createViewButton('grid', 'table-cells-large');
+    const listView = createViewButton('list', 'list');
+    viewToggle.append(gridView, listView);
+    filterControls.append(searchWrap, tagButton, sortControl, viewToggle);
+    header.append(title, filterControls);
+
+    const recent = createElement('section', 'folio-recent');
+    recent.setAttribute('aria-label', tr('shelf.recent'));
+    const recentTitle = createElement('div', 'folio-recent-title', tr('shelf.recent'));
+    recentTitle.prepend(createIcon('clock'));
+    const recentTrack = createElement('div', 'folio-recent-track');
+    recent.append(recentTitle, recentTrack);
 
     const grid = createElement('div', 'folio-grid');
     grid.setAttribute('role', 'list');
+    grid.addEventListener('click', handleShelfCardAction);
 
     const pager = createElement('nav', 'folio-pager folio-character-pager');
     pager.setAttribute('aria-label', tr('page.characterLabel'));
 
-    root.append(header, grid, pager);
+    root.append(header, recent, grid, pager);
     rootElement = root;
+    shelf = {
+        grid, pager, recent, recentTrack, tagLabel, tagButton, sortLabel, gridView, listView,
+        cards: new Map(), empty: createElement('p', 'folio-state is-empty'),
+    };
     createOverlay();
     applyVisualSettings();
     renderCharacterGrid(root);
@@ -1689,23 +1737,18 @@ function applyVisualSettings() {
         if (!(element instanceof HTMLElement)) continue;
         element.dataset.cornerStyle = settings.cornerStyle;
     }
-    const contentFontSize = `${settings.fontScale}%`;
     if (rootElement instanceof HTMLElement) {
-        rootElement.style.removeProperty('font-size');
-        rootElement.style.setProperty('--folio-content-font-size', contentFontSize);
-        rootElement.style.setProperty('--folio-desktop-columns', String(settings.desktopColumns));
-        rootElement.style.setProperty('--folio-mobile-columns', String(settings.mobileColumns));
-        rootElement.style.removeProperty('--folio-card-min-width');
-        rootElement.style.removeProperty('--folio-mobile-card-min-width');
-        rootElement.style.removeProperty('--folio-pin-scale');
-        delete rootElement.dataset.portraitScale;
         rootElement.dataset.portraitRatio = settings.portraitRatio;
     }
+    applyContentFontScale(settings.fontScale);
+}
+
+function applyContentFontScale(scale) {
+    const contentFontSize = `${scale}%`;
+    rootElement?.style.setProperty('--folio-content-font-size', contentFontSize);
     for (const element of [overlayElement, activeMenuElement]) {
         if (element instanceof HTMLElement) element.style.fontSize = contentFontSize;
     }
-    if (settingsElement instanceof HTMLElement) settingsElement.style.removeProperty('font-size');
-    scheduleCardTagLayout();
 }
 
 function handlePreferenceChange(key) {
@@ -1716,7 +1759,7 @@ function handlePreferenceChange(key) {
     applyVisualSettings();
     if (key === 'imageQuality') {
         renderCharacterGrid();
-    } else if (key === 'desktopColumns' || key === 'mobileColumns' || key === 'portraitRows') {
+    } else if (key === 'portraitRows') {
         currentCharacterPage = 1;
         renderCharacterGrid();
     } else if (key === 'chatPageSize') {
@@ -1730,6 +1773,7 @@ function handlePreferenceChange(key) {
 function syncSettingsControls(container, settings = getFolioSettings()) {
     if (!(container instanceof HTMLElement)) return;
     translateSettingsText(container);
+    syncAppearanceControls(container);
 
     const enabledControl = container.querySelector('#folio-enabled');
     if (enabledControl instanceof HTMLInputElement && enabledControl.type === 'checkbox') {
@@ -1751,6 +1795,19 @@ function syncSettingsControls(container, settings = getFolioSettings()) {
         const label = unit === 'count' ? tr('unit.count', value) : `${value}${unit}`;
         output.value = label;
         control.setAttribute('aria-valuetext', label);
+    }
+}
+
+function syncAppearanceControls(container, ctx = safeContext()) {
+    for (const device of DEVICES) {
+        const appearance = getDeviceAppearance(device, ctx);
+        const group = container.querySelector(`[data-folio-device="${device}"]`);
+        if (!group) continue;
+        for (const control of group.querySelectorAll('[data-folio-appearance]')) {
+            const value = appearance[control.dataset.folioAppearance];
+            if (control.type === 'checkbox') control.checked = value;
+            else control.value = String(value);
+        }
     }
 }
 
@@ -1826,6 +1883,7 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
             const sortControl = rootElement.querySelector('.folio-sort-control');
             if (sortControl instanceof HTMLButtonElement) {
                 sortControl.title = uiSortLabel(currentSortMode);
+                shelf.sortLabel.textContent = sortControl.title;
             }
             renderCharacterGrid();
         }
@@ -1853,6 +1911,19 @@ function bindSettingsControls(container) {
     syncSettingsControls(container, settings);
     if (container.dataset.folioBound === 'true') return;
     container.dataset.folioBound = 'true';
+    container.addEventListener('change', event => {
+        const control = event.target;
+        const key = control.dataset?.folioAppearance;
+        const device = control.closest?.('[data-folio-device]')?.dataset.folioDevice;
+        if (!key || !DEVICES.includes(device)) return;
+        if (key === 'style' && Object.hasOwn(CARD_STYLES, control.value)) {
+            saveDeviceAppearance(device, key, control.value);
+        } else if (key === 'columns' && DEVICE_COLUMNS[device].has(Number(control.value))) {
+            saveDeviceAppearance(device, key, Number(control.value));
+        } else if (Object.hasOwn(DISPLAY_DEFAULTS, key)) {
+            saveDeviceAppearance(device, key, control.checked);
+        }
+    });
 
     const enabledControl = container.querySelector('#folio-enabled');
     if (enabledControl instanceof HTMLInputElement && enabledControl.type === 'checkbox') {
@@ -1866,7 +1937,7 @@ function bindSettingsControls(container) {
     }
 
     for (const definition of RANGE_SETTING_CONTROLS) {
-        const { id, key, values, unit, indexed = false, live = false } = definition;
+        const { id, key, values, unit, indexed = false } = definition;
         const control = container.querySelector(`#${id}`);
         const output = container.querySelector(`#${id}-value`);
         if (!(control instanceof HTMLInputElement) || control.type !== 'range' || !(output instanceof HTMLOutputElement)) continue;
@@ -1885,9 +1956,9 @@ function bindSettingsControls(container) {
 
         control.addEventListener('input', () => {
             const value = syncValue();
-            if (live) savePreference(key, value);
+            if (key === 'fontScale') applyContentFontScale(value);
         });
-        if (!live) control.addEventListener('change', () => savePreference(key, syncValue()));
+        control.addEventListener('change', () => savePreference(key, syncValue()));
     }
 
     const dataCleanupButton = container.querySelector('#folio-data-cleanup');
@@ -1952,7 +2023,6 @@ function mountFolio(welcomePanel) {
         rootElement = existing;
         overlayElement = existingOverlay;
         drawerElement = existingOverlay.querySelector('.folio-drawer');
-        observeTagLayout(existing);
         if (!document.getElementById(SHORTCUTS_HOST_ID)) mountWelcomeShortcuts(welcomePanel, chatElement);
         keepWelcomeShortcutsLast(chatElement);
         return;
@@ -1969,7 +2039,6 @@ function mountFolio(welcomePanel) {
     clearPressTimers();
     closeMenu();
     disconnectPortraitObserver();
-    disconnectTagLayoutObserver();
     restoreWelcomeShortcuts();
     existing?.remove();
     overlayElement?.remove();
@@ -1977,12 +2046,8 @@ function mountFolio(welcomePanel) {
     overlayElement = null;
     drawerElement = null;
 
-    currentCharacterPage = 1;
-    currentSearch = '';
-    currentTagIds.clear();
     const completedRoot = buildRoot();
     welcomePanel.insertAdjacentElement('afterend', completedRoot);
-    observeTagLayout(completedRoot);
     if (overlayElement) document.body.appendChild(overlayElement);
     mountWelcomeShortcuts(welcomePanel, chatElement);
     keepWelcomeShortcutsLast(chatElement);
@@ -2219,6 +2284,7 @@ function renderChatRows(container, character, chats) {
     const safeChats = Array.isArray(chats) ? chats : [];
     const settings = getFolioSettings();
     const avatar = getAvatarKey(character);
+    const lastId = getResumableChatId(findCharacterByAvatar(avatar) ?? character);
     const pinnedChats = new Set(getPinnedChatIds(avatar));
     const sortedChats = sortChatList(safeChats, currentChatSortMode, avatar);
     const query = currentChatSearch.trim().toLocaleLowerCase();
@@ -2242,10 +2308,13 @@ function renderChatRows(container, character, chats) {
         for (const chat of visibleChats) {
             const item = createElement('div', 'folio-chat-item');
             item.setAttribute('role', 'listitem');
+            const isLast = chat.fileId === lastId;
+            item.classList.toggle('is-last', isLast);
             const pinned = pinnedChats.has(chat.fileId);
             const row = createElement('button', pinned ? 'folio-chat-row is-pinned' : 'folio-chat-row');
             row.type = 'button';
-            row.setAttribute('aria-label', tr('chat.open', chat.title, pinned ? tr('chat.pinnedSuffix') : ''));
+            const rowLabel = tr('chat.open', chat.title, pinned ? tr('chat.pinnedSuffix') : '');
+            row.setAttribute('aria-label', isLast ? `${rowLabel} · ${tr('chat.last')}` : rowLabel);
             const title = createElement('span', 'folio-chat-title', chat.title);
             title.title = chat.title;
             if (pinned) {
@@ -2254,9 +2323,10 @@ function renderChatRows(container, character, chats) {
                 row.appendChild(icon);
             }
             row.appendChild(title);
-            const showChatActionMenu = point => {
+            if (isLast) row.appendChild(createElement('span', 'folio-chat-last', tr('chat.last')));
+            const showChatActionMenu = (point, anchor = row) => {
                 openMenu({
-                    anchor: row,
+                    anchor,
                     point,
                     label: tr('chat.menu', chat.title),
                     compact: true,
@@ -2291,6 +2361,12 @@ function renderChatRows(container, character, chats) {
                 }
                 void openExistingChat(character, chat.fileId, row);
             });
+            const actions = createElement('button', 'folio-chat-action folio-chat-more');
+            actions.type = 'button';
+            actions.setAttribute('aria-label', tr('chat.menu', chat.title));
+            actions.setAttribute('aria-haspopup', 'menu');
+            actions.appendChild(createIcon('ellipsis'));
+            actions.addEventListener('click', () => showChatActionMenu(undefined, actions));
 
             const rename = createElement('button', 'folio-chat-action folio-chat-rename');
             rename.type = 'button';
@@ -2315,7 +2391,7 @@ function renderChatRows(container, character, chats) {
                 event.stopPropagation();
                 void requestDeleteChat(character, chat, remove);
             });
-            item.append(row, rename, remove);
+            item.append(row, actions, rename, remove);
             list.appendChild(item);
         }
         content.appendChild(list);
@@ -2331,6 +2407,7 @@ function renderChatRows(container, character, chats) {
     }, tr('page.chats'));
     const start = createElement('button', 'folio-button primary folio-start-chat', tr('chat.newChat'));
     start.type = 'button';
+    start.prepend(createIcon('plus'));
     start.addEventListener('click', () => void startNewCharacterChat(character, start));
     footer.append(pager, start);
     let results = container.querySelector('.folio-chat-results');
@@ -2612,6 +2689,7 @@ async function requestDeleteChat(character, chat, trigger) {
         const characterId = ctx.characters.findIndex(item => getAvatarKey(item) === avatar);
         if (characterId < 0) throw new Error('Character not found.');
         const previousSettings = ctx.extensionSettings?.[MODULE_NAME];
+        const wasLastChat = getLastChatId(ctx.characters[characterId]) === chat.fileId;
         ownChatMutation = { kind: 'delete', avatar, fileId: chat.fileId };
         await deleteCharacterChatByName(String(characterId), chat.fileId);
         // The native helper may return normally even for an HTTP failure.
@@ -2619,7 +2697,11 @@ async function requestDeleteChat(character, chat, trigger) {
         const refreshed = await fetchCharacterChats(character);
         if (refreshed.some(item => item.fileId === chat.fileId)) throw new Error('Native deletion was not confirmed.');
         if (canUpdateChatMetadata(ctx, previousSettings, metadataRevision)) {
-            removePinnedChatId(avatar, chat.fileId);
+            // ST can select a substitute filename on disk without opening it.
+            // Keep that filename out of Resume until a chat is actually opened.
+            const replacement = getLastChatId(findCharacterByAvatar(avatar, ctx));
+            const changed = wasLastChat && replacement !== chat.fileId && saveDeletedLastReplacement(avatar, replacement, ctx);
+            if (!removePinnedChatId(avatar, chat.fileId) && changed) ctx.saveSettingsDebounced?.();
         }
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
             refreshVisibleChatRows(activeChatState, refreshed);
@@ -2639,11 +2721,12 @@ async function requestDeleteChat(character, chat, trigger) {
     }
 }
 
-async function openCharacterDrawer(character) {
-    if (!folioRuntimeActive || cleaningFolioData || !drawerElement || !overlayElement) return;
+async function openCharacterDrawer(character, { resume = false } = {}) {
+    if (!folioRuntimeActive || cleaningFolioData || openingChat || !drawerElement || !overlayElement) return;
     const operationRevision = runtimeRevision;
     const avatar = getAvatarKey(character);
     if (!avatar) return;
+    const resumeId = resume ? getResumableChatId(character) : '';
 
     activeListSequence += 1;
     const requestSequence = activeListSequence;
@@ -2687,7 +2770,17 @@ async function openCharacterDrawer(character) {
         // An authoritative complete list also retires stale pins from native
         // operations performed while the extension was fully disabled.
         if (!renamingChat && !deletingChat && !cleaningFolioData && !nativeRenameTasks.has(avatar)) reconcileMissingChatPins(avatar, loadedChats);
-        renderChatRows(body, character, loadedChats);
+        if (resumeId && loadedChats.some(chat => chat.fileId === resumeId)) {
+            // The verified list is also the fallback when the native default
+            // changes during verification. Avoid a second list request.
+            activeChatState = { character, chats: loadedChats, body };
+            await openExistingChat(character, resumeId, null, { resume: true });
+        }
+        if (body.isConnected && activeDrawerAvatar === avatar && requestSequence === activeListSequence) {
+            const state = activeChatState;
+            if (state?.body === body && state.chats !== loadedChats) return;
+            if (!body.querySelector('.folio-state.is-error')) renderChatRows(body, character, loadedChats);
+        }
     } catch (error) {
         if (controller.signal.aborted || requestSequence !== activeListSequence) return;
         console.error('[Folio] Failed to load character chat filenames:', error);
@@ -2768,7 +2861,7 @@ async function startNewCharacterChat(character, button) {
     }
 }
 
-async function openExistingChat(character, fileId, row) {
+async function openExistingChat(character, fileId, row, { resume = false } = {}) {
     if (openingChat || deletingChat || renamingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
     const avatar = getAvatarKey(character);
@@ -2793,6 +2886,9 @@ async function openExistingChat(character, fileId, row) {
     }
 
     openingChat = true;
+    let stagedCharacter = null;
+    let previousFileId;
+    let selectedFile = false;
     if (row instanceof HTMLButtonElement) {
         row.disabled = true;
         row.setAttribute('aria-busy', 'true');
@@ -2800,8 +2896,28 @@ async function openExistingChat(character, fileId, row) {
     try {
         await validateExactChatFilename(fileId, ctx);
         if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
-        const latestCharacterId = context().characters.findIndex(item => getAvatarKey(item) === avatar);
+        let latestCharacterId = context().characters.findIndex(item => getAvatarKey(item) === avatar);
         if (latestCharacterId < 0) throw new Error('Character not found.');
+        // A native character switch loads character.chat immediately. Hydrate
+        // a shallow card before selecting and stage the explicit target so
+        // the switch reads only that chat body.
+        const switching = String(ctx.characterId) !== String(latestCharacterId) || Boolean(ctx.groupId);
+        if (switching && typeof ctx.unshallowCharacter === 'function') {
+            await ctx.unshallowCharacter(latestCharacterId);
+            if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
+            const current = context();
+            latestCharacterId = current.characters.findIndex(item => getAvatarKey(item) === avatar);
+            const target = current.characters[latestCharacterId];
+            if (!target || target.shallow) throw new Error('Character could not be loaded.');
+            if (resume && getResumableChatId(target, current) !== fileId) return;
+            if (getLastChatId(target) !== fileId) {
+                stagedCharacter = target;
+                previousFileId = target.chat;
+                target.chat = fileId;
+            }
+        } else if (resume && getResumableChatId(context().characters[latestCharacterId]) !== fileId) {
+            return;
+        }
         await ctx.selectCharacterById(latestCharacterId);
         if (!isRuntimeCurrent(operationRevision)) return;
 
@@ -2811,7 +2927,7 @@ async function openExistingChat(character, fileId, row) {
         const selectedContext = context();
         const selectedCharacters = Array.isArray(selectedContext.characters) ? selectedContext.characters : [];
         const selectedCharacter = selectedCharacters[Number(selectedContext.characterId)];
-        if (getAvatarKey(selectedCharacter) !== avatar) {
+        if (getAvatarKey(selectedCharacter) !== avatar || selectedContext.groupId) {
             throw new Error('Character selection did not complete.');
         }
 
@@ -2820,8 +2936,14 @@ async function openExistingChat(character, fileId, row) {
         if (selectedContext.getCurrentChatId?.() !== fileId) {
             await selectedContext.openCharacterChat(fileId);
             if (!isRuntimeCurrent(operationRevision)) return;
+        } else if (stagedCharacter) {
+            selectedFile = true;
+            // Finish with the same native save used by openCharacterChat.
+            // Selection already loaded the requested body and filled the form.
+            await createOrEditCharacter(new CustomEvent('newChat'));
         }
         sessionRecentByAvatar.set(avatar, Date.now());
+        if (saveDeletedLastReplacement(avatar, '')) selectedContext.saveSettingsDebounced?.();
         if (isRuntimeCurrent(operationRevision)) closeDrawer({ restoreFocus: false });
     } catch (error) {
         console.error('[Folio] Failed to open chat:', error);
@@ -2829,6 +2951,11 @@ async function openExistingChat(character, fileId, row) {
             renderDrawerState(operationBody, 'error', tr('error.openChat'));
         }
     } finally {
+        if (stagedCharacter && !selectedFile && stagedCharacter.chat === fileId) {
+            const current = safeContext();
+            if (getAvatarKey(current?.characters?.[Number(current?.characterId)]) !== avatar
+                || current?.getCurrentChatId?.() !== fileId) stagedCharacter.chat = previousFileId;
+        }
         openingChat = false;
         if (row instanceof HTMLButtonElement && row.isConnected) {
             row.disabled = false;
@@ -2880,28 +3007,29 @@ function openMemoEditor(character) {
 
 function recordCurrentCharacterAsRecent() {
     const ctx = safeContext();
-    if (!ctx || !Array.isArray(ctx.characters)) return;
+    if (!ctx || ctx.groupId || !Array.isArray(ctx.characters)) return;
     const character = ctx.characters[Number(ctx.characterId)];
     const avatar = getAvatarKey(character);
-    if (avatar && ctx.getCurrentChatId?.() !== undefined) {
+    if (avatar && ctx.getCurrentChatId?.()) {
         sessionRecentByAvatar.set(avatar, Date.now());
+        if (saveDeletedLastReplacement(avatar, '', ctx)) ctx.saveSettingsDebounced?.();
     }
 }
 
 function clearDetachedRootReferences() {
-    if (rootElement?.isConnected) return;
+    if (!rootElement || rootElement.isConnected) return;
     activeListSequence += 1;
     activeListController?.abort();
     activeListController = null;
     lastFocusedElement = null;
     clearPressTimers();
     disconnectPortraitObserver();
-    disconnectTagLayoutObserver();
     closeMenu();
     restoreWelcomeShortcuts();
     overlayElement?.remove();
     document.getElementById(OVERLAY_ID)?.remove();
     rootElement = null;
+    shelf = null;
     overlayElement = null;
     drawerElement = null;
     activeDrawerAvatar = '';
@@ -2918,7 +3046,6 @@ function stopFolioRuntime() {
     chatObserver = null;
     clearPressTimers();
     disconnectPortraitObserver();
-    disconnectTagLayoutObserver();
     closeMenu();
     unbindRuntimeEvents();
     unbindPortraitPageBreakpoint();
@@ -2928,6 +3055,7 @@ function stopFolioRuntime() {
     overlayElement?.remove();
     document.getElementById(OVERLAY_ID)?.remove();
     rootElement = null;
+    shelf = null;
     overlayElement = null;
     drawerElement = null;
     activeDrawerAvatar = '';
@@ -2991,6 +3119,13 @@ function handleCharacterRenamed(oldAvatar, newAvatar) {
     migrateNote(oldAvatar, newAvatar);
     migratePinnedAvatar(oldAvatar, newAvatar);
     migratePinnedChatsForAvatar(oldAvatar, newAvatar);
+    const ctx = safeContext();
+    const replacement = ctx?.extensionSettings?.[MODULE_NAME]?.deletedLastReplacement?.[oldAvatar];
+    if (replacement && oldAvatar !== newAvatar) {
+        saveDeletedLastReplacement(newAvatar, replacement, ctx);
+        saveDeletedLastReplacement(oldAvatar, '', ctx);
+        ctx.saveSettingsDebounced?.();
+    }
     if (sessionRecentByAvatar.has(oldAvatar)) {
         sessionRecentByAvatar.set(newAvatar, sessionRecentByAvatar.get(oldAvatar));
         sessionRecentByAvatar.delete(oldAvatar);
@@ -3010,6 +3145,8 @@ function handleCharacterDeleted(payload) {
     deleteNoteForAvatar(avatar);
     deletePinnedAvatar(avatar);
     deletePinnedChatsForAvatar(avatar);
+    const ctx = safeContext();
+    if (ctx && saveDeletedLastReplacement(avatar, '', ctx)) ctx.saveSettingsDebounced?.();
     sessionRecentByAvatar.delete(avatar);
     randomOrderByAvatar.delete(avatar);
     if (!folioRuntimeActive) return;

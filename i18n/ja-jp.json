@@ -92,5 +92,22 @@
   "folio.settings.rows": "縦の行数",
   "folio.unit.rows": "{0}行",
   "folio.error.cleanup": "Folio のデータ消去を確認できませんでした。接続を確認して再試行してください。",
-  "folio.action.retry": "再試行"
+  "folio.action.retry": "再試行",
+  "folio.card.resume": "{0}の最後のチャットを再開",
+  "folio.card.pinned": "ピン留め済み",
+  "folio.shelf.recent": "最近のチャット",
+  "folio.shelf.view": "棚の表示",
+  "folio.shelf.grid": "グリッド表示",
+  "folio.shelf.list": "リスト表示",
+  "folio.style.basic": "基本",
+  "folio.style.minimal": "ミニマル",
+  "folio.style.portrait": "ポートレート",
+  "folio.settings.deviceDesktop": "PC",
+  "folio.settings.deviceMobile": "モバイル",
+  "folio.settings.style": "カードスタイル",
+  "folio.settings.showMemo": "メモを表示",
+  "folio.settings.showTags": "タグを表示",
+  "folio.settings.showResume": "再開ボタンを表示",
+  "folio.settings.showRecent": "最近のチャットを表示",
+  "folio.chat.last": "前回のチャット"
 }

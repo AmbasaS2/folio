@@ -17,7 +17,7 @@ It adds a visual character shelf to the SillyTavern welcome screen, where you ca
 
 ## 📥 Installation
 
-**Current version: 1.5.8.**
+**Current version: 1.6.0.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -48,8 +48,10 @@ Each character card shows the portrait, name, assigned SillyTavern tags, and an 
 |---|---|
 | **Search** | Finds characters by name. Partial matches are supported. |
 | **Tag** | Selects one or more SillyTavern tags. When several tags are selected, only characters that have all of them are shown. |
-| **Folio title / sort menu** | Sorts by recent chat, name, chat volume, or **Random order**. Choosing Random again reshuffles. Page changes and filtering preserve the randomized order; pinned characters stay on top. |
+| **Sort menu** | Sorts by recent chat, name, chat volume, or **Random order**. Choosing Random again reshuffles. Page changes and filtering preserve the randomized order; pinned characters stay on top. |
+| **Grid / List** | Switches between portrait cards and a compact list. Desktop and mobile remember their own views. |
 | **Click a portrait or name** | Opens that character's chat drawer. |
+| **Resume button** | Checks the saved filename for that character's last chat, then opens the exact match. If the file is missing, the drawer shows the available chats. |
 | **Long-press or right-click a portrait** | Pins the character to the top of the shelf or removes the pin. Pinned characters stay above the selected sort order. |
 | **Click the note area** | Adds or edits a short note of up to 100 characters. Cards normally show up to three lines, or four when there is no tag row. |
 | **Page controls** | Moves between character pages when the filtered results exceed the selected page size. |
@@ -84,7 +86,7 @@ Configure Folio under **Extensions → Folio**.
 
 <p align="center">
   <a href="assets/readme/guides/settings.webp"><img src="assets/readme/guides/settings.webp" alt="배치 설정 / Layout settings" width="640" /></a>
-  <br /><sub>Current-version UI · test environment</sub>
+  <br /><sub>Folio 1.5 settings · test environment</sub>
 </p>
 
 | Setting | Options and behavior |
@@ -92,7 +94,9 @@ Configure Folio under **Extensions → Folio**.
 | **Enable Folio** | Shows or hides Folio on the welcome screen. |
 | **Portrait quality** | Uses low-quality thumbnails or high-quality original portraits. |
 | **Portrait ratio** | Displays portraits vertically at 2:3 or as squares at 1:1. |
-| **Portrait display settings** | Choose the number across for **desktop (2–7)** and **mobile (1–5)** independently (both default to 3), plus the number of **vertical rows per page (1–8; default 4)**. Pages show *columns × rows* portraits: 3 × 4 = 12 by default. Below 38rem viewport width, the mobile count applies; changing across the breakpoint updates page length automatically. |
+| **Desktop / Mobile** | Each device remembers its selected style, view, and style-specific columns and display options. Recommended desktop/mobile columns are **4/2** for Basic, **5/3** for Minimal, and **3/2** for Portrait. Saved horizontal counts carry over to Basic. |
+| **Vertical rows** | Choose 1–8 rows, with 4 as the default. Page size is columns × rows. The mobile profile applies up to 38rem viewport width. |
+| **Display options** | Choose whether to display notes, tags, resume buttons, and a row of recent chats. The recent row is off by default and uses loaded character metadata. |
 | **Chats per page** | Shows 5, 10, 15, or 20 chats per page. The default is 10. |
 | **Font size** | Adjusts Folio's content text from 80% to 150%. |
 | **Corners** | Switches between sharp and rounded corners. |
@@ -122,7 +126,8 @@ Opening a selected chat is handed back to SillyTavern's normal chat-opening flow
 
 ## 💾 Storage and cleanup
 
-- Appearance, desktop/mobile horizontal counts, shared portrait rows per page, chat page size, sort modes, pinned characters, per-character pinned chats, and notes are stored in SillyTavern's extension settings. Legacy portrait-scale and fixed portrait-page-size preferences remain stored for rollback but no longer affect the layout or pagination.
+- Profiles, horizontal counts, shared portrait rows per page, chat page size, sort modes, pinned characters, per-character pinned chats, and notes are stored in SillyTavern's extension settings. Legacy portrait-scale and fixed portrait-page-size preferences remain stored for rollback.
+- Search, tag filters, and the current page are retained when returning from a chat during the same session.
 - Search text, selected tag filters, and the current page are temporary view state and are not persisted.
 - Folio does not make copies of chat messages or create its own chat-content database.
 - **Clean up setting data** removes Folio's saved settings, sort choices, pins, and notes and restores the defaults. It does not delete character cards or chat files.
@@ -148,7 +153,7 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 ## 📥 설치 방법
 
-**현재 버전: 1.5.8.**
+**현재 버전: 1.6.0.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -179,7 +184,9 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 |---|---|
 | **검색** | 캐릭터 이름으로 찾습니다. 이름 일부만 입력해도 검색됩니다. |
 | **태그** | SillyTavern 태그를 하나 이상 선택합니다. 여러 태그를 고르면 선택한 태그를 모두 가진 캐릭터만 표시됩니다. |
-| **Folio 제목 / 정렬 메뉴** | 최근 대화순, 이름 오름차순·내림차순, 대화량 많은 순, **랜덤 정렬**을 지원합니다. 랜덤을 다시 선택하면 새로 섞고, 페이지를 넘기거나 필터를 바꿀 때는 순서가 유지됩니다. 고정한 캐릭터는 위에 남습니다. |
+| **정렬 메뉴** | 최근 대화순, 이름 오름차순·내림차순, 대화량 많은 순, **랜덤 정렬**을 지원합니다. 랜덤을 다시 선택하면 새로 섞고, 페이지를 넘기거나 필터를 바꿀 때는 순서가 유지됩니다. 고정한 캐릭터는 위에 남습니다. |
+| **그리드 / 목록** | 초상화 카드와 간결한 목록을 오갑니다. PC와 모바일에서 선택한 보기를 각각 기억합니다. |
+| **이어하기 버튼** | 해당 캐릭터의 마지막 채팅 파일명을 확인한 뒤 열어 줍니다. 파일이 사라졌다면 서랍에 남아 있는 채팅 목록을 표시합니다. |
 | **초상화 또는 이름 클릭** | 해당 캐릭터의 채팅 서랍을 엽니다. |
 | **초상화 길게 누르기 또는 우클릭** | 캐릭터를 선반 상단에 고정하거나 고정을 해제합니다. 고정한 캐릭터는 선택한 정렬 순서보다 위에 유지됩니다. |
 | **메모 영역 클릭** | 최대 100자의 짧은 메모를 추가하거나 수정합니다. 카드에는 보통 최대 3줄, 태그 줄이 없으면 최대 4줄까지 표시됩니다. |
@@ -215,7 +222,7 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 
 <p align="center">
   <a href="assets/readme/guides/settings.webp"><img src="assets/readme/guides/settings.webp" alt="배치 설정 / Layout settings" width="640" /></a>
-  <br /><sub>현재 버전 UI · 테스트 환경</sub>
+  <br /><sub>Folio 1.5 설정 화면 · 테스트 환경</sub>
 </p>
 
 | 설정 | 선택 항목과 기능 |
@@ -223,7 +230,9 @@ SillyTavern 시작 화면에 캐릭터 선반을 추가해, 먼저 캐릭터를 
 | **Folio 활성화** | 시작 화면에서 Folio를 표시하거나 숨깁니다. |
 | **초상화 화질** | 저화질 썸네일 또는 고화질 원본 초상화를 사용합니다. |
 | **초상화 비율** | 세로형 2:3 또는 정사각형 1:1로 표시합니다. |
-| **초상화 노출 설정** | **가로 (🖥️)** 2~7개, **가로 (📱)** 1~5개를 각각 선택하고, **세로 줄 수**는 1~8줄 중 선택합니다. 기본값은 가로 각각 3개·세로 4줄로 **한 페이지에 12개**입니다. 페이지당 초상화 수는 가로 개수 × 세로 줄 수로 자동 계산됩니다. 화면 폭 38rem(약 608px) 이하에서는 모바일 가로 개수를 사용하며, 화면 크기에 따라 페이지당 개수도 갱신됩니다. |
+| **PC / 모바일** | 기기별로 선택한 스타일과 보기, 스타일별 열 개수와 표시 옵션을 기억합니다. 추천 열 개수는 PC/모바일에서 기본 **4/2**, 미니멀 **5/3**, 초상화 **3/2**입니다. 기존 가로 개수는 기본 스타일에서 이어받습니다. |
+| **세로 줄 수** | 1~8줄 중 선택하며 기본값은 4입니다. 한 페이지에 표시하는 개수는 가로 개수 × 세로 줄 수입니다. 화면 폭 38rem 이하에서는 모바일 설정을 사용합니다. |
+| **표시 옵션** | 메모, 태그, 이어하기 버튼, 최근 대화 영역을 표시할지 선택합니다. 최근 대화는 기본으로 숨겨지며 이미 불러온 캐릭터 정보를 사용합니다. |
 | **페이지당 채팅 개수** | 한 페이지에 5, 10, 15, 20개 중 하나를 표시합니다. 기본값은 10개입니다. |
 | **글씨 크기** | Folio 내용의 글씨 크기를 80%에서 150%까지 조절합니다. |
 | **모서리** | 각진 모서리와 둥근 모서리를 전환합니다. |
@@ -253,7 +262,8 @@ Folio 자체가 SillyTavern의 **Recent Chats** 설정을 바꾸거나 기본 �
 
 ## 💾 저장과 데이터 정리
 
-- 화면 설정, 데스크톱·모바일별 가로 개수, 공통 세로 줄 수, 페이지당 채팅 개수, 캐릭터·채팅 정렬, 고정한 캐릭터와 채팅방, 메모는 SillyTavern의 확장 설정에 저장됩니다. 예전 초상화 크기와 고정 페이지당 초상화 개수 설정값은 롤백을 위해 보존하지만 현재 화면 구성에는 적용되지 않습니다.
+- 화면 설정, 공통 세로 줄 수, 페이지당 채팅 개수, 캐릭터·채팅 정렬, 고정한 캐릭터와 채팅방, 메모는 SillyTavern의 확장 설정에 저장됩니다. 예전 초상화 크기와 고정 페이지당 초상화 개수 설정값은 롤백을 위해 보존합니다.
+- 같은 세션에서 채팅을 마치고 선반으로 돌아오면 검색, 태그 필터, 페이지가 유지됩니다.
 - 검색어, 선택한 태그 필터와 현재 페이지는 임시 화면 상태이며 저장되지 않습니다.
 - Folio는 채팅 메시지의 사본을 만들거나 별도의 채팅 내용 데이터베이스를 만들지 않습니다.
 - **세팅 데이터 정리**는 Folio에 저장된 설정, 정렬 선택, 고정과 메모를 삭제하고 기본값으로 되돌립니다. 캐릭터 카드나 채팅 파일은 삭제하지 않습니다.

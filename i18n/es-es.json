@@ -92,5 +92,22 @@
   "folio.settings.rows": "Filas verticales",
   "folio.unit.rows": "{0} filas",
   "folio.error.cleanup": "No se pudo confirmar la eliminación de los datos de Folio. Comprueba la conexión e inténtalo de nuevo.",
-  "folio.action.retry": "Reintentar"
+  "folio.action.retry": "Reintentar",
+  "folio.card.resume": "Continuar el último chat de {0}",
+  "folio.card.pinned": "Fijado",
+  "folio.shelf.recent": "Chats recientes",
+  "folio.shelf.view": "Vista de la estantería",
+  "folio.shelf.grid": "Vista de cuadrícula",
+  "folio.shelf.list": "Vista de lista",
+  "folio.style.basic": "Básico",
+  "folio.style.minimal": "Minimalista",
+  "folio.style.portrait": "Retrato",
+  "folio.settings.deviceDesktop": "Escritorio",
+  "folio.settings.deviceMobile": "Móvil",
+  "folio.settings.style": "Estilo de tarjeta",
+  "folio.settings.showMemo": "Mostrar notas",
+  "folio.settings.showTags": "Mostrar etiquetas",
+  "folio.settings.showResume": "Mostrar el botón de continuar",
+  "folio.settings.showRecent": "Mostrar chats recientes",
+  "folio.chat.last": "Último chat"
 }

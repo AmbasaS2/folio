@@ -92,5 +92,22 @@
   "folio.settings.rows": "纵向行数",
   "folio.unit.rows": "{0} 行",
   "folio.error.cleanup": "无法确认 Folio 数据已清除。请检查连接后重试。",
-  "folio.action.retry": "重试"
+  "folio.action.retry": "重试",
+  "folio.card.resume": "继续与{0}的上次聊天",
+  "folio.card.pinned": "已置顶",
+  "folio.shelf.recent": "最近的聊天",
+  "folio.shelf.view": "书架视图",
+  "folio.shelf.grid": "网格视图",
+  "folio.shelf.list": "列表视图",
+  "folio.style.basic": "基础",
+  "folio.style.minimal": "简约",
+  "folio.style.portrait": "肖像",
+  "folio.settings.deviceDesktop": "桌面端",
+  "folio.settings.deviceMobile": "移动端",
+  "folio.settings.style": "卡片样式",
+  "folio.settings.showMemo": "显示备注",
+  "folio.settings.showTags": "显示标签",
+  "folio.settings.showResume": "显示继续按钮",
+  "folio.settings.showRecent": "显示最近的聊天",
+  "folio.chat.last": "上次聊天"
 }
