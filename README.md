@@ -19,7 +19,7 @@ Folio 1.6.6 rendered with sample characters in a browser test environment.
 
 ## 📥 Installation
 
-**Current version: 1.6.9.**
+**Current version: 1.6.10.**
 
 1. Open **Extensions → Install extension** in SillyTavern (the option may appear under extension management).
 2. Paste `https://github.com/AmbasaS2/folio` and install.
@@ -63,6 +63,8 @@ The recent-chat and chat-volume sort modes use only metadata already present in 
 Portraits are loaded as they approach the visible area. If a portrait cannot be loaded, Folio shows the character's initial instead.
 
 ## 💬 Character chat drawer
+
+The compact drawer keeps its one-line controls. The last opened chat has a subtle theme-colored edge and tint; pagination and new chat are separated in the footer. Existing filenames and search behavior are unchanged.
 
 Clicking a character opens a drawer containing that character’s saved chat filenames. The drawer fits the number of visible chats, with a height limit for long lists. A small clock marks the last opened chat.
 
@@ -155,7 +157,7 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 
 ## 📥 설치 방법
 
-**현재 버전: 1.6.9.**
+**현재 버전: 1.6.10.**
 
 1. SillyTavern의 **확장 프로그램 → 확장 설치** 메뉴를 엽니다. 버전에 따라 확장 관리 메뉴 안에 있을 수 있습니다.
 2. `https://github.com/AmbasaS2/folio`를 붙여넣고 설치합니다.
@@ -199,6 +201,8 @@ Folio 1.6.6 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 �
 초상화는 화면에 가까워질 때 불러옵니다. 초상화를 불러오지 못하면 캐릭터 이름의 첫 글자를 대신 표시합니다.
 
 ## 💬 캐릭터 채팅 서랍
+
+채팅 서랍은 한 줄짜리 상단 조작부를 유지합니다. 마지막으로 연 채팅은 테마 색의 가는 표시선과 배경으로 구분하고, 하단의 페이지 이동과 새 대화 버튼을 정돈했습니다. 채팅 제목과 검색 방식은 그대로입니다.
 
 캐릭터를 누르면 그 캐릭터에게 저장된 채팅 파일명이 서랍에 표시됩니다. 채팅 개수에 맞춰 높이가 조절되고, 마지막 대화는 작은 시계 아이콘으로 구분됩니다.
 

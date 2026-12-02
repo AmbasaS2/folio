@@ -1572,3 +1572,114 @@
     font-size: 0.9em;
     line-height: 1.3;
 }
+
+
+/* Chat drawer: compact, quiet list rhythm without altering the native shelf
+   or memo editor. Colors and radii still follow the selected theme/profile. */
+.folio-drawer:has(.folio-drawer-header-with-search) {
+    border-color: color-mix(in srgb, var(--folio-ink) 12%, transparent);
+    box-shadow: -3px 3px 16px color-mix(in srgb, var(--folio-ink) 12%, transparent);
+}
+
+.folio-drawer-header-with-search {
+    gap: 4px;
+    padding-block: 5px;
+    padding-inline: 8px;
+    border-bottom-color: color-mix(in srgb, var(--folio-ink) 9%, transparent);
+}
+
+.folio-drawer-header-with-search .folio-drawer-title {
+    font-weight: 550;
+    letter-spacing: -0.015em;
+}
+
+.folio-drawer-header-with-search .folio-drawer-avatar {
+    border-radius: var(--folio-radius-medium);
+}
+
+.folio-drawer-header-with-search .folio-drawer-sort-control,
+.folio-drawer-header-with-search .folio-close {
+    color: var(--folio-muted);
+}
+
+.folio-drawer-header-with-search .folio-chat-search {
+    border-color: color-mix(in srgb, var(--folio-ink) 10%, transparent);
+    background: color-mix(in srgb, var(--folio-ink) 3%, var(--folio-surface));
+}
+
+.folio-drawer-header-with-search .folio-chat-search:focus-visible {
+    outline: 1px solid var(--folio-accent);
+    outline-offset: -1px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-drawer-body {
+    padding-block-start: 4px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-list {
+    gap: 2px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item {
+    position: relative;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item:is(:hover, :focus-within) {
+    background: color-mix(in srgb, var(--folio-accent) 8%, transparent);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item.is-last {
+    background: var(--folio-tint);
+    box-shadow: inset 2px 0 0 var(--folio-accent);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-row {
+    padding-inline: 8px 4px;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-row:focus-visible {
+    outline: 1px solid var(--folio-accent);
+    outline-offset: -1px;
+    box-shadow: none;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-title {
+    font-weight: 400;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item.is-last .folio-chat-title {
+    font-weight: 500;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-action {
+    align-self: stretch;
+    color: var(--folio-muted);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-action:is(:hover, :focus-visible) {
+    color: var(--SmartThemeEmColor);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-footer {
+    justify-content: space-between;
+    border-top: 1px solid color-mix(in srgb, var(--folio-ink) 9%, transparent);
+    margin-top: 4px;
+    padding-top: 4px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-start-chat {
+    margin-inline-start: auto;
+    border-radius: var(--folio-radius-medium);
+    font-weight: 500;
+}
+
+@media (max-width: 38rem) {
+    .folio-drawer-header-with-search {
+        padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
+        gap: 3px;
+    }
+}
