@@ -288,8 +288,8 @@
 }
 
 .folio-recent {
-    margin-bottom: 13px;
-    padding-bottom: 10px;
+    margin-bottom: 6px;
+    padding-bottom: 5px;
     border-bottom: 1px solid var(--folio-line);
 }
 
@@ -306,27 +306,30 @@
 }
 
 .folio-recent-title {
-    margin-bottom: 5px;
+    margin-bottom: 3px;
     color: var(--folio-muted);
     font-size: .8em;
 }
 
 .folio-recent-track {
     overflow: auto;
-    padding: 3px;
+    padding: 2px;
+    gap: 4px;
 }
 
 .folio-recent-button {
     flex: 0 0 auto;
-    min-height: 34px;
+    min-height: 24px;
     max-width: min(28em, 95%);
-    padding: 4px 8px;
-    border: 1px solid var(--folio-line);
-    border-radius: var(--folio-radius-medium);
-    background: var(--folio-surface);
+    padding: 2px 7px;
+    gap: 4px;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: var(--folio-search-fill);
     color: var(--folio-ink);
     text-align: start;
     font-size: .85em;
+    line-height: 1.2;
 }
 
 .folio-grid {
