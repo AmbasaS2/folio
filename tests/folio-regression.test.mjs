@@ -93,6 +93,7 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false,
             ctx, stats, bindings, defer, refuseSelection: false,
             files: structuredClone(files), nextName: null, confirm: true, failRename: false, failDelete: false, failSave: false,
             persisted: structuredClone(ctx.extensionSettings),
+            setChatId(id) { chatId = id; },
             emit(name, ...args) { for (const fn of [...bindings.get(name) || []]) fn(...args); },
             listenerCount() { return [...bindings.values()].reduce((n, group) => n + group.size, 0); },
             activeObservers() { return stats.observers.filter(record => record.active).map(record => record.kind); },
@@ -1527,4 +1528,83 @@ test('drawer sort and close are matching compact Font Awesome controls across wi
         assert.equal(await page.locator('.folio-drawer').isVisible(),false);
         assert.equal((await f.requests()).length,1);
     } finally {await f.close();}
+});
+
+test('welcome observer releases during chats and re-arms for late or forced welcome rendering', async () => {
+    const f = await fixture();
+    const { page } = f;
+    const activeMutations = () => page.evaluate(() => host.activeObservers().filter(kind => kind === 'MutationObserver').length);
+    try {
+        const listeners = await page.evaluate(() => host.listenerCount());
+        assert.equal(await activeMutations(), 1);
+        for (let i = 0; i < 2; i++) {
+            await page.evaluate(() => {
+                host.setChatId('Open chat');
+                document.querySelector('#chat').replaceChildren(document.createElement('div'));
+                host.emit('CHAT_CHANGED');
+            });
+            assert.equal(await activeMutations(), 0);
+            assert.deepEqual(await page.evaluate(() => host.activeObservers()), []);
+            assert.equal(await page.locator('#character-folio-root').count(), 0);
+            await page.evaluate(() => {
+                host.emit('APP_READY');
+                host.emit('EXTENSION_SETTINGS_LOADED');
+                folio.onDisable();
+                folio.onEnable();
+                document.querySelector('#chat').append(document.createElement('div'));
+            });
+            await f.tick();
+            assert.equal(await activeMutations(), 0);
+            assert.equal(await page.evaluate(() => host.listenerCount()), listeners);
+            await page.evaluate(() => {
+                host.setChatId(undefined);
+                document.querySelector('#chat').replaceChildren();
+                host.emit('CHAT_CHANGED');
+            });
+            assert.equal(await activeMutations(), 1);
+            await page.evaluate(() => {
+                const welcome = document.createElement('div');
+                welcome.className = 'welcomePanel';
+                welcome.innerHTML = '<div class="welcomeShortcuts"><button>Native shortcut</button></div>';
+                document.querySelector('#chat').append(welcome);
+            });
+            await page.locator('#character-folio-root').waitFor();
+            assert.equal(await activeMutations(), 1);
+            await page.evaluate(() => {
+                const welcome = document.createElement('div');
+                welcome.className = 'welcomePanel';
+                welcome.innerHTML = '<div class="welcomeShortcuts"><button id="refreshed-shortcut">Refreshed shortcut</button></div>';
+                document.querySelector('#chat').replaceChildren(welcome);
+            });
+            await page.locator('#folio-welcome-shortcuts-host #refreshed-shortcut').waitFor();
+            assert.equal(await page.locator('#character-folio-root').count(), 1);
+            assert.equal(await activeMutations(), 1);
+        }
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
+test('recent character shortcuts are compact and still use the exact resume flow on desktop and mobile', async () => {
+    for (const width of [390, 1000]) {
+        const f = await fixture({ width });
+        const { page } = f;
+        try {
+            const device = width < 608 ? 'mobile' : 'desktop';
+            await page.locator(`[data-folio-device="${device}"] [data-folio-appearance="showRecent"]`).check();
+            const buttons = page.locator('.folio-recent-button');
+            assert.equal(await buttons.count(), 3);
+            const dimensions = await buttons.first().evaluate(button => {
+                const css = getComputedStyle(button);
+                const region = getComputedStyle(button.closest('.folio-recent'));
+                return { height: button.getBoundingClientRect().height, border: css.borderTopWidth, spacing: parseFloat(region.marginBottom) + parseFloat(region.paddingBottom) };
+            });
+            assert.equal(dimensions.height, 24);
+            assert.equal(dimensions.border, '0px');
+            assert.equal(dimensions.spacing, 11);
+            assert.deepEqual(await f.requests(), []);
+            await buttons.first().click();
+            await page.waitForFunction(() => host.stats.active.length === 1);
+            assert.equal((await f.requests()).filter(r => r.path === '/api/characters/chats').length, 1);
+        } finally { await f.close(); }
+    }
 });

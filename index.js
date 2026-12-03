@@ -2067,6 +2067,22 @@ function mountCurrentWelcome() {
     if (welcomePanel) mountFolio(welcomePanel);
 }
 
+function disconnectChatObserver() {
+    chatObserver?.disconnect();
+    chatObserver = null;
+}
+
+function syncWelcomeObserver() {
+    // The native welcome screen can refresh without CHAT_CHANGED, so keep
+    // observing only while there is a welcome panel or no active chat yet.
+    // CHAT_CHANGED / APP_READY re-arm it when returning to the welcome screen.
+    if (findDirectWelcomePanel() || !safeContext()?.getCurrentChatId?.()) {
+        ensureChatObserver();
+    } else {
+        disconnectChatObserver();
+    }
+}
+
 function ensureChatObserver() {
     if (chatObserver || !folioRuntimeActive) return;
     const chatElement = document.getElementById('chat');
@@ -3076,8 +3092,7 @@ function stopFolioRuntime() {
     activeListSequence += 1;
     activeListController?.abort();
     activeListController = null;
-    chatObserver?.disconnect();
-    chatObserver = null;
+    disconnectChatObserver();
     clearPressTimers();
     disconnectPortraitObserver();
     closeMenu();
@@ -3116,7 +3131,7 @@ function startFolioRuntime() {
     }
     bindRuntimeEvents();
     bindPortraitPageBreakpoint();
-    ensureChatObserver();
+    syncWelcomeObserver();
     mountCurrentWelcome();
 }
 
@@ -3136,6 +3151,7 @@ function handleChatChanged() {
     if (!folioRuntimeActive) return;
     recordCurrentCharacterAsRecent();
     clearDetachedRootReferences();
+    syncWelcomeObserver();
     mountCurrentWelcome();
     if (pendingCharacterRefresh && rootElement?.isConnected) {
         renderCharacterGrid();
