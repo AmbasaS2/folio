@@ -987,9 +987,8 @@
 }
 
 .folio-chat-last {
-    order: -1;
     flex: 0 0 auto;
-    margin-inline-end: 5px;
+    margin-inline-start: 5px;
     color: var(--SmartThemeBodyColor, var(--folio-ink));
     opacity: .65;
     font-size: .72em;
