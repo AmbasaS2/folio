@@ -64,7 +64,7 @@ Portraits are loaded as they approach the visible area. If a portrait cannot be 
 
 ## 💬 Character chat drawer
 
-The compact drawer keeps its one-line controls. On desktop it opens as a bottom sheet spanning the chat area, with a bounded height and content-driven sizing. Mobile retains its bottom sheet layout. The last opened chat has a subtle theme-colored background and a clock before the title. Existing filenames and search behavior are unchanged.
+The compact drawer keeps its one-line controls. On desktop it opens as a bottom sheet spanning the chat area, with a bounded height and content-driven sizing. Mobile retains its bottom sheet layout. The last opened chat has a subtle theme-colored background and a clock on the right side of the title. Existing filenames and search behavior are unchanged.
 
 Clicking a character opens a drawer containing that character’s saved chat filenames. The drawer fits the number of visible chats, with a height limit for long lists. A small clock marks the last opened chat.
 
@@ -206,7 +206,7 @@ Folio 1.6.15 실제 코드에 샘플 캐릭터를 넣어 브라우저 테스트 
 
 ## 💬 캐릭터 채팅 서랍
 
-채팅 서랍은 한 줄짜리 상단 조작부를 유지합니다. PC에서는 채팅 영역 전체 너비의 하단 시트로 열리고, 높이는 목록에 맞추되 상한을 둡니다. 모바일은 기존 하단 시트 배치를 유지합니다. 마지막 대화는 테마 배경색과 제목 앞 시계로 구분합니다. 채팅 제목과 검색 방식은 그대로입니다.
+채팅 서랍은 한 줄짜리 상단 조작부를 유지합니다. PC에서는 채팅 영역 전체 너비의 하단 시트로 열리고, 높이는 목록에 맞추되 상한을 둡니다. 모바일은 기존 하단 시트 배치를 유지합니다. 마지막 대화는 테마 배경색과 제목 오른쪽 시계로 구분합니다. 채팅 제목과 검색 방식은 그대로입니다.
 
 캐릭터를 누르면 그 캐릭터에게 저장된 채팅 파일명이 서랍에 표시됩니다. 채팅 개수에 맞춰 높이가 조절되고, 마지막 대화는 작은 시계 아이콘으로 구분됩니다.
 

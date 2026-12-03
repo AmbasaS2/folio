@@ -558,9 +558,14 @@ test('desktop drawer grows with content and marks the last chat without reservin
             const clock = el.querySelector('.folio-chat-last').getBoundingClientRect();
             const title = el.querySelector('.folio-chat-title').getBoundingClientRect();
             const row = el.querySelector('.folio-chat-row').getBoundingClientRect();
-            return { left: clock.left, rowLeft: row.left, right: clock.right, titleLeft: title.left };
+            const other = el.parentElement.querySelector('.folio-chat-item:not(.is-last) .folio-chat-title').getBoundingClientRect();
+            return { left: clock.left, right: clock.right, rowLeft: row.left, rowRight: row.right,
+                titleLeft: title.left, titleRight: title.right, otherTitleLeft: other.left };
         });
-        assert.ok(clockGeometry.left >= clockGeometry.rowLeft && clockGeometry.left - clockGeometry.rowLeft <= 12 && clockGeometry.right <= clockGeometry.titleLeft, JSON.stringify(clockGeometry));
+        assert.ok(Math.abs(clockGeometry.titleLeft - clockGeometry.otherTitleLeft) <= 1
+            && clockGeometry.titleLeft - clockGeometry.rowLeft <= 12
+            && clockGeometry.left >= clockGeometry.titleRight
+            && clockGeometry.right <= clockGeometry.rowRight, JSON.stringify(clockGeometry));
         assert.equal(await active.evaluate(el => getComputedStyle(el).borderBottomWidth), '0px');
         assert.notEqual(await active.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.match(await active.locator('.folio-chat-row').getAttribute('aria-label'), /Last opened/i);
@@ -1463,7 +1468,7 @@ test('tag and sort menus fit their labels and remain anchored within the viewpor
     } finally { await f.close(); }
 });
 
-test('mobile bottom sheet highlights the last chat without a line and places the clock first', async () => {
+test('mobile bottom sheet highlights the last chat without shifting titles and places the clock after the title', async () => {
     const f = await fixture({ width: 390, files: { 'char1.png': ['char1 Chat 1', 'Another title'] } });
     const { page } = f;
     try {
@@ -1476,11 +1481,14 @@ test('mobile bottom sheet highlights the last chat without a line and places the
             const clock = el.querySelector('.folio-chat-last').getBoundingClientRect();
             const sheet = el.closest('.folio-drawer').getBoundingClientRect();
             const css = getComputedStyle(el);
-            return { clockLeft: clock.left, clockRight: clock.right, titleLeft: title.left,
-                rowLeft: row.left, sheetLeft: sheet.left, sheetRight: sheet.right,
+            const other = el.parentElement.querySelector('.folio-chat-item:not(.is-last) .folio-chat-title').getBoundingClientRect();
+            return { clockLeft: clock.left, clockRight: clock.right, titleLeft: title.left, titleRight: title.right,
+                otherTitleLeft: other.left, rowLeft: row.left, rowRight: row.right, sheetLeft: sheet.left, sheetRight: sheet.right,
                 sheetBottom: sheet.bottom, shadow: css.boxShadow, fill: css.backgroundColor };
         });
-        assert.ok(layout.clockLeft-layout.rowLeft <= 12 && layout.clockRight <= layout.titleLeft);
+        assert.ok(Math.abs(layout.titleLeft - layout.otherTitleLeft) <= 1
+            && layout.titleLeft-layout.rowLeft <= 12 && layout.clockLeft >= layout.titleRight
+            && layout.clockRight <= layout.rowRight, JSON.stringify(layout));
         assert.equal(layout.shadow, 'none');
         assert.notEqual(layout.fill, 'rgba(0, 0, 0, 0)');
         assert.ok(Math.abs(layout.sheetLeft) <= 1 && Math.abs(layout.sheetRight-390) <= 1 && Math.abs(layout.sheetBottom-850) <= 1, JSON.stringify(layout));
