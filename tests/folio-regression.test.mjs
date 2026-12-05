@@ -1290,7 +1290,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             });
             assert.ok(layout.titleRight <= layout.rowLeft + 1, 'Folio heading stays left of controls');
             assert.ok(Math.abs(layout.titleMiddle - layout.rowMiddle) <= 1, 'same row');
-            assert.ok(layout.headerHeight <= 28 && layout.controlsInRow, 'no second toolbar row');
+            assert.ok(layout.headerHeight <= 34 && layout.controlsInRow, 'no second toolbar row');
             assert.ok(layout.searchWidth >= 54 && layout.searchWidth <= (width < 608 ? 104 : 128), 'search width is bounded');
             if (width < 608) assert.ok(layout.tagSortGap >= -1 && layout.tagSortGap <= 2, 'compact mobile gap');
             else assert.ok(layout.tagSortGap >= 5 && layout.tagSortGap <= 7, 'desktop controls have breathing room');
@@ -1301,7 +1301,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             assert.equal(layout.transform, 'none');
             assert.ok(layout.right <= layout.rowRight + 1);
         }
-        // Keep the faint outer shelf surface and the distinct toolbar surface; preserve individual card information.
+        // Only the control group and recent chats have surfaces; the heading remains free.
         for (const width of [320, 390, 1000]) {
             await page.setViewportSize({ width, height: 852 });
             const recentSetting = page.locator('[data-folio-device="mobile"] [data-folio-appearance="showRecent"]');
@@ -1334,9 +1334,9 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                         return {
                             background: style.backgroundColor,
                             cardBackground,
-                            cardRgba: rgba(cardBackground),
                             rootRgba: rgba(rootStyle.backgroundColor),
-                            expectedRootRgba: rgba(`color-mix(in srgb, color-mix(in srgb, ${surface} 80%, ${border} 20%) 40%, transparent)`),
+                            rowRgba: rgba(getComputedStyle(row).backgroundColor),
+                            expectedRowRgba: rgba(`color-mix(in srgb, ${cardBackground} 86%, ${rootStyle.getPropertyValue('--folio-ink')} 14%)`),
                             radius: rootStyle.borderRadius,
                             expectedRadius: rootStyle.getPropertyValue('--folio-radius-large').trim(),
                             rootContainsGrid: root.contains(grid),
@@ -1357,19 +1357,19 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                             shadow: style.boxShadow,
                         };
                     }, { surface, border });
-                    assert.equal(colors.background, colors.cardBackground, 'toolbar callout uses the same live tint and alpha as card information');
-                    assert.deepEqual(colors.rootRgba, colors.expectedRootRgba, 'the full shelf follows the live card tint at 40% strength');
-                    assert.ok(Math.abs(colors.rootRgba[3] - colors.cardRgba[3] * 0.4) <= 1, 'outer fill stays weaker than card information');
+                    assert.equal(colors.background, 'rgba(0, 0, 0, 0)', 'no enclosing shelf-control fill');
+                    assert.equal(colors.rootRgba[3], 0, 'no outer callout behind the title');
+                    assert.deepEqual(colors.rowRgba, colors.expectedRowRgba, 'toolbar group has a stronger live theme tint');
                     assert.ok(colors.rootContainsGrid && colors.rootContainsPanel);
                     assert.ok(colors.topInset >= 6 - 0.01, 'toolbar stays inside the top of the outer callout');
                     assert.ok(colors.leftInset >= 4 - 0.01 && colors.rightInset >= 4 - 0.01, 'preserve horizontal inset');
                     assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
                     assert.equal(colors.header, 'rgba(0, 0, 0, 0)');
-                    assert.equal(colors.row, 'rgba(0, 0, 0, 0)', 'no separate control-group fill');
-                    assert.equal(colors.recent, 'rgba(0, 0, 0, 0)', 'no nested recent background');
+                    assert.notEqual(colors.row, 'rgba(0, 0, 0, 0)', 'control group has its own fill');
+                    assert.equal(colors.recent, colors.cardBackground, 'recent chats have their own card-tinted surface');
                     assert.equal(colors.recentHidden, !showRecent);
                     assert.ok(colors.containsRecent && !colors.containsGrid && colors.gridBelow);
-                    assert.ok(colors.headerHeight <= 28, 'single-row toolbar');
+                    assert.ok(colors.headerHeight <= 34, 'single-row toolbar');
                     if (!showRecent) assert.equal(colors.panelHeight, colors.headerHeight + colors.panelPadding, 'no empty recent space');
                     assert.equal(colors.shadow, 'none');
                 }
@@ -1407,7 +1407,10 @@ test('the whole information bubble uses the theme tint in every style and preser
                 const image = bubble.parentElement.querySelector('.folio-portrait-wrap').getBoundingClientRect();
                 const bounds = bubble.getBoundingClientRect();
                 const ar = arrow.getBoundingClientRect();
-                return { bg: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius), padding: parseFloat(css.paddingInlineStart), memoBg: getComputedStyle(el).backgroundColor,
+                const view = bubble.closest('#character-folio-root').dataset.view;
+                const imageStyle = getComputedStyle(bubble.parentElement.querySelector('.folio-portrait-wrap'));
+                return { bg: css.backgroundColor, radius: parseFloat(css.borderBottomLeftRadius), padding: parseFloat(css.paddingInlineStart), memoBg: getComputedStyle(el).backgroundColor,
+                    imageJoined: view !== 'grid' || (bounds.top < image.bottom && parseFloat(imageStyle.borderBottomLeftRadius) > 0 && parseFloat(imageStyle.borderTopLeftRadius) > 0),
                     tagBg: getComputedStyle(bubble.querySelector('.folio-card-tag')).backgroundColor,
                     tagColor: getComputedStyle(bubble.querySelector('.folio-card-tag')).color,
                     outline: css.boxShadow, tagBorder: getComputedStyle(bubble.querySelector('.folio-card-tag')).borderTopColor,
@@ -1436,7 +1439,8 @@ test('the whole information bubble uses the theme tint in every style and preser
         assert.equal(light.tagBorder, 'rgba(0, 0, 0, 0)');
         assert.deepEqual(await rgb(light.tagColor), await rgb(mix('rgb(45,40,35)', lightTag, 15)), 'softened theme body text');
         assert.ok(light.radius > 0 && light.padding >= 4);
-        assert.equal(light.memoBg, 'rgba(0, 0, 0, 0)');
+        assert.deepEqual(await rgb(light.memoBg), await rgb(mix(lightBubble, 'rgb(45,40,35)', 12)), 'memo has a separate readable theme tint');
+        assert.ok(light.imageJoined, 'rounded portrait joins the information surface');
         assert.ok(light.nameInside && light.tagsInside && light.arrowInside && light.arrowOutsidePhoto && light.arrowOnRight && light.arrowIcon, JSON.stringify(light));
         assert.equal(light.arrowBg, 'rgba(0, 0, 0, 0)');
         for (const value of ['minimal','portrait','basic']) {
@@ -1444,12 +1448,15 @@ test('the whole information bubble uses the theme tint in every style and preser
             const appearance = await check();
             assert.equal(appearance.bg, light.bg);
             assert.equal(appearance.tagBg, light.tagBg);
+            assert.equal(appearance.memoBg, light.memoBg);
+            assert.ok(appearance.imageJoined);
             assert.ok(appearance.arrowOutsidePhoto && appearance.arrowOnRight);
         }
         await page.getByRole('button',{name:'List view',exact:true}).click();
         const list = await check();
         assert.equal(list.bg, light.bg);
         assert.equal(list.tagBg, light.tagBg);
+        assert.equal(list.memoBg, light.memoBg);
         assert.ok(list.arrowOutsidePhoto && list.arrowOnRight);
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(30, 35, 40)');
@@ -1466,6 +1473,7 @@ test('the whole information bubble uses the theme tint in every style and preser
         const darkTag = mix(darkBubble, 'rgb(160,190,210)', 28);
         assert.deepEqual(await rgb(dark.bg), await rgb(darkBubble), 'UI and border tints follow live theme changes without rerender');
         assert.deepEqual(await rgb(dark.tagBg), await rgb(darkTag));
+        assert.deepEqual(await rgb(dark.memoBg), await rgb(mix(darkBubble, 'rgb(225,230,235)', 12)));
         assert.deepEqual(await rgb(dark.tagColor), await rgb(mix('rgb(225,230,235)', darkTag, 15)));
         await page.evaluate(() => {
             // ST stores RGB channels even when the color-picker opacity is zero.
@@ -1545,8 +1553,8 @@ test('the name, tags and note occupy a single compact bubble with no photo actio
             const header = root.querySelector('.folio-header'), search = root.querySelector('.folio-search');
             return { top: parseFloat(getComputedStyle(root).paddingTop), height: header.getBoundingClientRect().height, search: search.getBoundingClientRect().height };
         });
-        assert.equal(geometry.top, 6, 'leave a visible inset around the nested toolbar callout');
-        assert.equal(geometry.height,27);
+        assert.equal(geometry.top, 6, 'preserve the shelf inset');
+        assert.equal(geometry.height,33);
         assert.equal(geometry.search,27);
         assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }

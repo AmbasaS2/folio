@@ -164,7 +164,8 @@ From there, you can pin or unpin a chat, rename it, or delete it.
 
 #### ✍️ Notes
 
-The information area blends the theme UI background with 20% of the theme border color.<br />
+The information area blends the theme UI background with 20% of the theme border color and joins the rounded portrait in grid view.<br />
+The note area uses a distinct, stronger theme tint; the Folio heading sits separately from the grouped search, tags, sort and view controls.<br />
 Tag backgrounds blend that information surface with the theme underline color, and tag text uses a softened theme body color.<br />
 Click the note area to leave a short note of up to 100 characters.<br />
 Line breaks entered in notes are saved.<br />
@@ -522,7 +523,7 @@ https://github.com/AmbasaS2/folio
 
 #### ✍️ 메모
 
-정보 영역은 테마 UI 배경색에 테두리색을 20% 섞어 사용합니다.<br />태그 배경은 정보 영역의 배경색에 테마 밑줄 색을 섞고, 글씨에는 살짝 부드럽게 조절한 본문색을 사용합니다.<br />메모를 누르면 최대 100자의 짧은 메모를 남길 수 있습니다.<br />메모에 입력한 줄바꿈은 저장됩니다.<br />기본형과 초상화형 카드에서는 최대 2줄, 미니멀과 목록 보기에서는 한 줄이 보입니다.
+정보 영역은 테마 UI 배경색에 테두리색을 20% 섞어 사용하며 그리드에서는 둥근 초상화 아래쪽과 연결됩니다.<br />메모는 한 단계 진한 테마색으로 구분하고, 상단 Folio 제목과 검색·태그·정렬·보기 조작부는 분리합니다.<br />태그 배경은 정보 영역의 배경색에 테마 밑줄 색을 섞고, 글씨에는 살짝 부드럽게 조절한 본문색을 사용합니다.<br />메모를 누르면 최대 100자의 짧은 메모를 남길 수 있습니다.<br />메모에 입력한 줄바꿈은 저장됩니다.<br />기본형과 초상화형 카드에서는 최대 2줄, 미니멀과 목록 보기에서는 한 줄이 보입니다.
 
 캐릭터의 버전이나 AU, 간단한 구별 메모를 적기 좋습니다.
 #### 📌 고정

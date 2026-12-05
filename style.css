@@ -19,7 +19,7 @@
     margin: 0 0 16px;
     padding: 6px clamp(6px, 1vw, 12px) 8px;
     overflow: visible;
-    background: color-mix(in srgb, var(--folio-card-bubble) 40%, transparent);
+    background: transparent;
     border-radius: var(--folio-radius-large);
     color: var(--SmartThemeBodyColor);
     font-family: inherit;
@@ -117,20 +117,21 @@
     --folio-bubble-accent: var(--SmartThemeUnderlineColor, var(--folio-accent));
     --folio-card-bubble: color-mix(in srgb, var(--folio-surface) 80%, var(--SmartThemeBorderColor, var(--folio-ink)) 20%);
     --folio-tag-bubble: color-mix(in srgb, var(--folio-card-bubble) 72%, var(--folio-bubble-accent) 28%);
+    --folio-toolbar-fill: color-mix(in srgb, var(--folio-card-bubble) 86%, var(--folio-ink) 14%);
+    --folio-memo-fill: color-mix(in srgb, var(--folio-card-bubble) 88%, var(--folio-ink) 12%);
     --folio-search-fill: color-mix(in srgb, var(--folio-ink) 3%, var(--folio-surface));
     --folio-search-line: color-mix(in srgb, var(--folio-ink) 10%, transparent);
 }
 
-/* Group toolbar and recent chats on the same tint as card information. */
+/* The title sits outside the compact controls; recent chats have their own surface. */
 .folio-shelf-controls {
     display: flex;
     flex-direction: column;
     gap: 7px;
     min-width: 0;
-    margin: 0 0 6px;
-    padding: 4px 5px 5px;
-    border-radius: var(--folio-radius-medium);
-    background: var(--folio-card-bubble);
+    margin: 0 0 8px;
+    padding: 0;
+    background: transparent;
 }
 
 .folio-shelf-controls .folio-header {
@@ -139,8 +140,10 @@
 
 .folio-shelf-controls .folio-recent {
     margin-bottom: 0;
-    padding-bottom: 0;
+    padding: 4px 6px;
     border-bottom: 0;
+    border-radius: var(--folio-radius-medium);
+    background: var(--folio-card-bubble);
 }
 
 /* Keep the title and all shelf controls on one compact row. */
@@ -170,7 +173,10 @@
     margin-inline-start: auto;
     align-items: center;
     gap: 6px;
-    color: var(--folio-muted);
+    padding: 3px 6px;
+    border-radius: var(--folio-radius-large);
+    background: var(--folio-toolbar-fill);
+    color: var(--folio-ink);
 }
 
 .folio-search-wrap {
@@ -203,7 +209,7 @@
     padding: 2px 5px 2px 23px;
     /* iRiver applies !important to all native search inputs under #sheld;
        match the drawer search locally without changing the host theme. */
-    border: 1px solid var(--folio-search-line) !important;
+    border: 1px solid transparent !important;
     border-radius: var(--folio-radius-medium);
     background-color: var(--folio-search-fill) !important;
     background-image: none;
@@ -282,9 +288,9 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 1px;
-    padding: 1px;
-    border: 1px solid var(--folio-line);
-    border-radius: var(--folio-radius-small);
+    padding: 1px 0 1px 5px;
+    border: 0;
+    border-inline-start: 1px solid var(--folio-line);
 }
 
 #character-folio-root .folio-view-button {
@@ -466,7 +472,7 @@
     color: var(--folio-accent);
 }
 
-/* The name, tags and editable note share one quiet theme-tinted bubble. */
+/* Name and tags share the information surface; the note has a nested tint. */
 .folio-card-body {
     min-width: 0;
     margin-top: 4px;
@@ -567,8 +573,21 @@
     gap: 8px clamp(5px, 1vw, 9px);
 }
 
+/* The rounded image stays intact while the information surface reaches behind
+   its lower corners. List rows keep their independent thumbnail geometry. */
+#character-folio-root[data-view="grid"] .folio-card-open {
+    position: relative;
+    z-index: 1;
+}
+
+#character-folio-root[data-view="grid"] .folio-card-body {
+    margin-top: calc(-1 * var(--folio-radius-medium));
+    padding-block-start: calc(var(--folio-radius-medium) + 5px);
+    border-radius: 0 0 var(--folio-radius-medium) var(--folio-radius-medium);
+}
+
 #character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-card-body {
-    padding: 4px 5px;
+    padding: calc(var(--folio-radius-medium) + 4px) 5px 4px;
 }
 
 #character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-character-name {
@@ -610,12 +629,12 @@
     display: block;
     width: 100%;
     min-width: 0;
-    margin: 3px 0 0;
-    padding: 0;
+    margin: 4px 0 0;
+    padding: 3px 5px;
     border: 0;
     border-radius: var(--folio-radius-small);
-    background: transparent;
-    color: var(--folio-muted);
+    background: var(--folio-memo-fill);
+    color: var(--folio-ink);
     text-align: start;
 }
 
@@ -631,7 +650,7 @@
 }
 
 .folio-memo-placeholder {
-    opacity: .65;
+    opacity: .8;
 }
 
 .folio-memo-edit:hover {
@@ -1481,6 +1500,11 @@
 
     .folio-filter-controls {
         gap: 1px;
+        padding-inline: 4px;
+    }
+
+    .folio-view-toggle {
+        padding-inline-start: 3px;
     }
 
     .folio-menu-filter .folio-menu-item {
