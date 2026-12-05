@@ -47,7 +47,7 @@ const DESKTOP_COLUMN_COUNTS = Object.freeze([2, 3, 4, 5, 6, 7]);
 const MOBILE_COLUMN_COUNTS = Object.freeze([1, 2, 3, 4, 5]);
 const PORTRAIT_ROW_COUNTS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 const ACTIVE_DEVICE = detectActiveDevice();
-const FONT_SCALES = Object.freeze([80, 90, 100, 110, 120, 130, 140, 150]);
+const FONT_SCALES = Object.freeze([60, 70, 80, 90, 100, 110, 120, 130, 140, 150]);
 const CHAT_PAGE_SIZES = Object.freeze([5, 10, 15, 20]);
 const DEVICES = ['desktop', 'mobile'];
 const CARD_STYLES = {
@@ -83,7 +83,8 @@ const SELECT_SETTING_CONTROLS = Object.freeze([
 ]);
 const RANGE_SETTING_CONTROLS = Object.freeze([
     { id: 'folio-chat-page-size', key: 'chatPageSize', values: CHAT_PAGE_SIZES, unit: 'count' },
-    { id: 'folio-font-scale', key: 'fontScale', values: FONT_SCALES, unit: '%' },
+    { id: 'folio-desktop-font-scale', key: 'desktopFontScale', device: 'desktop', values: FONT_SCALES, unit: '%' },
+    { id: 'folio-mobile-font-scale', key: 'mobileFontScale', device: 'mobile', values: FONT_SCALES, unit: '%' },
 ]);
 const DEFAULT_SORT_MODE = 'recent';
 const SORT_OPTIONS = Object.freeze([
@@ -553,6 +554,26 @@ function normalizeSettingValue(key, rawValue) {
     return options.has(rawValue) ? rawValue : DEFAULT_SETTINGS[key];
 }
 
+function getDeviceFontScale(device, stored) {
+    const value = Number(stored?.[`${device}FontScale`]);
+    return SETTING_OPTIONS.fontScale.has(value)
+        ? value
+        : normalizeSettingValue('fontScale', stored?.fontScale);
+}
+
+function saveDeviceFontScale(device, rawValue) {
+    if (!DEVICES.includes(device) || !SETTING_OPTIONS.fontScale.has(Number(rawValue))) return;
+    const value = Number(rawValue);
+    const ctx = context();
+    const stored = ctx.extensionSettings?.[MODULE_NAME];
+    if (getDeviceFontScale(device, stored) !== value) {
+        // Store even an explicit 100% so a non-default legacy value cannot override it.
+        ensureModuleSettings(ctx)[`${device}FontScale`] = value;
+        ctx.saveSettingsDebounced?.();
+    }
+    if (device === getActiveDevice()) applyContentFontScale(value);
+}
+
 function getFolioSettings(contextValue = safeContext()) {
     const stored = contextValue?.extensionSettings?.[MODULE_NAME];
     return {
@@ -560,7 +581,9 @@ function getFolioSettings(contextValue = safeContext()) {
         imageQuality: normalizeSettingValue('imageQuality', stored?.imageQuality),
         portraitRatio: normalizeSettingValue('portraitRatio', stored?.portraitRatio),
         portraitRows: normalizeSettingValue('portraitRows', stored?.portraitRows),
-        fontScale: normalizeSettingValue('fontScale', stored?.fontScale),
+        fontScale: getDeviceFontScale(getActiveDevice(), stored),
+        desktopFontScale: getDeviceFontScale('desktop', stored),
+        mobileFontScale: getDeviceFontScale('mobile', stored),
         cornerStyle: normalizeSettingValue('cornerStyle', stored?.cornerStyle),
         chatPageSize: normalizeSettingValue('chatPageSize', stored?.chatPageSize),
     };
@@ -1931,7 +1954,7 @@ function bindSettingsControls(container) {
     }
 
     for (const definition of RANGE_SETTING_CONTROLS) {
-        const { id, key, values, unit, indexed = false } = definition;
+        const { id, key, device, values, unit, indexed = false } = definition;
         const control = container.querySelector(`#${id}`);
         const output = container.querySelector(`#${id}-value`);
         if (!(control instanceof HTMLInputElement) || control.type !== 'range' || !(output instanceof HTMLOutputElement)) continue;
@@ -1950,9 +1973,13 @@ function bindSettingsControls(container) {
 
         control.addEventListener('input', () => {
             const value = syncValue();
-            if (key === 'fontScale') applyContentFontScale(value);
+            if (device === getActiveDevice()) applyContentFontScale(value);
         });
-        control.addEventListener('change', () => savePreference(key, syncValue()));
+        control.addEventListener('change', () => {
+            const value = syncValue();
+            if (device) saveDeviceFontScale(device, value);
+            else savePreference(key, value);
+        });
     }
 
     const dataCleanupButton = container.querySelector('#folio-data-cleanup');

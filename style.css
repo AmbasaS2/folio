@@ -209,7 +209,7 @@
     padding: 2px 5px 2px 23px;
     /* iRiver applies !important to all native search inputs under #sheld;
        match the drawer search locally without changing the host theme. */
-    border: 1px solid transparent !important;
+    border: 1px solid var(--folio-search-line) !important;
     border-radius: var(--folio-radius-medium);
     background-color: var(--folio-search-fill) !important;
     background-image: none;
@@ -1615,6 +1615,10 @@
     padding: 8px 10px;
     border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
     border-radius: var(--folio-radius-small);
+}
+
+.folio-device-settings .folio-range-setting {
+    margin-top: 10px;
 }
 
 .folio-device-settings > legend {

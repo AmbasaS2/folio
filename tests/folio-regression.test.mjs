@@ -1078,6 +1078,63 @@ test('style profiles and views stay independent, preserving legacy columns and s
     } finally { await f.close(); }
 });
 
+test('font scales are independent per device, preserve legacy values, and accept 60 to 150 percent', async () => {
+    const f = await fixture({ device: 'desktop', settings: { fontScale: 120 } });
+    const { page } = f;
+    const setScale = async (page, device, value) => {
+        await page.locator(`#folio-${device}-font-scale`).evaluate((control, value) => {
+            control.value = String(value);
+            control.dispatchEvent(new Event('input', { bubbles: true }));
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+        }, value);
+    };
+    const gridScale = page => page.locator('#character-folio-root').evaluate(el => el.style.getPropertyValue('--folio-content-font-size'));
+    try {
+        const desktop = page.locator('#folio-desktop-font-scale');
+        const mobile = page.locator('#folio-mobile-font-scale');
+        assert.equal(await desktop.inputValue(), '120');
+        assert.equal(await mobile.inputValue(), '120');
+        assert.equal(await desktop.getAttribute('min'), '60');
+        assert.equal(await mobile.getAttribute('min'), '60');
+        assert.equal(await gridScale(page), '120%');
+        assert.equal(await page.evaluate(() => host.stats.saves), 0);
+        await setScale(page, 'mobile', 60);
+        assert.equal(await mobile.inputValue(), '60');
+        assert.equal(await mobile.getAttribute('aria-valuetext'), '60%');
+        assert.equal(await gridScale(page), '120%', 'inactive device must not affect current display');
+        await setScale(page, 'desktop', 100);
+        assert.equal(await gridScale(page), '100%');
+        assert.equal(await page.locator('#folio-desktop-font-scale-value').textContent(), '100%');
+        await page.setViewportSize({ width: 390, height: 780 });
+        await f.tick();
+        assert.equal(await gridScale(page), '100%', 'resizing desktop does not change its device profile');
+        const saved = await page.evaluate(() => structuredClone(host.ctx.extensionSettings.characterFolio));
+        assert.equal(saved.fontScale, 120, 'keep the legacy fallback intact');
+        assert.equal(saved.desktopFontScale, 100, 'explicit default overrides the legacy value');
+        assert.equal(saved.mobileFontScale, 60);
+        const phone = await fixture({ width: 1000, device: 'mobile', settings: saved });
+        try {
+            assert.equal(await gridScale(phone.page), '60%');
+            await phone.page.setViewportSize({ width: 390, height: 780 });
+            await phone.tick();
+            assert.equal(await gridScale(phone.page), '60%');
+            await phone.page.locator('.folio-sort-control').click();
+            assert.equal(await phone.page.locator('.folio-menu').evaluate(el => el.style.fontSize), '60%');
+            await phone.page.keyboard.press('Escape');
+            await phone.select('char1.png');
+            await phone.page.locator('.folio-chat-row').first().waitFor();
+            assert.equal(await phone.page.locator('.folio-overlay').evaluate(el => el.style.fontSize), '60%');
+            await setScale(phone.page, 'desktop', 150);
+            assert.equal(await gridScale(phone.page), '60%');
+            await setScale(phone.page, 'mobile', 150);
+            assert.equal(await gridScale(phone.page), '150%');
+            assert.equal(await phone.page.locator('.folio-overlay').evaluate(el => el.style.fontSize), '150%');
+            assert.equal(await phone.page.locator('#folio-desktop-font-scale').inputValue(), '150');
+        } finally { await phone.close(); }
+        assert.deepEqual(await f.requests(), []);
+    } finally { await f.close(); }
+});
+
 test('resume verifies the persisted exact chat ID, and a missing or changed ID falls back to the same list', async () => {
     const f = await fixture({
         defer: true,
@@ -1772,7 +1829,7 @@ test('recent character shortcuts are compact and still use the exact resume flow
             });
             assert.equal(dimensions.height, 24);
             assert.equal(dimensions.border, '0px');
-            assert.equal(dimensions.spacing, 11);
+            assert.equal(dimensions.spacing, 8, 'gap after the separate recent-chat callout');
             assert.deepEqual(await f.requests(), []);
             await buttons.first().click();
             await page.waitForFunction(() => host.stats.active.length === 1);
