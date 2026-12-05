@@ -1727,7 +1727,9 @@ function buildRoot() {
     const pager = createElement('nav', 'folio-pager folio-character-pager');
     pager.setAttribute('aria-label', tr('page.characterLabel'));
 
-    root.append(header, recent, grid, pager);
+    const controlsPanel = createElement('div', 'folio-shelf-controls');
+    controlsPanel.append(header, recent);
+    root.append(controlsPanel, grid, pager);
     rootElement = root;
     shelf = {
         grid, pager, recent, recentTrack, tagLabel, tagButton, sortLabel, gridView, listView,

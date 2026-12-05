@@ -1225,26 +1225,52 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             assert.equal(layout.transform, 'none');
             assert.ok(layout.right <= layout.rowRight + 1);
         }
-        // Only the control group inherits the native UI tint, including its alpha.
-        for (const surface of ['rgba(250, 245, 235, 0.72)', 'rgba(30, 35, 40, 0.65)', 'rgb(249, 247, 240)']) {
-            const colors = await page.locator('.folio-filter-controls').evaluate((row, surface) => {
-                document.documentElement.style.setProperty('--SmartThemeBlurTintColor', surface);
-                const root = row.closest('#character-folio-root');
-                const header = row.closest('.folio-header');
-                const recent = root.querySelector('.folio-recent');
-                const style = getComputedStyle(row);
-                return {
-                    background: style.backgroundColor,
-                    radius: style.borderRadius,
-                    expectedRadius: getComputedStyle(root).getPropertyValue('--folio-radius-medium').trim(),
-                    header: getComputedStyle(header).backgroundColor,
-                    recent: getComputedStyle(recent).backgroundColor,
-                };
-            }, surface);
-            assert.equal(colors.background, surface, 'live UI tint, including transparency');
-            assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
-            assert.equal(colors.header, 'rgba(0, 0, 0, 0)', 'no full header background');
-            assert.equal(colors.recent, 'rgba(0, 0, 0, 0)', 'recent chats remain unchanged');
+        // One theme-linked panel covers the header and optional recent chats.
+        for (const width of [320, 390, 1000]) {
+            await page.setViewportSize({ width, height: 852 });
+            const recentSetting = page.locator(`[data-folio-device="${width < 608 ? 'mobile' : 'desktop'}"] [data-folio-appearance="showRecent"]`);
+            for (const showRecent of [true, false]) {
+                await recentSetting.setChecked(showRecent);
+                for (const surface of ['rgba(250, 245, 235, 0.72)', 'rgba(30, 35, 40, 0.65)', 'rgb(249, 247, 240)']) {
+                    const colors = await page.locator('.folio-shelf-controls').evaluate((panel, surface) => {
+                        document.documentElement.style.setProperty('--SmartThemeBlurTintColor', surface);
+                        const root = panel.closest('#character-folio-root');
+                        const header = panel.querySelector('.folio-header');
+                        const row = panel.querySelector('.folio-filter-controls');
+                        const recent = panel.querySelector('.folio-recent');
+                        const grid = root.querySelector('.folio-grid');
+                        const bounds = panel.getBoundingClientRect();
+                        const headerBounds = header.getBoundingClientRect();
+                        const style = getComputedStyle(panel);
+                        return {
+                            background: style.backgroundColor,
+                            radius: style.borderRadius,
+                            expectedRadius: getComputedStyle(root).getPropertyValue('--folio-radius-medium').trim(),
+                            header: getComputedStyle(header).backgroundColor,
+                            row: getComputedStyle(row).backgroundColor,
+                            recent: getComputedStyle(recent).backgroundColor,
+                            recentHidden: recent.hidden,
+                            containsRecent: panel.contains(recent),
+                            containsGrid: panel.contains(grid),
+                            headerHeight: headerBounds.height,
+                            panelHeight: bounds.height,
+                            panelPadding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom),
+                            gridBelow: grid.getBoundingClientRect().top >= bounds.bottom,
+                            shadow: style.boxShadow,
+                        };
+                    }, surface);
+                    assert.equal(colors.background, surface, 'live UI tint, including transparency');
+                    assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
+                    assert.equal(colors.header, 'rgba(0, 0, 0, 0)');
+                    assert.equal(colors.row, 'rgba(0, 0, 0, 0)', 'no separate control-group fill');
+                    assert.equal(colors.recent, 'rgba(0, 0, 0, 0)', 'one shared background');
+                    assert.equal(colors.recentHidden, !showRecent);
+                    assert.ok(colors.containsRecent && !colors.containsGrid && colors.gridBelow);
+                    assert.ok(colors.headerHeight <= 28, 'single-row toolbar');
+                    if (!showRecent) assert.equal(colors.panelHeight, colors.headerHeight + colors.panelPadding, 'no empty recent space');
+                    assert.equal(colors.shadow, 'none');
+                }
+            }
         }
         assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }
@@ -1629,8 +1655,9 @@ test('recent character shortcuts are compact and still use the exact resume flow
             assert.equal(await buttons.count(), 3);
             const dimensions = await buttons.first().evaluate(button => {
                 const css = getComputedStyle(button);
-                const region = getComputedStyle(button.closest('.folio-recent'));
-                return { height: button.getBoundingClientRect().height, border: css.borderTopWidth, spacing: parseFloat(region.marginBottom) + parseFloat(region.paddingBottom) };
+                const recent = button.closest('.folio-recent');
+                const grid = recent.closest('#character-folio-root').querySelector('.folio-grid');
+                return { height: button.getBoundingClientRect().height, border: css.borderTopWidth, spacing: grid.getBoundingClientRect().top - recent.getBoundingClientRect().bottom };
             });
             assert.equal(dimensions.height, 24);
             assert.equal(dimensions.border, '0px');

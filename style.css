@@ -119,6 +119,28 @@
     --folio-search-line: color-mix(in srgb, var(--folio-ink) 10%, transparent);
 }
 
+/* Give the toolbar and recent chats one theme-linked surface. */
+.folio-shelf-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    margin: 0 0 6px;
+    padding: 4px 5px 5px;
+    border-radius: var(--folio-radius-medium);
+    background: var(--folio-surface);
+}
+
+.folio-shelf-controls .folio-header {
+    margin-bottom: 0;
+}
+
+.folio-shelf-controls .folio-recent {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
 /* Keep the title and all shelf controls on one compact row. */
 .folio-header {
     display: flex;
@@ -147,8 +169,6 @@
     align-items: center;
     gap: 6px;
     color: var(--folio-muted);
-    background: var(--folio-surface);
-    border-radius: var(--folio-radius-medium);
 }
 
 .folio-search-wrap {
