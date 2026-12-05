@@ -1225,15 +1225,16 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             assert.equal(layout.transform, 'none');
             assert.ok(layout.right <= layout.rowRight + 1);
         }
-        // One theme-linked panel covers the header and optional recent chats.
+        // The shared panel uses exactly the same theme color and alpha as card information.
         for (const width of [320, 390, 1000]) {
             await page.setViewportSize({ width, height: 852 });
             const recentSetting = page.locator(`[data-folio-device="${width < 608 ? 'mobile' : 'desktop'}"] [data-folio-appearance="showRecent"]`);
             for (const showRecent of [true, false]) {
                 await recentSetting.setChecked(showRecent);
-                for (const surface of ['rgba(250, 245, 235, 0.72)', 'rgba(30, 35, 40, 0.65)', 'rgb(249, 247, 240)']) {
-                    const colors = await page.locator('.folio-shelf-controls').evaluate((panel, surface) => {
+                for (const [surface, border] of [['rgba(250, 245, 235, 0.72)', 'rgb(190, 175, 160)'], ['rgba(30, 35, 40, 0.65)', 'rgb(95, 105, 120)'], ['rgb(249, 247, 240)', 'rgba(204, 198, 228, 0.3)'], ['rgb(249, 247, 240)', 'rgb(204, 198, 228)']]) {
+                    const colors = await page.locator('.folio-shelf-controls').evaluate((panel, { surface, border }) => {
                         document.documentElement.style.setProperty('--SmartThemeBlurTintColor', surface);
+                        document.documentElement.style.setProperty('--SmartThemeBorderColor', border);
                         const root = panel.closest('#character-folio-root');
                         const header = panel.querySelector('.folio-header');
                         const row = panel.querySelector('.folio-filter-controls');
@@ -1244,6 +1245,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                         const style = getComputedStyle(panel);
                         return {
                             background: style.backgroundColor,
+                            cardBackground: getComputedStyle(grid.querySelector('.folio-card-body')).backgroundColor,
                             radius: style.borderRadius,
                             expectedRadius: getComputedStyle(root).getPropertyValue('--folio-radius-medium').trim(),
                             header: getComputedStyle(header).backgroundColor,
@@ -1258,8 +1260,8 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                             gridBelow: grid.getBoundingClientRect().top >= bounds.bottom,
                             shadow: style.boxShadow,
                         };
-                    }, surface);
-                    assert.equal(colors.background, surface, 'live UI tint, including transparency');
+                    }, { surface, border });
+                    assert.equal(colors.background, colors.cardBackground, 'panel and card information share the live theme tint and alpha');
                     assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
                     assert.equal(colors.header, 'rgba(0, 0, 0, 0)');
                     assert.equal(colors.row, 'rgba(0, 0, 0, 0)', 'no separate control-group fill');

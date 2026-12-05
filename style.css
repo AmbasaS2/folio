@@ -128,7 +128,7 @@
     margin: 0 0 6px;
     padding: 4px 5px 5px;
     border-radius: var(--folio-radius-medium);
-    background: var(--folio-surface);
+    background: var(--folio-card-bubble);
 }
 
 .folio-shelf-controls .folio-header {
