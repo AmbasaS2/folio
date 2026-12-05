@@ -1235,6 +1235,8 @@ test('the whole information bubble uses the theme tint in every style and preser
     try {
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(250, 245, 235)');
+            document.documentElement.style.setProperty('--SmartThemeBorderColor', 'rgb(190, 175, 160)');
+            document.documentElement.style.setProperty('--SmartThemeUnderlineColor', 'rgb(145, 120, 175)');
             document.documentElement.style.setProperty('--SmartThemeChatTintColor', 'rgba(207, 232, 218, 0.65)');
             document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgba(180, 201, 219, 0.7)');
             document.documentElement.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgba(245, 216, 187, 0.8)');
@@ -1275,12 +1277,14 @@ test('the whole information bubble uses the theme tint in every style and preser
             return [...context.getImageData(0, 0, 1, 1).data];
         }, value);
         const mix = (base, accent, percentage) => 'color-mix(in srgb, ' + base + ' ' + (100 - percentage) + '%, ' + accent + ' ' + percentage + '%)';
-        assert.deepEqual(await rgb(light.bg), await rgb('rgba(180,201,219,0.7)'), 'exact AI message tint and opacity');
-        assert.deepEqual(await rgb(light.tagBg), await rgb(mix('rgba(245,216,187,0.8)', 'rgb(115,90,70)', 28)), 'distinct tag fill');
+        const lightBubble = mix('rgb(250,245,235)', 'rgb(190,175,160)', 20);
+        const lightTag = mix(lightBubble, 'rgb(145,120,175)', 28);
+        assert.deepEqual(await rgb(light.bg), await rgb(lightBubble), 'UI surface with 20% theme border');
+        assert.deepEqual(await rgb(light.tagBg), await rgb(lightTag), 'distinct underline-tinted tag fill');
         assert.notEqual(light.bg, light.tagBg);
         assert.equal(light.outline, 'none');
         assert.equal(light.tagBorder, 'rgba(0, 0, 0, 0)');
-        assert.equal(light.tagColor, 'rgb(115, 90, 70)', 'exact quote text color');
+        assert.deepEqual(await rgb(light.tagColor), await rgb(mix('rgb(45,40,35)', lightTag, 15)), 'softened theme body text');
         assert.ok(light.radius > 0 && light.padding >= 4);
         assert.equal(light.memoBg, 'rgba(0, 0, 0, 0)');
         assert.ok(light.nameInside && light.tagsInside && light.arrowInside && light.arrowOutsidePhoto && light.arrowOnRight && light.arrowIcon, JSON.stringify(light));
@@ -1299,6 +1303,8 @@ test('the whole information bubble uses the theme tint in every style and preser
         assert.ok(list.arrowOutsidePhoto && list.arrowOnRight);
         await page.evaluate(() => {
             document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(30, 35, 40)');
+            document.documentElement.style.setProperty('--SmartThemeBorderColor', 'rgb(95, 105, 120)');
+            document.documentElement.style.setProperty('--SmartThemeUnderlineColor', 'rgb(160, 190, 210)');
             document.documentElement.style.setProperty('--SmartThemeChatTintColor', 'rgba(45, 77, 64, 0.5)');
             document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(225, 230, 235)');
             document.documentElement.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgb(52, 65, 79)');
@@ -1306,9 +1312,11 @@ test('the whole information bubble uses the theme tint in every style and preser
             document.documentElement.style.setProperty('--SmartThemeQuoteColor', 'rgb(160, 190, 210)');
         });
         const dark = await check();
-        assert.deepEqual(await rgb(dark.bg), await rgb('rgb(52,65,79)'), 'AI-message tint follows live theme changes without rerender');
-        assert.deepEqual(await rgb(dark.tagBg), await rgb(mix('rgb(95,65,52)', 'rgb(160,190,210)', 28)));
-        assert.equal(dark.tagColor, 'rgb(160, 190, 210)');
+        const darkBubble = mix('rgb(30,35,40)', 'rgb(95,105,120)', 20);
+        const darkTag = mix(darkBubble, 'rgb(160,190,210)', 28);
+        assert.deepEqual(await rgb(dark.bg), await rgb(darkBubble), 'UI and border tints follow live theme changes without rerender');
+        assert.deepEqual(await rgb(dark.tagBg), await rgb(darkTag));
+        assert.deepEqual(await rgb(dark.tagColor), await rgb(mix('rgb(225,230,235)', darkTag, 15)));
         await page.evaluate(() => {
             // ST stores RGB channels even when the color-picker opacity is zero.
             document.documentElement.style.setProperty('--SmartThemeChatTintColor', 'rgba(76, 110, 98, 0)');
@@ -1317,16 +1325,21 @@ test('the whole information bubble uses the theme tint in every style and preser
             document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(200, 200, 200)');
         });
         const transparent = await check();
-        assert.deepEqual(await rgb(transparent.bg), await rgb('rgba(76,110,98,0)'));
-        assert.deepEqual(await rgb(transparent.tagBg), await rgb(mix('rgba(124,87,65,0)', 'rgb(160,190,210)', 28)));
+        assert.deepEqual(await rgb(transparent.bg), await rgb(darkBubble), 'transparent message tints do not hide the card fill');
+        assert.deepEqual(await rgb(transparent.tagBg), await rgb(darkTag));
+        assert.deepEqual(await rgb(transparent.tagColor), await rgb(mix('rgb(200,200,200)', darkTag, 15)));
         await page.evaluate(() => {
             document.documentElement.style.removeProperty('--SmartThemeChatTintColor');
             document.documentElement.style.removeProperty('--SmartThemeUserMesBlurTintColor');
             document.documentElement.style.removeProperty('--SmartThemeBotMesBlurTintColor');
+            document.documentElement.style.removeProperty('--SmartThemeBorderColor');
+            document.documentElement.style.removeProperty('--SmartThemeUnderlineColor');
         });
         const fallback = await check();
-        assert.deepEqual(await rgb(fallback.bg), await rgb('rgb(30,35,40)'));
-        assert.deepEqual(await rgb(fallback.tagBg), await rgb(mix('rgb(30,35,40)', 'rgb(160,190,210)', 28)));
+        const fallbackBubble = mix('rgb(30,35,40)', 'rgb(200,200,200)', 20);
+        const fallbackTag = mix(fallbackBubble, 'rgb(160,190,210)', 28);
+        assert.deepEqual(await rgb(fallback.bg), await rgb(fallbackBubble));
+        assert.deepEqual(await rgb(fallback.tagBg), await rgb(fallbackTag));
         // Representative iRiver palette: very pale user tint and strong border.
         // Test the colors actually painted on the background, not only variable names.
         await page.evaluate(() => {
@@ -1340,8 +1353,10 @@ test('the whole information bubble uses the theme tint in every style and preser
             root.setProperty('--SmartThemeBorderColor', 'rgb(0,0,0)');
         });
         const pale = await check();
-        assert.deepEqual(await rgb(pale.bg), await rgb('rgba(251,253,255,0.7)'));
-        assert.deepEqual(await rgb(pale.tagBg), await rgb(mix('rgba(238,245,252,0.7)', 'rgb(46,110,166)', 28)));
+        const paleBubble = mix('rgb(246,249,252)', 'rgb(0,0,0)', 20);
+        const paleTag = mix(paleBubble, 'rgb(46,110,166)', 28);
+        assert.deepEqual(await rgb(pale.bg), await rgb(paleBubble));
+        assert.deepEqual(await rgb(pale.tagBg), await rgb(paleTag));
         const contrast = await page.evaluate(({ bg, tagBg }) => {
             const c = document.createElement('canvas');
             c.width = c.height = 1;
@@ -1353,10 +1368,8 @@ test('the whole information bubble uses the theme tint in every style and preser
             const diff = (a,b) => Math.max(...a.slice(0,3).map((v,i)=>Math.abs(v-b[i])));
             return [diff(base,bubble), diff(bubble,tag)];
         }, pale);
-        // The AI tint may intentionally be nearly white or transparent; do
-        // not invent extra contrast in the native card fill. Tags still
-        // need to be distinct from it.
-        assert.ok(contrast[1] >= 15, JSON.stringify(contrast));
+        // The information surface and its tags should be visually distinct.
+        assert.ok(contrast[0] >= 15 && contrast[1] >= 15, JSON.stringify(contrast));
         assert.equal(pale.outline, 'none');
         assert.equal(pale.tagBorder, 'rgba(0, 0, 0, 0)');
         const toggle = mobile.locator('[data-folio-appearance="showMemo"]');

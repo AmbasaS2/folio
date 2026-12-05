@@ -111,12 +111,10 @@
     --folio-accent: var(--SmartThemeQuoteColor, var(--folio-ink));
     --folio-muted: color-mix(in srgb, var(--folio-ink) 75%, var(--folio-surface));
     --folio-tint: color-mix(in srgb, var(--folio-accent) 16%, var(--folio-surface));
-    /* Information uses the native AI-message tint; keep the existing
-       user-message and underline blend for the tags. */
-    --folio-user-tint: var(--SmartThemeUserMesBlurTintColor, var(--folio-surface));
+    /* Keep card information distinct from the UI surface, with theme-linked tags. */
     --folio-bubble-accent: var(--SmartThemeUnderlineColor, var(--folio-accent));
-    --folio-card-bubble: var(--SmartThemeBotMesBlurTintColor, var(--folio-surface));
-    --folio-tag-bubble: color-mix(in srgb, var(--folio-user-tint) 72%, var(--folio-bubble-accent) 28%);
+    --folio-card-bubble: color-mix(in srgb, var(--folio-surface) 80%, var(--SmartThemeBorderColor, var(--folio-ink)) 20%);
+    --folio-tag-bubble: color-mix(in srgb, var(--folio-card-bubble) 72%, var(--folio-bubble-accent) 28%);
     --folio-search-fill: color-mix(in srgb, var(--folio-ink) 3%, var(--folio-surface));
     --folio-search-line: color-mix(in srgb, var(--folio-ink) 10%, transparent);
 }
@@ -572,9 +570,8 @@
     padding: 1px 3px;
     border: 1px solid transparent;
     border-radius: var(--folio-radius-small);
-    background: var(--folio-user-tint);
     background: var(--folio-tag-bubble);
-    color: var(--SmartThemeQuoteColor, var(--folio-ink));
+    color: color-mix(in srgb, var(--folio-ink) 85%, var(--folio-tag-bubble) 15%);
     font-size: .69em;
     line-height: 1.25;
     text-overflow: ellipsis;
