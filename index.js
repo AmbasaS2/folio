@@ -46,7 +46,7 @@ const LONG_PRESS_DISTANCE = 10;
 const DESKTOP_COLUMN_COUNTS = Object.freeze([2, 3, 4, 5, 6, 7]);
 const MOBILE_COLUMN_COUNTS = Object.freeze([1, 2, 3, 4, 5]);
 const PORTRAIT_ROW_COUNTS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
-const MOBILE_PORTRAIT_MEDIA_QUERY = '(max-width: 38rem)';
+const ACTIVE_DEVICE = detectActiveDevice();
 const FONT_SCALES = Object.freeze([80, 90, 100, 110, 120, 130, 140, 150]);
 const CHAT_PAGE_SIZES = Object.freeze([5, 10, 15, 20]);
 const DEVICES = ['desktop', 'mobile'];
@@ -142,7 +142,6 @@ let renamingChat = false;
 let cleaningFolioData = false;
 let lifecycleRevision = 0;
 let pendingCharacterRefresh = false;
-let portraitPageMediaQuery = null;
 let enabledSaveQueue = null;
 let ownChatMutation = null;
 const nativeRenameTasks = new Map();
@@ -567,9 +566,16 @@ function getFolioSettings(contextValue = safeContext()) {
     };
 }
 
+function detectActiveDevice(info = globalThis.navigator) {
+    const ua = info?.userAgent || '';
+    if (info?.userAgentData?.mobile === true || /Android|iPhone|iPad|iPod|Windows Phone|IEMobile|BlackBerry|BB10|Opera Mini|Opera Mobi/i.test(ua)) return 'mobile';
+    // iPadOS can present a desktop Mac user agent, even in Safari.
+    if (info?.platform === 'MacIntel' && Number(info?.maxTouchPoints) > 1) return 'mobile';
+    return 'desktop';
+}
+
 function getActiveDevice() {
-    return (portraitPageMediaQuery ?? globalThis.matchMedia?.(MOBILE_PORTRAIT_MEDIA_QUERY))?.matches
-        ? 'mobile' : 'desktop';
+    return ACTIVE_DEVICE;
 }
 
 function getDeviceAppearance(device, ctx = safeContext()) {
@@ -1379,28 +1385,6 @@ function handleShelfCardAction(event) {
     if (button.classList.contains('folio-memo-edit')) openMemoEditor(character);
     else if (button.classList.contains('folio-resume')) void resumeCharacterChat(character, button);
     else void openCharacterDrawer(character);
-}
-
-function handlePortraitPageBreakpointChange() {
-    if (!folioRuntimeActive || !rootElement?.isConnected) return;
-    currentCharacterPage = 1;
-    renderCharacterGrid();
-}
-
-function bindPortraitPageBreakpoint() {
-    if (portraitPageMediaQuery || typeof globalThis.matchMedia !== 'function') return;
-    const query = globalThis.matchMedia(MOBILE_PORTRAIT_MEDIA_QUERY);
-    if (typeof query.addEventListener === 'function') query.addEventListener('change', handlePortraitPageBreakpointChange);
-    else if (typeof query.addListener === 'function') query.addListener(handlePortraitPageBreakpointChange);
-    portraitPageMediaQuery = query;
-}
-
-function unbindPortraitPageBreakpoint() {
-    const query = portraitPageMediaQuery;
-    if (!query) return;
-    if (typeof query.removeEventListener === 'function') query.removeEventListener('change', handlePortraitPageBreakpointChange);
-    else if (typeof query.removeListener === 'function') query.removeListener(handlePortraitPageBreakpointChange);
-    portraitPageMediaQuery = null;
 }
 
 function renderRecentCharacters(ctx, characters, showRecent) {
@@ -3099,7 +3083,6 @@ function stopFolioRuntime() {
     disconnectPortraitObserver();
     closeMenu();
     unbindRuntimeEvents();
-    unbindPortraitPageBreakpoint();
     restoreWelcomeShortcuts();
 
     document.getElementById(ROOT_ID)?.remove();
@@ -3132,7 +3115,6 @@ function startFolioRuntime() {
         runtimeRevision += 1;
     }
     bindRuntimeEvents();
-    bindPortraitPageBreakpoint();
     syncWelcomeObserver();
     mountCurrentWelcome();
 }

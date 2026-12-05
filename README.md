@@ -202,7 +202,7 @@ Folio automatically follows the SillyTavern UI language.
 - Vertical rows: 1 to 8 (default: 4)
 - The number of characters shown per page is calculated automatically by multiplying the horizontal count by the number of vertical rows.
 - The visibility of notes, tags, the Resume button, and recently chatted characters, as well as the horizontal count, is remembered separately for each device and style.<br />**Show recently chatted characters** is off by default.
-- The selected Grid or List view on the welcome screen is remembered separately for desktop and mobile.
+- The selected Grid or List view on the welcome screen is remembered separately for desktop and mobile. Folio selects device profiles from browser device information, not window width; narrow-screen controls still adapt to the viewport.
 - Chats per page: 5 / 10 / 15 / 20 (default: 5)
 
 #### 📄 Font size and corners
@@ -553,7 +553,7 @@ Folio의 화면 언어는 SillyTavern UI 언어를 자동으로 따릅니다.
 - 세로 줄 수: 1\~8줄 (기본값: 4줄)
 - 한 페이지에 보이는 캐릭터 수는 가로 개수 × 세로 줄 수로 자동 계산합니다.
 - 메모, 태그, 이어하기 버튼, 최근 대화 캐릭터의 표시 여부와 가로 개수는 기기와 스타일에 따라 각각 기억합니다.<br /><b>최근 대화 캐릭터 표시</b>는 기본으로 꺼져 있습니다.
-- 메인에서 고른 그리드와 목록 보기는 PC와 모바일에서 각각 기억합니다.
+- 메인에서 고른 그리드와 목록 보기는 PC와 모바일에서 각각 기억합니다. 화면 너비가 아닌 브라우저의 기기 정보로 배치 설정을 선택하며, 좁은 화면의 버튼 배치는 기존처럼 화면 너비에 맞춰 조절됩니다.
 - 페이지당 채팅 개수: 5 / 10 / 15 / 20 (기본값: 5개)
 #### 📄 글씨와 모서리
 

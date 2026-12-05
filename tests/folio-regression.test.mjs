@@ -27,8 +27,20 @@ test.before(async () => {
 });
 test.after(async () => { await browser?.close(); });
 
-async function fixture({ width = 1000, count = 37, settings = {}, defer = false, files = {} } = {}) {
-    const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch: width < 608 });
+async function fixture({
+    width = 1000, count = 37, settings = {}, defer = false, files = {},
+    device = width < 608 ? 'mobile' : 'desktop',
+    hasTouch = device === 'mobile',
+    userAgent = device === 'mobile' ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' : undefined,
+    platform, maxTouchPoints,
+} = {}) {
+    const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch, userAgent });
+    if (platform !== undefined || maxTouchPoints !== undefined) {
+        await page.addInitScript(({ platform, maxTouchPoints }) => {
+            if (platform !== undefined) Object.defineProperty(navigator, 'platform', { configurable: true, value: platform });
+            if (maxTouchPoints !== undefined) Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: maxTouchPoints });
+        }, { platform, maxTouchPoints });
+    }
     page.setDefaultTimeout(8000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -240,11 +252,40 @@ for (const width of [390,1000]) test('character pagination, search, pin ordering
         assert.equal(await f.page.locator('.folio-character-pager').isVisible(),false);
         await input.fill('');
         assert.equal((await f.cards()).length,expected);
+        const beforeResize = await f.cards();
+        const cardBeforeResize = await f.page.locator('.folio-card').first().elementHandle();
         await f.page.setViewportSize({width:width<608?1000:390,height:850});
-        await f.page.waitForFunction(n=>document.querySelectorAll('.folio-card').length===n,width<608?12:6);
+        await f.tick();
+        assert.deepEqual(await f.cards(), beforeResize, 'viewport resize keeps the same device profile and cards');
+        assert.equal(await cardBeforeResize.evaluate(node => node.isConnected), true);
         assert.deepEqual(await f.requests(),[]);
         assert.equal(await f.page.evaluate(()=>host.stats.saves),0);
     } finally { await f.close(); }
+});
+
+test('device profile is independent of viewport and touch-capable desktop hardware', async () => {
+    const cases = [
+        { width: 390, device: 'desktop', expected: 12 },
+        { width: 390, device: 'desktop', hasTouch: true, platform: 'Win32', maxTouchPoints: 10, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36', expected: 12 },
+        { width: 1000, device: 'mobile', expected: 6 },
+        { width: 1000, device: 'mobile', userAgent: 'Mozilla/5.0 (Linux; Android 15; SM-S921N) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36', expected: 6 },
+        { width: 1000, device: 'mobile', userAgent: 'Mozilla/5.0 (Linux; Android 15; SM-X710) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36', expected: 6 },
+        { width: 1000, device: 'mobile', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/18.6 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5, expected: 6 },
+    ];
+    for (const { expected, ...options } of cases) {
+        const f = await fixture(options);
+        try {
+            const cards = await f.cards();
+            assert.equal(cards.length, expected);
+            const node = await f.page.locator('.folio-card').first().elementHandle();
+            await f.page.setViewportSize({ width: options.width < 608 ? 1200 : 320, height: 850 });
+            await f.tick();
+            assert.deepEqual(await f.cards(), cards);
+            assert.equal(await node.evaluate(el => el.isConnected), true);
+            assert.equal(await f.page.evaluate(() => host.stats.saves), 0);
+            assert.deepEqual(await f.requests(), []);
+        } finally { await f.close(); }
+    }
 });
 
 test('tag filter uses AND; name and tag filtering do not fetch chats', async () => {
@@ -998,15 +1039,30 @@ test('style profiles and views stay independent, preserving legacy columns and s
         await page.getByRole('button', { name: 'List view', exact: true }).click();
         assert.equal(await root.getAttribute('data-view'), 'list');
         await page.setViewportSize({ width: 390, height: 780 });
-        await page.waitForFunction(() => document.querySelector('#character-folio-root').dataset.view === 'grid');
-        assert.equal(await root.getAttribute('data-card-style'), 'basic');
+        await f.tick();
+        assert.equal(await root.getAttribute('data-view'), 'list');
+        assert.equal(await root.getAttribute('data-card-style'), 'minimal');
         assert.equal(await appearance(mobile, 'columns').inputValue(), '4');
         await appearance(mobile, 'style').selectOption('portrait');
         assert.equal(await appearance(mobile, 'columns').inputValue(), '2');
-        assert.equal(await page.locator('.folio-portrait-name').first().isVisible(), true);
-        assert.equal(await page.locator('.folio-recent').isVisible(), false);
+        assert.equal(await root.getAttribute('data-card-style'), 'minimal', 'editing an inactive device profile does not switch the shelf');
+        const saved = await page.evaluate(() => structuredClone(host.ctx.extensionSettings.characterFolio));
+        const phone = await fixture({ width: 1000, device: 'mobile', count: 260, settings: saved });
+        try {
+            const phoneRoot = phone.page.locator('#character-folio-root');
+            assert.equal(await phoneRoot.getAttribute('data-view'), 'grid');
+            assert.equal(await phoneRoot.getAttribute('data-card-style'), 'portrait');
+            assert.equal(await phone.page.locator('.folio-portrait-name').first().isVisible(), true);
+            assert.equal(await phone.page.locator('.folio-recent').isVisible(), false);
+            await phone.page.setViewportSize({ width: 390, height: 780 });
+            await phone.tick();
+            assert.equal(await phoneRoot.getAttribute('data-card-style'), 'portrait');
+            assert.equal(await phoneRoot.getAttribute('data-view'), 'grid');
+            assert.deepEqual(await phone.requests(), []);
+        } finally { await phone.close(); }
         await page.setViewportSize({ width: 1000, height: 780 });
-        await page.waitForFunction(() => document.querySelector('#character-folio-root').dataset.view === 'list');
+        await f.tick();
+        assert.equal(await root.getAttribute('data-view'), 'list');
         await appearance(desktop, 'style').selectOption('basic');
         assert.equal(await appearance(desktop, 'columns').inputValue(), '6');
         await appearance(desktop, 'style').selectOption('minimal');
@@ -1248,7 +1304,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
         // Keep the faint outer shelf surface and the distinct toolbar surface; preserve individual card information.
         for (const width of [320, 390, 1000]) {
             await page.setViewportSize({ width, height: 852 });
-            const recentSetting = page.locator(`[data-folio-device="${width < 608 ? 'mobile' : 'desktop'}"] [data-folio-appearance="showRecent"]`);
+            const recentSetting = page.locator('[data-folio-device="mobile"] [data-folio-appearance="showRecent"]');
             for (const showRecent of [true, false]) {
                 await recentSetting.setChecked(showRecent);
                 for (const [surface, border] of [['rgba(250, 245, 235, 0.72)', 'rgb(190, 175, 160)'], ['rgba(30, 35, 40, 0.65)', 'rgb(95, 105, 120)'], ['rgb(249, 247, 240)', 'rgba(204, 198, 228, 0.3)'], ['rgb(249, 247, 240)', 'rgb(204, 198, 228)']]) {
