@@ -1135,6 +1135,53 @@ test('font scales are independent per device, preserve legacy values, and accept
     } finally { await f.close(); }
 });
 
+test('recent shortcuts, memo text and shelf search follow the active device font without changing card name and tag ratios', async () => {
+    for (const device of ['desktop', 'mobile']) {
+        const f = await fixture({ width: device === 'mobile' ? 390 : 1000, device, settings: { notesByAvatar: { 'char0.png': 'A readable note' } } });
+        const { page } = f;
+        try {
+            await page.addStyleTag({ content: 'body { font-size: 20px; } button, input { font-size: 18px; }' });
+            await page.locator(`[data-folio-device="${device}"] [data-folio-appearance="showRecent"]`).check();
+            const root = page.locator('#character-folio-root');
+            const originalCard = await root.locator('.folio-card[data-avatar="char0.png"]').elementHandle();
+            for (const scale of [100, 60, 150, 90]) {
+                await page.locator(`#folio-${device}-font-scale`).evaluate((control, value) => {
+                    control.value = String(value);
+                    control.dispatchEvent(new Event('input', { bubbles: true }));
+                    control.dispatchEvent(new Event('change', { bubbles: true }));
+                }, scale);
+                const sizes = await root.evaluate(el => {
+                    const card = el.querySelector('.folio-card[data-avatar="char0.png"]');
+                    const size = node => parseFloat(getComputedStyle(node).fontSize);
+                    const search = el.querySelector('.folio-search');
+                    const recent = el.querySelector('.folio-recent-button');
+                    return {
+                        grid: size(el.querySelector('.folio-grid')),
+                        name: size(card.querySelector('.folio-character-name')),
+                        tag: size(card.querySelector('.folio-card-tag')),
+                        memo: size(card.querySelector('.folio-memo')),
+                        recent: size(recent),
+                        search: size(search),
+                        searchHeight: search.getBoundingClientRect().height,
+                        recentHeight: recent.getBoundingClientRect().height,
+                    };
+                });
+                const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < .06, label + ': ' + actual + ' vs ' + expected);
+                close(sizes.grid, 20 * scale / 100, 'grid scale');
+                close(sizes.name, sizes.grid * .94, 'existing name size');
+                close(sizes.tag, sizes.grid * .69, 'existing tag size');
+                close(sizes.memo, sizes.grid * .76, 'memo follows the card scale, not host button defaults');
+                close(sizes.recent, sizes.grid * .76, 'recent shortcuts follow the same scale');
+                close(sizes.search, 12 * scale / 100, 'search uses a scaled compact baseline');
+                assert.equal(sizes.searchHeight, 27);
+                assert.ok(sizes.recentHeight >= 24);
+                assert.ok(await originalCard.evaluate(el => el.isConnected), 'font change must not replace cards');
+            }
+            assert.deepEqual(await f.requests(), []);
+        } finally { await f.close(); }
+    }
+});
+
 test('resume verifies the persisted exact chat ID, and a missing or changed ID falls back to the same list', async () => {
     const f = await fixture({
         defer: true,
@@ -1423,7 +1470,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                     assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
                     assert.equal(colors.header, 'rgba(0, 0, 0, 0)');
                     assert.notEqual(colors.row, 'rgba(0, 0, 0, 0)', 'control group has its own fill');
-                    assert.equal(colors.recent, colors.cardBackground, 'recent chats have their own card-tinted surface');
+                    assert.equal(colors.recent, colors.row, 'recent chats and the toolbar share the same live theme fill');
                     assert.equal(colors.recentHidden, !showRecent);
                     assert.ok(colors.containsRecent && !colors.containsGrid && colors.gridBelow);
                     assert.ok(colors.headerHeight <= 34, 'single-row toolbar');

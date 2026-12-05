@@ -143,7 +143,8 @@
     padding: 4px 6px;
     border-bottom: 0;
     border-radius: var(--folio-radius-medium);
-    background: var(--folio-card-bubble);
+    background: var(--folio-toolbar-fill);
+    font-size: var(--folio-content-font-size);
 }
 
 /* Keep the title and all shelf controls on one compact row. */
@@ -177,6 +178,8 @@
     border-radius: var(--folio-radius-large);
     background: var(--folio-toolbar-fill);
     color: var(--folio-ink);
+    /* Preserve the compact 12px baseline, independent of the host font. */
+    font-size: 12px;
 }
 
 .folio-search-wrap {
@@ -185,6 +188,7 @@
     width: 128px;
     min-width: 54px;
     margin-inline-end: 3px;
+    font-size: var(--folio-content-font-size);
 }
 
 .folio-search-icon {
@@ -215,8 +219,8 @@
     background-image: none;
     box-shadow: none;
     color: var(--folio-ink);
-    font-size: 12px;
-    line-height: 1.35;
+    font-size: inherit;
+    line-height: 1.15;
     appearance: none;
 }
 
@@ -361,8 +365,12 @@
     background: var(--folio-search-fill);
     color: var(--folio-ink);
     text-align: start;
-    font-size: .85em;
     line-height: 1.2;
+}
+
+/* Override host button defaults without changing the hit area. */
+#character-folio-root .folio-recent-button {
+    font-size: .76em;
 }
 
 .folio-grid {
@@ -625,7 +633,7 @@
     flex: 0 0 auto;
 }
 
-.folio-memo-edit {
+#character-folio-root .folio-memo-edit {
     display: block;
     width: 100%;
     min-width: 0;
@@ -636,12 +644,13 @@
     background: var(--folio-memo-fill);
     color: var(--folio-ink);
     text-align: start;
+    font-size: .76em;
 }
 
 .folio-memo {
     display: -webkit-box;
     overflow: hidden;
-    font-size: .8em;
+    font-size: inherit;
     line-height: 1.35;
     overflow-wrap: anywhere;
     white-space: pre-line;
@@ -653,7 +662,7 @@
     opacity: .8;
 }
 
-.folio-memo-edit:hover {
+#character-folio-root .folio-memo-edit:hover {
     color: var(--folio-accent);
 }
 

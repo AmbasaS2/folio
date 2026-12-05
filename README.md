@@ -210,7 +210,7 @@ Folio automatically follows the SillyTavern UI language.
 
 - Font size: 60%–150% in 10% steps, independently for PC and mobile (default: 100%; existing shared values are retained as each device's fallback).
 - Corners: Sharp / Rounded (default: Rounded)
-- Font size applies to card information, the chat drawer, and menus.<br />The Folio title and extension settings themselves do not get larger.
+- Font size applies to card information, notes, recent character shortcuts, shelf search text, the chat drawer, and menus.<br />The Folio title and extension settings themselves do not get larger.
 
 <p align="center">
   <a href="assets/readme/notion-mobile/en/09-device-settings.png"><img src="assets/readme/notion-mobile/en/09-device-settings.png" alt="Portrait quality and ratio, desktop and mobile layout settings" width="400" /></a><br />
@@ -560,7 +560,7 @@ Folio의 화면 언어는 SillyTavern UI 언어를 자동으로 따릅니다.
 
 - 글씨 크기: PC와 모바일 각각 60%~150% (10% 단위, 기본값 100%). 기존 공통 설정값은 각 기기의 초기값으로 유지합니다.
 - 모서리: 각지게 / 라운드 (기본값: 라운드)
-- 글씨 크기는 카드 정보, 채팅 서랍, 메뉴에 적용됩니다.<br />Folio 제목과 확장 설정 영역 자체는 커지지 않습니다.
+- 글씨 크기는 카드 정보와 메모, 최근 대화 캐릭터, 메인 검색창 글씨, 채팅 서랍, 메뉴에 적용됩니다.<br />Folio 제목과 확장 설정 영역 자체는 커지지 않습니다.
 
 <p align="center">
   <a href="assets/readme/notion-mobile/09-device-settings.png"><img src="assets/readme/notion-mobile/09-device-settings.png" alt="초상화 화질과 비율, PC와 모바일 배치 설정" width="400" /></a><br />
