@@ -19,6 +19,8 @@
     margin: 0 0 16px;
     padding: 3px clamp(6px, 1vw, 12px) 8px;
     overflow: visible;
+    background: color-mix(in srgb, var(--folio-card-bubble) 40%, transparent);
+    border-radius: var(--folio-radius-large);
     color: var(--SmartThemeBodyColor);
     font-family: inherit;
 }
@@ -119,7 +121,7 @@
     --folio-search-line: color-mix(in srgb, var(--folio-ink) 10%, transparent);
 }
 
-/* Give the toolbar and recent chats one theme-linked surface. */
+/* Keep toolbar and recent chats grouped without a second background. */
 .folio-shelf-controls {
     display: flex;
     flex-direction: column;
@@ -128,7 +130,6 @@
     margin: 0 0 6px;
     padding: 4px 5px 5px;
     border-radius: var(--folio-radius-medium);
-    background: var(--folio-card-bubble);
 }
 
 .folio-shelf-controls .folio-header {

@@ -1225,7 +1225,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             assert.equal(layout.transform, 'none');
             assert.ok(layout.right <= layout.rowRight + 1);
         }
-        // The shared panel uses exactly the same theme color and alpha as card information.
+        // One faint theme-tinted surface behind the entire shelf; keep individual card information intact.
         for (const width of [320, 390, 1000]) {
             await page.setViewportSize({ width, height: 852 });
             const recentSetting = page.locator(`[data-folio-device="${width < 608 ? 'mobile' : 'desktop'}"] [data-folio-appearance="showRecent"]`);
@@ -1243,11 +1243,27 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                         const bounds = panel.getBoundingClientRect();
                         const headerBounds = header.getBoundingClientRect();
                         const style = getComputedStyle(panel);
+                        const rootStyle = getComputedStyle(root);
+                        const cardBackground = getComputedStyle(grid.querySelector('.folio-card-body')).backgroundColor;
+                        const canvas = document.createElement('canvas');
+                        canvas.width = canvas.height = 1;
+                        const ctx = canvas.getContext('2d');
+                        const rgba = color => {
+                            ctx.clearRect(0, 0, 1, 1);
+                            ctx.fillStyle = color;
+                            ctx.fillRect(0, 0, 1, 1);
+                            return [...ctx.getImageData(0, 0, 1, 1).data];
+                        };
                         return {
                             background: style.backgroundColor,
-                            cardBackground: getComputedStyle(grid.querySelector('.folio-card-body')).backgroundColor,
-                            radius: style.borderRadius,
-                            expectedRadius: getComputedStyle(root).getPropertyValue('--folio-radius-medium').trim(),
+                            cardBackground,
+                            cardRgba: rgba(cardBackground),
+                            rootRgba: rgba(rootStyle.backgroundColor),
+                            expectedRootRgba: rgba(`color-mix(in srgb, color-mix(in srgb, ${surface} 80%, ${border} 20%) 40%, transparent)`),
+                            radius: rootStyle.borderRadius,
+                            expectedRadius: rootStyle.getPropertyValue('--folio-radius-large').trim(),
+                            rootContainsGrid: root.contains(grid),
+                            rootContainsPanel: root.contains(panel),
                             header: getComputedStyle(header).backgroundColor,
                             row: getComputedStyle(row).backgroundColor,
                             recent: getComputedStyle(recent).backgroundColor,
@@ -1261,11 +1277,14 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                             shadow: style.boxShadow,
                         };
                     }, { surface, border });
-                    assert.equal(colors.background, colors.cardBackground, 'panel and card information share the live theme tint and alpha');
+                    assert.equal(colors.background, 'rgba(0, 0, 0, 0)', 'no separate toolbar callout');
+                    assert.deepEqual(colors.rootRgba, colors.expectedRootRgba, 'the full shelf follows the live card tint at 40% strength');
+                    assert.ok(Math.abs(colors.rootRgba[3] - colors.cardRgba[3] * 0.4) <= 1, 'outer fill stays weaker than card information');
+                    assert.ok(colors.rootContainsGrid && colors.rootContainsPanel);
                     assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
                     assert.equal(colors.header, 'rgba(0, 0, 0, 0)');
                     assert.equal(colors.row, 'rgba(0, 0, 0, 0)', 'no separate control-group fill');
-                    assert.equal(colors.recent, 'rgba(0, 0, 0, 0)', 'one shared background');
+                    assert.equal(colors.recent, 'rgba(0, 0, 0, 0)', 'no nested recent background');
                     assert.equal(colors.recentHidden, !showRecent);
                     assert.ok(colors.containsRecent && !colors.containsGrid && colors.gridBelow);
                     assert.ok(colors.headerHeight <= 28, 'single-row toolbar');
