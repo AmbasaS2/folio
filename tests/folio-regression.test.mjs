@@ -67,7 +67,7 @@ async function fixture({ width = 1000, count = 37, settings = {}, defer = false,
         let chatId = 'Initial';
         const ctx = {
             characters, tags, tagMap, characterId: 0,
-            extensionSettings: { characterFolio: { sortMode: 'name-asc', desktopColumns: 4, mobileColumns: 2, portraitRows: 3, chatPageSize: 5, ...settings }, unrelated: { keep: true } },
+            extensionSettings: { characterFolio: { sortMode: 'name-asc', desktopColumns: 4, mobileColumns: 2, portraitRows: 3, ...settings }, unrelated: { keep: true } },
             eventTypes: Object.fromEntries(eventNames.map(name => [name, name])),
             eventSource: {
                 on(name, handler) { bindings.get(name)?.add(handler); },
@@ -278,6 +278,26 @@ test('character pin and memo persist without replacing an unchanged card on note
         assert.equal(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.notesByAvatar['char3.png']),'A note for this character');
         assert.deepEqual(await f.requests(),[]);
     } finally { await f.close(); }
+});
+
+test('chat page defaults to five and preserves explicit saved sizes', async () => {
+    for (const [stored, expected] of [[undefined, 5], [10, 10], [15, 15], [20, 20]]) {
+        const settings = stored === undefined ? {} : { chatPageSize: stored };
+        const f = await fixture({ settings, files: {
+            'char1.png': Array.from({ length: 23 }, (_, i) => 'Chapter ' + (i + 1)),
+        } });
+        const { page } = f;
+        try {
+            assert.equal(await page.locator('#folio-chat-page-size').inputValue(), String(expected));
+            assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.chatPageSize), stored);
+            assert.equal(await page.evaluate(() => host.stats.saves), 0);
+            await f.select('char1.png');
+            await page.waitForSelector('.folio-chat-row');
+            assert.equal(await page.locator('.folio-chat-row').count(), expected);
+            assert.equal(await page.locator('.folio-chat-pager .folio-page-status').textContent(), '1 / ' + Math.ceil(23 / expected));
+            assert.equal((await f.requests()).filter(r => r.path === '/api/characters/chats').length, 1);
+        } finally { await f.close(); }
+    }
 });
 
 test('only chosen character filenames requested; chat search, pinned order and paging remain local',async()=>{
@@ -1225,7 +1245,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             assert.equal(layout.transform, 'none');
             assert.ok(layout.right <= layout.rowRight + 1);
         }
-        // One faint theme-tinted surface behind the entire shelf; keep individual card information intact.
+        // Keep the faint outer shelf surface and the distinct toolbar surface; preserve individual card information.
         for (const width of [320, 390, 1000]) {
             await page.setViewportSize({ width, height: 852 });
             const recentSetting = page.locator(`[data-folio-device="${width < 608 ? 'mobile' : 'desktop'}"] [data-folio-appearance="showRecent"]`);
@@ -1277,7 +1297,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                             shadow: style.boxShadow,
                         };
                     }, { surface, border });
-                    assert.equal(colors.background, 'rgba(0, 0, 0, 0)', 'no separate toolbar callout');
+                    assert.equal(colors.background, colors.cardBackground, 'toolbar callout uses the same live tint and alpha as card information');
                     assert.deepEqual(colors.rootRgba, colors.expectedRootRgba, 'the full shelf follows the live card tint at 40% strength');
                     assert.ok(Math.abs(colors.rootRgba[3] - colors.cardRgba[3] * 0.4) <= 1, 'outer fill stays weaker than card information');
                     assert.ok(colors.rootContainsGrid && colors.rootContainsPanel);

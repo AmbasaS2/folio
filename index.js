@@ -63,7 +63,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     portraitRows: 4,
     fontScale: 100,
     cornerStyle: 'round',
-    chatPageSize: 10,
+    chatPageSize: 5,
 });
 const SETTING_OPTIONS = Object.freeze({
     enabled: new Set([true, false]),
