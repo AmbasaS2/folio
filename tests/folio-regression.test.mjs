@@ -1225,6 +1225,27 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
             assert.equal(layout.transform, 'none');
             assert.ok(layout.right <= layout.rowRight + 1);
         }
+        // Only the control group inherits the native UI tint, including its alpha.
+        for (const surface of ['rgba(250, 245, 235, 0.72)', 'rgba(30, 35, 40, 0.65)', 'rgb(249, 247, 240)']) {
+            const colors = await page.locator('.folio-filter-controls').evaluate((row, surface) => {
+                document.documentElement.style.setProperty('--SmartThemeBlurTintColor', surface);
+                const root = row.closest('#character-folio-root');
+                const header = row.closest('.folio-header');
+                const recent = root.querySelector('.folio-recent');
+                const style = getComputedStyle(row);
+                return {
+                    background: style.backgroundColor,
+                    radius: style.borderRadius,
+                    expectedRadius: getComputedStyle(root).getPropertyValue('--folio-radius-medium').trim(),
+                    header: getComputedStyle(header).backgroundColor,
+                    recent: getComputedStyle(recent).backgroundColor,
+                };
+            }, surface);
+            assert.equal(colors.background, surface, 'live UI tint, including transparency');
+            assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
+            assert.equal(colors.header, 'rgba(0, 0, 0, 0)', 'no full header background');
+            assert.equal(colors.recent, 'rgba(0, 0, 0, 0)', 'recent chats remain unchanged');
+        }
         assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }
 });

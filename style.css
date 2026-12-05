@@ -147,6 +147,8 @@
     align-items: center;
     gap: 6px;
     color: var(--folio-muted);
+    background: var(--folio-surface);
+    border-radius: var(--folio-radius-medium);
 }
 
 .folio-search-wrap {
