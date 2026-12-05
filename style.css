@@ -17,7 +17,7 @@
     flex: 0 0 auto;
     align-self: stretch;
     margin: 0 0 16px;
-    padding: 3px clamp(6px, 1vw, 12px) 8px;
+    padding: 6px clamp(6px, 1vw, 12px) 8px;
     overflow: visible;
     background: color-mix(in srgb, var(--folio-card-bubble) 40%, transparent);
     border-radius: var(--folio-radius-large);
@@ -1472,7 +1472,7 @@
 
 @media (max-width: 38rem) {
     #character-folio-root {
-        padding: 2px 4px 7px;
+        padding: 6px 4px 7px;
     }
 
     #character-folio-root .folio-title {

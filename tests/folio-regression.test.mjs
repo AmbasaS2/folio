@@ -1261,6 +1261,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                         const recent = panel.querySelector('.folio-recent');
                         const grid = root.querySelector('.folio-grid');
                         const bounds = panel.getBoundingClientRect();
+                        const rootBounds = root.getBoundingClientRect();
                         const headerBounds = header.getBoundingClientRect();
                         const style = getComputedStyle(panel);
                         const rootStyle = getComputedStyle(root);
@@ -1284,6 +1285,9 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                             expectedRadius: rootStyle.getPropertyValue('--folio-radius-large').trim(),
                             rootContainsGrid: root.contains(grid),
                             rootContainsPanel: root.contains(panel),
+                            topInset: bounds.top - rootBounds.top,
+                            leftInset: bounds.left - rootBounds.left,
+                            rightInset: rootBounds.right - bounds.right,
                             header: getComputedStyle(header).backgroundColor,
                             row: getComputedStyle(row).backgroundColor,
                             recent: getComputedStyle(recent).backgroundColor,
@@ -1301,6 +1305,8 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                     assert.deepEqual(colors.rootRgba, colors.expectedRootRgba, 'the full shelf follows the live card tint at 40% strength');
                     assert.ok(Math.abs(colors.rootRgba[3] - colors.cardRgba[3] * 0.4) <= 1, 'outer fill stays weaker than card information');
                     assert.ok(colors.rootContainsGrid && colors.rootContainsPanel);
+                    assert.ok(colors.topInset >= 6 - 0.01, 'toolbar stays inside the top of the outer callout');
+                    assert.ok(colors.leftInset >= 4 - 0.01 && colors.rightInset >= 4 - 0.01, 'preserve horizontal inset');
                     assert.equal(colors.radius, colors.expectedRadius, 'respect the selected corner style');
                     assert.equal(colors.header, 'rgba(0, 0, 0, 0)');
                     assert.equal(colors.row, 'rgba(0, 0, 0, 0)', 'no separate control-group fill');
@@ -1483,7 +1489,7 @@ test('the name, tags and note occupy a single compact bubble with no photo actio
             const header = root.querySelector('.folio-header'), search = root.querySelector('.folio-search');
             return { top: parseFloat(getComputedStyle(root).paddingTop), height: header.getBoundingClientRect().height, search: search.getBoundingClientRect().height };
         });
-        assert.ok(geometry.top <= 3);
+        assert.equal(geometry.top, 6, 'leave a visible inset around the nested toolbar callout');
         assert.equal(geometry.height,27);
         assert.equal(geometry.search,27);
         assert.deepEqual(await f.requests(), []);
