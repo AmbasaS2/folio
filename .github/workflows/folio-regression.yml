@@ -16,4 +16,4 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --no-package-lock playwright-core@1.57.0
       - run: npx playwright-core install --with-deps chromium
-      - run: node --test tests/folio-regression.test.mjs
+      - run: node --test tests/*.test.mjs
