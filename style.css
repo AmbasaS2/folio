@@ -1587,22 +1587,102 @@
     margin: 7px 0 5px;
 }
 
+/* Keep the common controls separate. The native help disclosure has no
+   click listener and its text flows below the button when expanded. */
+.folio-settings [aria-labelledby="folio-settings-common-title"] > .folio-settings-callout-body {
+    gap: 13px;
+}
+
 .folio-settings-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
+    display: flow-root;
     margin: 0;
     padding: 0;
     min-width: 0;
 }
 
-.folio-data-cleanup-button {
+.folio-settings .folio-data-cleanup-button {
     display: inline-flex;
+    float: left;
+    float: inline-start;
     width: auto;
+    max-width: calc(100% - 34px);
+    min-height: 28px;
     align-items: center;
     gap: 0.4em;
     margin: 0;
+    margin-inline-end: 5px;
+    white-space: normal;
+}
+
+.folio-settings .folio-cleanup-help {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.folio-settings .folio-cleanup-help > summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    list-style: none;
+    cursor: pointer;
+    vertical-align: middle;
+    opacity: .72;
+}
+
+.folio-settings .folio-cleanup-help > summary::-webkit-details-marker {
+    display: none;
+}
+
+.folio-settings .folio-cleanup-help > summary::marker {
+    content: '';
+}
+
+.folio-settings .folio-cleanup-help > summary:hover,
+.folio-settings .folio-cleanup-help[open] > summary {
+    opacity: 1;
+}
+
+.folio-settings .folio-cleanup-help > summary:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor, currentColor);
+    outline-offset: -2px;
+}
+
+.folio-settings .folio-cleanup-help:not([open]) > .folio-cleanup-help-text {
+    display: none;
+}
+
+.folio-cleanup-help-text {
+    clear: both;
+    margin: 0;
+    padding-top: 7px;
+    font-size: .85em;
+    line-height: 1.45;
+    opacity: .85;
+    overflow-wrap: anywhere;
+}
+
+.folio-settings-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: nowrap;
+    border: 0;
 }
 
 @media (max-width: 38rem) {

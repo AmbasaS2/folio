@@ -33,6 +33,7 @@
   "folio.filter.tagMenu": "キャラクターのタグを複数選択",
   "folio.page.characterLabel": "キャラクターのページ",
   "folio.settings.cleanupTitle": "Folioの保存データを削除しますか？",
+  "folio.settings.cleanupHelp": "保存データの整理について",
   "folio.settings.cleanupMessage": "設定、並び替え、固定、メモを削除して初期値に戻します。キャラクターやチャットは削除されません。",
   "folio.drawer.sortLabel": "{0}のチャットの並び替え",
   "folio.drawer.close": "閉じる",
