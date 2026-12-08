@@ -2041,7 +2041,7 @@ async function mountSettings() {
     const mountPromise = (async () => {
         try {
             const ctx = context();
-            const host = document.getElementById('extensions_settings2');
+            const host = document.getElementById('extensions_settings') || document.getElementById('extensions_settings2');
             if (!host || typeof ctx.renderExtensionTemplateAsync !== 'function') return null;
             const html = await ctx.renderExtensionTemplateAsync(EXTENSION_PATH, 'settings');
             if (!lifecycleEnabled || mountRevision !== lifecycleRevision || document.getElementById(SETTINGS_ID)) {
