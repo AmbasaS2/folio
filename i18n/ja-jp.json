@@ -109,5 +109,7 @@
   "folio.settings.showTags": "タグを表示",
   "folio.settings.showResume": "再開ボタンを表示",
   "folio.settings.showRecent": "最近チャットしたキャラクターを表示",
-  "folio.chat.last": "前回のチャット"
+  "folio.chat.last": "前回のチャット",
+  "folio.settings.common": "共通設定",
+  "folio.settings.data": "データ管理"
 }

@@ -109,5 +109,7 @@
   "folio.settings.showTags": "顯示標籤",
   "folio.settings.showResume": "顯示繼續按鈕",
   "folio.settings.showRecent": "顯示最近聊天的角色",
-  "folio.chat.last": "上次聊天"
+  "folio.chat.last": "上次聊天",
+  "folio.settings.common": "共用設定",
+  "folio.settings.data": "資料管理"
 }

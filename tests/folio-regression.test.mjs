@@ -329,7 +329,10 @@ test('chat page defaults to five and preserves explicit saved sizes', async () =
         } });
         const { page } = f;
         try {
-            assert.equal(await page.locator('#folio-chat-page-size').inputValue(), String(expected));
+            const picker = page.locator('#folio-chat-page-size');
+            assert.equal(await picker.evaluate(node => node.tagName), 'SELECT');
+            assert.deepEqual(await picker.locator('option').evaluateAll(nodes => nodes.map(node => Number(node.value))), [5,10,15,20]);
+            assert.equal(await picker.inputValue(), String(expected));
             assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.chatPageSize), stored);
             assert.equal(await page.evaluate(() => host.stats.saves), 0);
             await f.select('char1.png');
@@ -339,6 +342,29 @@ test('chat page defaults to five and preserves explicit saved sizes', async () =
             assert.equal((await f.requests()).filter(r => r.path === '/api/characters/chats').length, 1);
         } finally { await f.close(); }
     }
+});
+
+test('chat page selection saves once and repaginates the existing local list', async () => {
+    const f = await fixture({ files: { 'char1.png': Array.from({length:23}, (_,i) => 'Chapter ' + (i + 1)) } });
+    const { page } = f;
+    try {
+        const picker = page.locator('#folio-chat-page-size');
+        await picker.selectOption('10');
+        assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.chatPageSize), 10);
+        assert.equal(await page.evaluate(() => host.stats.saves), 1);
+        assert.deepEqual(await f.requests(), []);
+        await f.select('char1.png');
+        await page.waitForSelector('.folio-chat-row');
+        assert.equal(await page.locator('.folio-chat-row').count(), 10);
+        await page.locator('.folio-chat-pager button').last().click();
+        assert.equal(await page.locator('.folio-chat-pager .folio-page-status').textContent(), '2 / 3');
+        await picker.evaluate(node => { node.value = '15'; node.dispatchEvent(new Event('change', {bubbles:true})); });
+        assert.equal(await page.locator('.folio-chat-row').count(), 15);
+        assert.equal(await page.locator('.folio-chat-pager .folio-page-status').textContent(), '1 / 2');
+        assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.chatPageSize), 15);
+        assert.equal(await page.evaluate(() => host.stats.saves), 2);
+        assert.equal((await f.requests()).filter(r => r.path === '/api/characters/chats').length, 1);
+    } finally { await f.close(); }
 });
 
 test('only chosen character filenames requested; chat search, pinned order and paging remain local',async()=>{
@@ -532,7 +558,18 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
         assert.equal(layout.icon, 1);
         assert.deepEqual(layout.controls, [true, true, true, true]);
 
-        for (const fieldset of await page.locator('.folio-device-settings').all()) {
+        const settings = page.locator('#folio-settings');
+        assert.equal(await settings.locator('.folio-settings-callout').count(), 4);
+        const common = settings.locator('[aria-labelledby="folio-settings-common-title"]');
+        for (const id of ['folio-image-quality','folio-portrait-ratio','folio-portrait-rows','folio-corner-style','folio-chat-page-size']) {
+            assert.equal(await common.locator('#'+id).count(), 1);
+        }
+        assert.equal(await settings.locator('[aria-labelledby="folio-settings-data-title"] #folio-data-cleanup').count(), 1);
+        assert.equal(await settings.locator('input[type="range"]').count(), 2);
+        for (const device of ['desktop','mobile']) {
+            assert.equal(await settings.locator(`[data-folio-device="${device}"] input[type="range"]`).count(), 1);
+        }
+        for (const fieldset of await settings.locator('.folio-settings-callout').all()) {
             const fits = await fieldset.evaluate(node => {
                 const parent = node.getBoundingClientRect();
                 return [...node.querySelectorAll('select')].every(select => {

@@ -80,9 +80,9 @@ const SELECT_SETTING_CONTROLS = Object.freeze([
     { id: 'folio-portrait-ratio', key: 'portraitRatio' },
     { id: 'folio-portrait-rows', key: 'portraitRows' },
     { id: 'folio-corner-style', key: 'cornerStyle' },
+    { id: 'folio-chat-page-size', key: 'chatPageSize' },
 ]);
 const RANGE_SETTING_CONTROLS = Object.freeze([
-    { id: 'folio-chat-page-size', key: 'chatPageSize', values: CHAT_PAGE_SIZES, unit: 'count' },
     { id: 'folio-desktop-font-scale', key: 'desktopFontScale', device: 'desktop', values: FONT_SCALES, unit: '%' },
     { id: 'folio-mobile-font-scale', key: 'mobileFontScale', device: 'mobile', values: FONT_SCALES, unit: '%' },
 ]);
@@ -257,6 +257,8 @@ const UI_ENGLISH = Object.freeze({
   "memo.placeholder": "A short note about this character",
   "memo.label": "Note for {0}, up to {1} characters",
   "settings.enabled": "Enable Folio",
+  "settings.common": "Shared settings",
+  "settings.data": "Data management",
   "settings.quality": "Portrait quality",
   "settings.qualityLow": "Low-resolution thumbnail",
   "settings.qualityHigh": "High-resolution original",

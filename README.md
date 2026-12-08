@@ -191,6 +191,8 @@ Only pinned characters have a small pin outside the portrait.
 
 Folio automatically follows the SillyTavern UI language.
 
+The extension settings are grouped into Shared settings, PC, Mobile and Data management.
+
 #### 🖼️ Portraits
 
 - Quality: Low-resolution thumbnail / High-resolution original (default: High-resolution original)
@@ -204,7 +206,7 @@ Folio automatically follows the SillyTavern UI language.
 - The number of characters shown per page is calculated automatically by multiplying the horizontal count by the number of vertical rows.
 - The visibility of notes, tags, the Resume button, and recently chatted characters, as well as the horizontal count, is remembered separately for each device and style.<br />**Show recently chatted characters** is off by default.
 - The selected Grid or List view on the welcome screen is remembered separately for desktop and mobile. Folio selects device profiles from browser device information, not window width; narrow-screen controls still adapt to the viewport.
-- Chats per page: 5 / 10 / 15 / 20 (default: 5)
+- Chats per page: choose 5 / 10 / 15 / 20 in the Shared settings dropdown (default: 5).
 
 #### 📄 Font size and corners
 
@@ -228,7 +230,7 @@ Even if you uninstall or reinstall Folio, Folio's data saved in SillyTavern's ex
 Follow these steps to reset it completely.
 
 1. Expand **Extension management → Folio**.
-2. Click **Clean up saved data** at the bottom.
+2. In the Data management section, click **Clean up saved data**.
 3. Review what will be cleared in the confirmation dialog, then proceed.
 
 > **What gets cleared:** Portrait quality and ratio, card style, view, horizontal count and display options for each device, shared vertical row count, chats per page, font size, corners, character and chat sorting, pinned items, and notes
@@ -543,6 +545,8 @@ PC에서는 초상화를 우클릭하고, 모바일에서는 길게 눌러 상�
 
 Folio의 화면 언어는 SillyTavern UI 언어를 자동으로 따릅니다.
 
+확장 설정은 공통 설정, PC, 모바일, 데이터 관리 영역으로 나뉩니다.
+
 #### 🖼️ 초상화
 
 - 화질: 저화질 썸네일 / 고화질 원본 (기본값: 고화질)
@@ -555,7 +559,7 @@ Folio의 화면 언어는 SillyTavern UI 언어를 자동으로 따릅니다.
 - 한 페이지에 보이는 캐릭터 수는 가로 개수 × 세로 줄 수로 자동 계산합니다.
 - 메모, 태그, 이어하기 버튼, 최근 대화 캐릭터의 표시 여부와 가로 개수는 기기와 스타일에 따라 각각 기억합니다.<br /><b>최근 대화 캐릭터 표시</b>는 기본으로 꺼져 있습니다.
 - 메인에서 고른 그리드와 목록 보기는 PC와 모바일에서 각각 기억합니다. 화면 너비가 아닌 브라우저의 기기 정보로 배치 설정을 선택하며, 좁은 화면의 버튼 배치는 기존처럼 화면 너비에 맞춰 조절됩니다.
-- 페이지당 채팅 개수: 5 / 10 / 15 / 20 (기본값: 5개)
+- 페이지당 채팅 개수: 공통 설정의 드롭다운에서 5 / 10 / 15 / 20개 중 선택합니다. 기본값은 5개입니다.
 #### 📄 글씨와 모서리
 
 - 글씨 크기: PC와 모바일 각각 60%~150% (10% 단위, 기본값 100%). 기존 공통 설정값은 각 기기의 초기값으로 유지합니다.

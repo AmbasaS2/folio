@@ -1385,8 +1385,64 @@
 
 .folio-settings-grid {
     display: grid;
-    gap: 10px;
-    padding-block: 4px 0;
+    gap: 7px;
+    min-width: 0;
+    padding-block: 3px 0;
+}
+
+.folio-settings .folio-settings-callout {
+    display: grid;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(127, 127, 127, .3));
+    border-radius: var(--folio-radius-medium);
+    background: rgba(127, 127, 127, .03);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 3%, transparent);
+}
+
+.folio-settings-callout-heading {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px 9px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(127, 127, 127, .2));
+    line-height: 1.25;
+    font-size: .9em;
+}
+
+.folio-settings-callout-heading > i {
+    flex: 0 0 auto;
+}
+
+.folio-settings-callout-heading > strong {
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.folio-settings-callout-body {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    padding: 7px 9px;
+}
+
+.folio-settings-callout-body > * {
+    min-width: 0;
+}
+
+.folio-settings-callout-body .folio-setting-row,
+.folio-settings-callout-body .folio-column-option {
+    min-width: 0;
+}
+
+.folio-settings-callout-body :is(.folio-setting-label, .folio-column-option > span) {
+    overflow-wrap: anywhere;
 }
 
 /* Position the enabled control like the other settings, while keeping
@@ -1485,8 +1541,8 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    margin-top: 10px;
-    padding-block: 0 8px;
+    margin: 0;
+    padding: 0;
 }
 
 .folio-data-cleanup-button {
@@ -1618,29 +1674,11 @@
     }
 }
 
-.folio-device-settings {
-    min-width: 0;
-    margin: 0;
-    padding: 8px 10px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
-    border-radius: var(--folio-radius-small);
-}
-
-.folio-device-settings .folio-range-setting {
-    margin-top: 10px;
-}
-
-.folio-device-settings > legend {
-    padding-inline: 4px;
-    font-size: 0.9em;
-    font-weight: 600;
-}
-
 .folio-display-toggles {
     display: flex;
     flex-wrap: wrap;
     gap: 5px 12px;
-    margin-top: 8px;
+    margin: 0;
 }
 
 .folio-settings .folio-display-toggles .checkbox_label {
