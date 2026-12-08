@@ -191,7 +191,11 @@ Only pinned characters have a small pin outside the portrait.
 
 Folio automatically follows the SillyTavern UI language.
 
-The extension settings are grouped into Shared settings, PC and Mobile. Shared settings contain the activation switch and saved-data cleanup. Expand either device section to customize its display; the current device starts expanded. All display settings, including portrait quality and ratio, vertical rows, corners, and chats per page, are remembered separately for PC and mobile. Previous shared values are used as fallbacks until changed for each device.
+The extension settings have three sections:
+
+- **Shared settings:** Enable Folio and clean up saved data. Click the info icon beside cleanup to check what it removes.
+- **Desktop / Mobile:** Expand either section to customize that device. The current device starts expanded, with font size at the top.
+- All display preferences are remembered separately for each device. Previous shared values remain in use until you change them.
 
 #### 🖼️ Portraits
 
@@ -215,13 +219,13 @@ The extension settings are grouped into Shared settings, PC and Mobile. Shared s
 - Font size applies to card information, notes, recent character shortcuts, shelf search text, the chat drawer, and menus.<br />The Folio title and extension settings themselves do not get larger.
 
 <p align="center">
-  <a href="assets/readme/notion-mobile/en/09-device-settings.png"><img src="assets/readme/notion-mobile/en/09-device-settings.png" alt="Previous settings layout (PC and mobile sections are now collapsible)" width="400" /></a><br />
-  Previous settings layout (PC and mobile sections are now collapsible)
+  <a href="assets/readme/notion-mobile/en/09-device-settings-v1622.svg"><img src="assets/readme/notion-mobile/en/09-device-settings-v1622.svg" alt="Mobile device settings expanded (illustration)" width="400" /></a><br />
+  Mobile device settings expanded (illustration)
 </p>
 
 <p align="center">
-  <a href="assets/readme/notion-mobile/en/10-common-settings.png"><img src="assets/readme/notion-mobile/en/10-common-settings.png" alt="Previous shared settings layout (saved data cleanup is now under Shared settings)" width="400" /></a><br />
-  Previous shared settings layout (saved data cleanup is now under Shared settings)
+  <a href="assets/readme/notion-mobile/en/10-common-settings-v1622.svg"><img src="assets/readme/notion-mobile/en/10-common-settings-v1622.svg" alt="Shared settings with cleanup help expanded (illustration)" width="400" /></a><br />
+  Shared settings with cleanup help expanded (illustration)
 </p>
 
 #### To completely clear Folio's saved data
@@ -283,7 +287,7 @@ When you leave a chat and return to the welcome screen in the same session, your
 > But it's nowhere near the bottleneck of reading multiple chat JSONL files.<br />
 > The card UI is created first, and images are loaded as they approach the visible area.
 
-> If your device is low-powered and you'd like lighter image loading,<br />choose **Extension management → Folio → Portrait quality → Low-resolution thumbnail**!<br />They look decent enough on mobile.
+> If your device is low-powered and you'd like lighter image loading,<br />choose **Extension management → Folio → Desktop or Mobile → Portrait quality → Low-resolution thumbnail**!<br />They look decent enough on mobile.
 >
 > Reducing the desktop or mobile horizontal count and the device-specific vertical row count to show fewer characters per page also helps.
 
@@ -545,7 +549,11 @@ PC에서는 초상화를 우클릭하고, 모바일에서는 길게 눌러 상�
 
 Folio의 화면 언어는 SillyTavern UI 언어를 자동으로 따릅니다.
 
-확장 설정은 공통 설정, PC, 모바일 영역으로 나뉩니다. 공통 설정에는 활성화와 세팅 데이터 정리가 있습니다. PC와 모바일 영역은 각각 접고 펼칠 수 있으며 현재 접속한 기기 영역만 처음에 펼쳐집니다. 초상화 화질과 비율, 세로 줄 수, 모서리, 페이지당 채팅 개수를 포함한 표시 설정은 기기별로 기억합니다. 기존 공통 설정값은 각 기기에서 변경하기 전까지 유지됩니다.
+확장 설정은 세 영역으로 나뉩니다.
+
+- <b>공통 설정:</b> Folio 활성화, 세팅 데이터 정리. 버튼 옆 ⓘ로 정리 범위를 확인할 수 있습니다.
+- <b>PC / 모바일:</b> 원하는 기기 영역을 펼쳐 설정하세요. 접속 중인 기기가 처음에 펼쳐지고 글씨 크기는 맨 위에 있습니다.
+- 화면 관련 설정은 PC와 모바일에서 각각 기억합니다. 기존 공통값은 기기별로 변경하기 전까지 그대로 적용됩니다.
 
 #### 🖼️ 초상화
 
@@ -567,13 +575,13 @@ Folio의 화면 언어는 SillyTavern UI 언어를 자동으로 따릅니다.
 - 글씨 크기는 카드 정보와 메모, 최근 대화 캐릭터, 메인 검색창 글씨, 채팅 서랍, 메뉴에 적용됩니다.<br />Folio 제목과 확장 설정 영역 자체는 커지지 않습니다.
 
 <p align="center">
-  <a href="assets/readme/notion-mobile/09-device-settings.png"><img src="assets/readme/notion-mobile/09-device-settings.png" alt="이전 설정 화면 (현재 PC와 모바일 영역 접기 지원)" width="400" /></a><br />
-  이전 설정 화면 (현재 PC와 모바일 영역 접기 지원)
+  <a href="assets/readme/notion-mobile/09-device-settings-v1622.svg"><img src="assets/readme/notion-mobile/09-device-settings-v1622.svg" alt="모바일 설정을 펼친 모습 (안내 그림)" width="400" /></a><br />
+  모바일 설정을 펼친 모습 (안내 그림)
 </p>
 
 <p align="center">
-  <a href="assets/readme/notion-mobile/10-common-settings.png"><img src="assets/readme/notion-mobile/10-common-settings.png" alt="이전 설정 화면 (세팅 데이터 정리는 현재 공통 설정에 있음)" width="400" /></a><br />
-  이전 설정 화면 (세팅 데이터 정리는 현재 공통 설정에 있음)
+  <a href="assets/readme/notion-mobile/10-common-settings-v1622.svg"><img src="assets/readme/notion-mobile/10-common-settings-v1622.svg" alt="공통 설정에서 데이터 정리 안내를 펼친 모습 (안내 그림)" width="400" /></a><br />
+  공통 설정에서 데이터 정리 안내를 펼친 모습 (안내 그림)
 </p>
 
 #### Folio 저장 데이터를 완전히 정리하려면
@@ -619,7 +627,7 @@ Folio를 삭제하거나 다시 설치해도 실리태번 확장 설정에 저�
 >
 > +초상화 픽셀이 깨지지 않게 하려고 기본값을 원본 이미지로 설정했습니다.<br />따라서 Folio가 없는 것과 로딩 비용이 완전히 같다고 할 수는 없습니다.<br />다만 여러 채팅 JSONL을 읽는 병목과는 급이 다릅니다.<br />카드 UI를 먼저 만든 뒤 화면 가까이에 들어온 이미지부터 불러옵니다.
 
-> 기기 사양이 낮아서 이미지 로딩을 더 가볍게 하고 싶다면 <br /><b>확장 관리 → Folio → 초상화 화질 → 저화질 썸네일</b> 선택!<br />모바일에선 봐줄 만합니다.
+> 기기 사양이 낮아서 이미지 로딩을 더 가볍게 하고 싶다면 <br /><b>확장 관리 → Folio → PC 또는 모바일 → 초상화 화질 → 저화질 썸네일</b> 선택!<br />모바일에선 봐줄 만합니다.
 >
 > PC나 모바일의 가로 개수와 기기별 세로 줄 수를 줄여 한 페이지의 캐릭터 수를 낮추는 것도 도움이 됩니다.
 
