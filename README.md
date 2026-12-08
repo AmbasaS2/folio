@@ -214,7 +214,7 @@ The extension settings have three sections:
 
 #### 📄 Font size and corners
 
-- Font size: 60%–150% in 10% steps, independently for PC and mobile (default: 100%; existing shared values are retained as each device's fallback).
+- Font size: 60% to 150% in 10% steps, independently for PC and mobile (default: 100%; existing shared values are retained as each device's fallback).
 - Corners: Sharp / Rounded (default: Rounded)
 - Font size applies to card information, notes, recent character shortcuts, shelf search text, the chat drawer, and menus.<br />The Folio title and extension settings themselves do not get larger.
 
