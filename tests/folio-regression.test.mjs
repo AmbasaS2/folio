@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const source = await readFile(new URL('../index.js', import.meta.url), 'utf8');
+const debugSource = await readFile(new URL('../slothDebug.mjs', import.meta.url), 'utf8');
 const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
 const settingsHtml = await readFile(new URL('../settings.html', import.meta.url), 'utf8');
 const base = 'http://folio.test';
@@ -52,6 +53,7 @@ async function fixture({
             '/': ['text/html', '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body><main id="chat"><div class="welcomePanel"><div class="welcomeShortcuts"><button id="native-shortcut">Native shortcut</button></div></div></main><aside id="extensions_settings2"></aside></body></html>'],
             '/style.css': ['text/css', css],
             [modulePath]: ['text/javascript', source],
+            [modulePath.replace('index.js','slothDebug.mjs')]: ['text/javascript', debugSource],
             '/script.js': ['text/javascript', stub],
         };
         if (files[url.pathname]) {

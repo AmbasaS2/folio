@@ -1,3 +1,4 @@
+import { slothDebug, mountSlothDebugPanel, copySlothDebugText } from './slothDebug.mjs';
 import {
     default_avatar,
     deleteCharacterChatByName,
@@ -674,6 +675,7 @@ function saveEnabledPreferenceImmediately() {
         try {
             await saveSettings();
         } catch (error) {
+            typeof slothDebug !== "undefined" && slothDebug.record('settings.save.failed', null, 'error');
             console.error('[Folio] Failed to save the enabled preference:', error);
         }
     };
@@ -1934,6 +1936,7 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
             renderCharacterGrid();
         }
     } catch (error) {
+        typeof slothDebug !== "undefined" && slothDebug.record('data.clear.failed', null, 'error');
         console.error('[Folio] Failed to clear stored data:', error);
         if (lifecycleEnabled && operationRevision === lifecycleRevision && container?.isConnected) {
             syncSettingsControls(container);
@@ -1957,6 +1960,7 @@ function bindSettingsControls(container) {
     syncSettingsControls(container, settings);
     if (container.dataset.folioBound === 'true') return;
     container.dataset.folioBound = 'true';
+    typeof mountSlothDebugPanel !== "undefined" && mountSlothDebugPanel(container.querySelector('.folio-settings-grid') || container, slothDebug);
     // Native disclosures keep their state while mounted, without a listener
     // or persisted UI-only settings. On a new mount, open this device only.
     for (const group of container.querySelectorAll('details[data-folio-device]')) {
@@ -2051,6 +2055,7 @@ async function mountSettings() {
             applyVisualSettings();
             return mounted;
         } catch (error) {
+            typeof slothDebug !== "undefined" && slothDebug.record('settings.mount.failed', null, 'error');
             console.error('[Folio] Failed to mount settings:', error);
             return null;
         }
@@ -2739,6 +2744,7 @@ async function requestRenameChat(character, chat, trigger) {
             // migration without guessing from other filenames.
             if (!mutation.confirmed) throw error;
             refreshed = before.map(item => item.fileId === chat.fileId ? { fileId: actualName, title: actualName } : item);
+            typeof slothDebug !== "undefined" && slothDebug.record('chat.rename.refresh.failed', null, 'warning');
             console.warn('[Folio] Renamed chat; could not refresh the filenames:', error);
         }
         if (refreshed.some(item => item.fileId === chat.fileId) || !refreshed.some(item => item.fileId === actualName)) {
@@ -2758,6 +2764,7 @@ async function requestRenameChat(character, chat, trigger) {
             refreshVisibleChatRows(activeChatState, refreshed);
         }
     } catch (error) {
+        typeof slothDebug !== "undefined" && slothDebug.record('chat.rename.failed', null, 'error');
         console.error('[Folio] Failed to rename chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
             await showChatFailure(tr('error.rename'));
@@ -2810,6 +2817,7 @@ async function requestDeleteChat(character, chat, trigger) {
             refreshVisibleChatRows(activeChatState, refreshed);
         }
     } catch (error) {
+        typeof slothDebug !== "undefined" && slothDebug.record('chat.delete.failed', null, 'error');
         console.error('[Folio] Failed to delete chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
             await showChatFailure(tr('error.delete'));
@@ -2877,6 +2885,7 @@ async function openCharacterDrawer(character, { chats, loadError } = {}) {
         renderChatRows(body, character, loadedChats);
     } catch (error) {
         if (controller.signal.aborted || requestSequence !== activeListSequence) return;
+        typeof slothDebug !== "undefined" && slothDebug.record('chat.list.failed', null, 'error');
         console.error('[Folio] Failed to load character chat filenames:', error);
         if (body.isConnected && isRuntimeCurrent(operationRevision)) {
             renderDrawerState(body, 'error', tr('error.loadChats'));
@@ -2978,6 +2987,7 @@ async function startNewCharacterChat(character, button) {
         sessionRecentByAvatar.set(avatar, Date.now());
         if (isRuntimeCurrent(operationRevision)) closeDrawer({ restoreFocus: false });
     } catch (error) {
+        typeof slothDebug !== "undefined" && slothDebug.record('chat.start.failed', null, 'error');
         console.error('[Folio] Failed to start chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
             renderDrawerState(operationBody, 'error', tr('error.startChat'));
@@ -3050,6 +3060,7 @@ async function openExistingChat(character, fileId, row, { resume = false, isCurr
         if (isRuntimeCurrent(operationRevision)) closeDrawer({ restoreFocus: false });
         return true;
     } catch (error) {
+        typeof slothDebug !== "undefined" && slothDebug.record('chat.open.failed', null, 'error');
         console.error('[Folio] Failed to open chat:', error);
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
             renderDrawerState(operationBody, 'error', tr('error.openChat'));
@@ -3283,6 +3294,7 @@ function syncNativeChatDeletion(fileId) {
                 removePinnedChatId(avatar, fileId);
                 if (getAvatarKey(state?.character) === avatar) refreshVisibleChatRows(state, chats);
             } catch (error) {
+                typeof slothDebug !== "undefined" && slothDebug.record('chat.external.delete.failed', null, 'warning');
                 console.warn('[Folio] Could not verify external chat deletion:', error);
             }
         })();
@@ -3330,6 +3342,7 @@ function handleNativeChatRenamed(event) {
     // Serialize renames for this avatar so A→B→C keeps the same pin even
     // when the second event arrives before the first sanitizer response.
     const task = (previous || Promise.resolve()).then(run).catch(error => {
+        typeof slothDebug !== "undefined" && slothDebug.record('chat.external.rename.failed', null, 'warning');
         console.warn('[Folio] Could not synchronize external chat rename:', error);
     }).finally(() => {
         if (nativeRenameTasks.get(avatar) === task) nativeRenameTasks.delete(avatar);
