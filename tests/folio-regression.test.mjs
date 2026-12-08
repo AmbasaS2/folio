@@ -329,7 +329,7 @@ test('chat page defaults to five and preserves explicit saved sizes', async () =
         } });
         const { page } = f;
         try {
-            const picker = page.locator('#folio-chat-page-size');
+            const picker = page.locator('#folio-desktop-chat-page-size');
             assert.equal(await picker.evaluate(node => node.tagName), 'SELECT');
             assert.deepEqual(await picker.locator('option').evaluateAll(nodes => nodes.map(node => Number(node.value))), [5,10,15,20]);
             assert.equal(await picker.inputValue(), String(expected));
@@ -348,9 +348,9 @@ test('chat page selection saves once and repaginates the existing local list', a
     const f = await fixture({ files: { 'char1.png': Array.from({length:23}, (_,i) => 'Chapter ' + (i + 1)) } });
     const { page } = f;
     try {
-        const picker = page.locator('#folio-chat-page-size');
+        const picker = page.locator('#folio-desktop-chat-page-size');
         await picker.selectOption('10');
-        assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.chatPageSize), 10);
+        assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.desktopChatPageSize), 10);
         assert.equal(await page.evaluate(() => host.stats.saves), 1);
         assert.deepEqual(await f.requests(), []);
         await f.select('char1.png');
@@ -361,9 +361,70 @@ test('chat page selection saves once and repaginates the existing local list', a
         await picker.evaluate(node => { node.value = '15'; node.dispatchEvent(new Event('change', {bubbles:true})); });
         assert.equal(await page.locator('.folio-chat-row').count(), 15);
         assert.equal(await page.locator('.folio-chat-pager .folio-page-status').textContent(), '1 / 2');
-        assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.chatPageSize), 15);
+        assert.equal(await page.evaluate(() => host.ctx.extensionSettings.characterFolio.desktopChatPageSize), 15);
         assert.equal(await page.evaluate(() => host.stats.saves), 2);
         assert.equal((await f.requests()).filter(r => r.path === '/api/characters/chats').length, 1);
+    } finally { await f.close(); }
+});
+
+test('device preferences migrate lazily, stay independent, and use native collapsible sections', async () => {
+    const legacy = { imageQuality:'low', portraitRatio:'square', portraitRows:4, cornerStyle:'sharp', chatPageSize:20 };
+    const files = { 'char1.png': Array.from({length:23}, (_,i) => 'Chapter ' + (i + 1)) };
+    const f = await fixture({ device:'desktop', count:60, settings:legacy, files });
+    const { page } = f;
+    const group = (p,d) => p.locator(`details[data-folio-device="${d}"]`);
+    const select = (p,d,k) => group(p,d).locator(`select[data-folio-preference="${k}"]`);
+    const root = p => p.locator('#character-folio-root');
+    try {
+        assert.equal(await group(page,'desktop').getAttribute('open'),'');
+        assert.equal(await group(page,'mobile').getAttribute('open'),null);
+        assert.equal(await select(page,'mobile','portraitRatio').isVisible(),false);
+        for (const d of ['desktop','mobile']) {
+            for (const [k,v] of Object.entries(legacy)) assert.equal(await select(page,d,k).inputValue(),String(v));
+        }
+        assert.equal(await page.evaluate(()=>host.stats.saves),0);
+        assert.equal(await root(page).getAttribute('data-portrait-ratio'),'square');
+        assert.equal(await root(page).getAttribute('data-corner-style'),'sharp');
+        assert.equal((await f.cards()).length,16);
+        const initialCard=await page.locator('.folio-card').first().elementHandle();
+        await group(page,'mobile').locator('summary').click();
+        assert.equal(await select(page,'mobile','portraitRatio').isVisible(),true);
+        const mobile = { imageQuality:'high', portraitRatio:'portrait', portraitRows:2, cornerStyle:'round', chatPageSize:5 };
+        for (const [k,v] of Object.entries(mobile)) await select(page,'mobile',k).selectOption(String(v));
+        assert.equal(await root(page).getAttribute('data-portrait-ratio'),'square');
+        assert.equal(await root(page).getAttribute('data-corner-style'),'sharp');
+        assert.equal((await f.cards()).length,16);
+        assert.equal(await initialCard.evaluate(node=>node.isConnected),true);
+        assert.deepEqual(await f.requests(),[]);
+        await group(page,'mobile').locator('summary').click();
+        await group(page,'mobile').locator('summary').click();
+        assert.equal(await select(page,'mobile','portraitRows').inputValue(),'2');
+        await select(page,'desktop','portraitRows').selectOption('3');
+        await select(page,'desktop','chatPageSize').selectOption('10');
+        assert.equal((await f.cards()).length,12);
+        await f.select('char1.png');
+        await page.waitForSelector('.folio-chat-row');
+        assert.equal(await page.locator('.folio-chat-row').count(),10);
+        const stored=await page.evaluate(()=>structuredClone(host.ctx.extensionSettings.characterFolio));
+        for(const [k,v] of Object.entries(legacy)) assert.equal(stored[k],v);
+        for(const [k,v] of Object.entries(mobile)) assert.equal(stored['mobile'+k[0].toUpperCase()+k.slice(1)],v);
+        assert.equal(stored.desktopPortraitRows,3);
+        assert.equal(stored.desktopChatPageSize,10);
+        const phone=await fixture({device:'mobile',width:390,count:60,settings:stored,files});
+        try {
+            assert.equal(await group(phone.page,'desktop').getAttribute('open'),null);
+            assert.equal(await group(phone.page,'mobile').getAttribute('open'),'');
+            assert.equal(await root(phone.page).getAttribute('data-portrait-ratio'),'portrait');
+            assert.equal(await root(phone.page).getAttribute('data-corner-style'),'round');
+            assert.equal((await phone.cards()).length,4);
+            assert.equal(await select(phone.page,'desktop','chatPageSize').inputValue(),'10');
+            assert.equal(await select(phone.page,'mobile','chatPageSize').inputValue(),'5');
+            assert.equal(await phone.page.evaluate(()=>host.stats.saves),0);
+            await phone.select('char1.png');
+            await phone.page.waitForSelector('.folio-chat-row');
+            assert.equal(await phone.page.locator('.folio-chat-row').count(),5);
+            assert.equal((await phone.requests()).length,1);
+        } finally { await phone.close(); }
     } finally { await f.close(); }
 });
 
@@ -559,15 +620,19 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
         assert.deepEqual(layout.controls, [true, true, true, true]);
 
         const settings = page.locator('#folio-settings');
-        assert.equal(await settings.locator('.folio-settings-callout').count(), 4);
+        assert.equal(await settings.locator('.folio-settings-callout').count(), 3);
         const common = settings.locator('[aria-labelledby="folio-settings-common-title"]');
-        for (const id of ['folio-image-quality','folio-portrait-ratio','folio-portrait-rows','folio-corner-style','folio-chat-page-size']) {
-            assert.equal(await common.locator('#'+id).count(), 1);
-        }
-        assert.equal(await settings.locator('[aria-labelledby="folio-settings-data-title"] #folio-data-cleanup').count(), 1);
+        assert.equal(await common.locator('#folio-enabled').count(), 1);
+        assert.equal(await common.locator('#folio-data-cleanup').count(), 1);
+        assert.equal(await common.locator('select').count(), 0);
         assert.equal(await settings.locator('input[type="range"]').count(), 2);
         for (const device of ['desktop','mobile']) {
-            assert.equal(await settings.locator(`[data-folio-device="${device}"] input[type="range"]`).count(), 1);
+            const group = settings.locator(`details[data-folio-device="${device}"]`);
+            assert.equal(await group.locator('input[type="range"]').count(), 1);
+            for (const suffix of ['image-quality','portrait-ratio','portrait-rows','corner-style','chat-page-size']) {
+                assert.equal(await group.locator('#folio-'+device+'-'+suffix).count(), 1);
+            }
+            if (device === 'desktop') await group.locator('summary').click();
         }
         for (const fieldset of await settings.locator('.folio-settings-callout').all()) {
             const fits = await fieldset.evaluate(node => {
@@ -1080,6 +1145,7 @@ test('style profiles and views stay independent, preserving legacy columns and s
         assert.equal(await root.getAttribute('data-view'), 'list');
         assert.equal(await root.getAttribute('data-card-style'), 'minimal');
         assert.equal(await appearance(mobile, 'columns').inputValue(), '4');
+        await mobile.locator('summary').click();
         await appearance(mobile, 'style').selectOption('portrait');
         assert.equal(await appearance(mobile, 'columns').inputValue(), '2');
         assert.equal(await root.getAttribute('data-card-style'), 'minimal', 'editing an inactive device profile does not switch the shelf');

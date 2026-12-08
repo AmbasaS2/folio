@@ -75,12 +75,8 @@ const SETTING_OPTIONS = Object.freeze({
     chatPageSize: new Set(CHAT_PAGE_SIZES),
 });
 const DEVICE_COLUMNS = { desktop: new Set(DESKTOP_COLUMN_COUNTS), mobile: new Set(MOBILE_COLUMN_COUNTS) };
-const SELECT_SETTING_CONTROLS = Object.freeze([
-    { id: 'folio-image-quality', key: 'imageQuality' },
-    { id: 'folio-portrait-ratio', key: 'portraitRatio' },
-    { id: 'folio-portrait-rows', key: 'portraitRows' },
-    { id: 'folio-corner-style', key: 'cornerStyle' },
-    { id: 'folio-chat-page-size', key: 'chatPageSize' },
+const DEVICE_PREFERENCE_KEYS = Object.freeze([
+    'imageQuality', 'portraitRatio', 'portraitRows', 'cornerStyle', 'chatPageSize',
 ]);
 const RANGE_SETTING_CONTROLS = Object.freeze([
     { id: 'folio-desktop-font-scale', key: 'desktopFontScale', device: 'desktop', values: FONT_SCALES, unit: '%' },
@@ -556,6 +552,32 @@ function normalizeSettingValue(key, rawValue) {
     return options.has(rawValue) ? rawValue : DEFAULT_SETTINGS[key];
 }
 
+function devicePreferenceKey(device, key) {
+    return device + key[0].toUpperCase() + key.slice(1);
+}
+
+function getDevicePreference(device, key, stored) {
+    const raw = stored?.[devicePreferenceKey(device, key)];
+    const value = typeof DEFAULT_SETTINGS[key] === 'number' ? Number(raw) : raw;
+    return SETTING_OPTIONS[key].has(value)
+        ? value
+        : normalizeSettingValue(key, stored?.[key]);
+}
+
+function saveDevicePreference(device, key, rawValue) {
+    if (!DEVICES.includes(device) || !DEVICE_PREFERENCE_KEYS.includes(key)) return;
+    const value = typeof DEFAULT_SETTINGS[key] === 'number' ? Number(rawValue) : rawValue;
+    if (!SETTING_OPTIONS[key].has(value)) return;
+    const ctx = context();
+    const stored = ctx.extensionSettings?.[MODULE_NAME];
+    if (getDevicePreference(device, key, stored) === value) return;
+    // Retain legacy shared keys as read-only fallbacks. An explicit default
+    // must remain stored when the previous shared value was not the default.
+    ensureModuleSettings(ctx)[devicePreferenceKey(device, key)] = value;
+    ctx.saveSettingsDebounced?.();
+    if (device === getActiveDevice()) handlePreferenceChange(key);
+}
+
 function getDeviceFontScale(device, stored) {
     const value = Number(stored?.[`${device}FontScale`]);
     return SETTING_OPTIONS.fontScale.has(value)
@@ -580,14 +602,14 @@ function getFolioSettings(contextValue = safeContext()) {
     const stored = contextValue?.extensionSettings?.[MODULE_NAME];
     return {
         enabled: normalizeSettingValue('enabled', stored?.enabled),
-        imageQuality: normalizeSettingValue('imageQuality', stored?.imageQuality),
-        portraitRatio: normalizeSettingValue('portraitRatio', stored?.portraitRatio),
-        portraitRows: normalizeSettingValue('portraitRows', stored?.portraitRows),
+        imageQuality: getDevicePreference(getActiveDevice(), 'imageQuality', stored),
+        portraitRatio: getDevicePreference(getActiveDevice(), 'portraitRatio', stored),
+        portraitRows: getDevicePreference(getActiveDevice(), 'portraitRows', stored),
         fontScale: getDeviceFontScale(getActiveDevice(), stored),
         desktopFontScale: getDeviceFontScale('desktop', stored),
         mobileFontScale: getDeviceFontScale('mobile', stored),
-        cornerStyle: normalizeSettingValue('cornerStyle', stored?.cornerStyle),
-        chatPageSize: normalizeSettingValue('chatPageSize', stored?.chatPageSize),
+        cornerStyle: getDevicePreference(getActiveDevice(), 'cornerStyle', stored),
+        chatPageSize: getDevicePreference(getActiveDevice(), 'chatPageSize', stored),
     };
 }
 
@@ -1799,9 +1821,13 @@ function syncSettingsControls(container, settings = getFolioSettings()) {
         enabledControl.checked = settings.enabled;
     }
 
-    for (const { id, key } of SELECT_SETTING_CONTROLS) {
-        const control = container.querySelector(`#${id}`);
-        if (control instanceof HTMLSelectElement) control.value = String(settings[key]);
+    const stored = safeContext()?.extensionSettings?.[MODULE_NAME];
+    for (const control of container.querySelectorAll('select[data-folio-preference]')) {
+        const device = control.closest('[data-folio-device]')?.dataset.folioDevice;
+        const key = control.dataset.folioPreference;
+        if (DEVICES.includes(device) && DEVICE_PREFERENCE_KEYS.includes(key)) {
+            control.value = String(getDevicePreference(device, key, stored));
+        }
     }
 
     for (const { id, key, values, unit, indexed = false } of RANGE_SETTING_CONTROLS) {
@@ -1930,11 +1956,22 @@ function bindSettingsControls(container) {
     syncSettingsControls(container, settings);
     if (container.dataset.folioBound === 'true') return;
     container.dataset.folioBound = 'true';
+    // Native disclosures keep their state while mounted, without a listener
+    // or persisted UI-only settings. On a new mount, open this device only.
+    for (const group of container.querySelectorAll('details[data-folio-device]')) {
+        group.open = group.dataset.folioDevice === getActiveDevice();
+    }
     container.addEventListener('change', event => {
         const control = event.target;
-        const key = control.dataset?.folioAppearance;
         const device = control.closest?.('[data-folio-device]')?.dataset.folioDevice;
-        if (!key || !DEVICES.includes(device)) return;
+        if (!DEVICES.includes(device)) return;
+        const preference = control.dataset?.folioPreference;
+        if (control instanceof HTMLSelectElement && DEVICE_PREFERENCE_KEYS.includes(preference)) {
+            saveDevicePreference(device, preference, control.value);
+            return;
+        }
+        const key = control.dataset?.folioAppearance;
+        if (!key) return;
         if (key === 'style' && Object.hasOwn(CARD_STYLES, control.value)) {
             saveDeviceAppearance(device, key, control.value);
         } else if (key === 'columns' && DEVICE_COLUMNS[device].has(Number(control.value))) {
@@ -1947,12 +1984,6 @@ function bindSettingsControls(container) {
     const enabledControl = container.querySelector('#folio-enabled');
     if (enabledControl instanceof HTMLInputElement && enabledControl.type === 'checkbox') {
         enabledControl.addEventListener('change', () => savePreference('enabled', enabledControl.checked));
-    }
-
-    for (const { id, key } of SELECT_SETTING_CONTROLS) {
-        const control = container.querySelector(`#${id}`);
-        if (!(control instanceof HTMLSelectElement)) continue;
-        control.addEventListener('change', () => savePreference(key, control.value));
     }
 
     for (const definition of RANGE_SETTING_CONTROLS) {
