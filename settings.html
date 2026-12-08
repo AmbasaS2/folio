@@ -6,72 +6,31 @@
         </div>
         <div class="inline-drawer-content">
             <div class="folio-settings-grid">
-                <label class="checkbox_label folio-enabled-setting" for="folio-enabled">
-                    <input id="folio-enabled" type="checkbox" checked>
-                    <span class="folio-setting-label" data-folio-i18n="settings.enabled">Folio 활성화</span>
-                </label>
-
                 <section class="folio-settings-callout" aria-labelledby="folio-settings-common-title">
                     <div class="folio-settings-callout-heading">
                         <i class="fa-solid fa-sliders" aria-hidden="true"></i>
                         <strong id="folio-settings-common-title" data-folio-i18n="settings.common">공통 설정</strong>
                     </div>
                     <div class="folio-settings-callout-body">
-                        <div class="folio-quality-options">
-                            <label class="folio-setting-row" for="folio-image-quality">
-                                <span class="folio-setting-label" data-folio-i18n="settings.quality">초상화 화질</span>
-                                <select id="folio-image-quality" class="text_pole">
-                                    <option value="low" data-folio-i18n="settings.qualityLow">저화질 썸네일</option>
-                                    <option value="high" data-folio-i18n="settings.qualityHigh">고화질 원본</option>
-                                </select>
-                            </label>
-                            <label class="folio-setting-row" for="folio-portrait-ratio">
-                                <span class="folio-setting-label" data-folio-i18n="settings.ratio">초상화 비율</span>
-                                <select id="folio-portrait-ratio" class="text_pole">
-                                    <option value="portrait" data-folio-i18n="settings.ratioPortrait">세로형 (2:3)</option>
-                                    <option value="square" data-folio-i18n="settings.ratioSquare">정사각형 (1:1)</option>
-                                </select>
-                            </label>
-                        </div>
-                        <div class="folio-quality-options">
-                            <label class="folio-setting-row" for="folio-portrait-rows">
-                                <span class="folio-setting-label" data-folio-i18n="settings.rows">세로 줄 수</span>
-                                <select id="folio-portrait-rows" class="text_pole">
-                                    <option value="1" data-folio-rows="1">1줄</option>
-                                    <option value="2" data-folio-rows="2">2줄</option>
-                                    <option value="3" data-folio-rows="3">3줄</option>
-                                    <option value="4" selected data-folio-rows="4">4줄</option>
-                                    <option value="5" data-folio-rows="5">5줄</option>
-                                    <option value="6" data-folio-rows="6">6줄</option>
-                                    <option value="7" data-folio-rows="7">7줄</option>
-                                    <option value="8" data-folio-rows="8">8줄</option>
-                                </select>
-                            </label>
-                            <label class="folio-setting-row" for="folio-corner-style">
-                                <span class="folio-setting-label" data-folio-i18n="settings.corner">모서리</span>
-                                <select id="folio-corner-style" class="text_pole">
-                                    <option value="sharp" data-folio-i18n="settings.cornerSharp">각지게</option>
-                                    <option value="round" data-folio-i18n="settings.cornerRound">라운드</option>
-                                </select>
-                            </label>
-                        </div>
-                        <label class="folio-setting-row" for="folio-chat-page-size">
-                            <span class="folio-setting-label" data-folio-i18n="settings.chatPage">페이지당 채팅 개수</span>
-                            <select id="folio-chat-page-size" class="text_pole">
-                                <option value="5" data-folio-count="5">5개</option>
-                                <option value="10" data-folio-count="10">10개</option>
-                                <option value="15" data-folio-count="15">15개</option>
-                                <option value="20" data-folio-count="20">20개</option>
-                            </select>
+                        <label class="checkbox_label folio-enabled-setting" for="folio-enabled">
+                            <input id="folio-enabled" type="checkbox" checked>
+                            <span class="folio-setting-label" data-folio-i18n="settings.enabled">Folio 활성화</span>
                         </label>
+                        <div class="folio-settings-actions">
+                            <button id="folio-data-cleanup" class="menu_button interactable folio-data-cleanup-button" type="button">
+                                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                                <span data-folio-i18n="settings.clean">세팅 데이터 정리</span>
+                            </button>
+                        </div>
                     </div>
                 </section>
 
-                <section class="folio-settings-callout folio-device-settings" data-folio-device="desktop" aria-labelledby="folio-settings-desktop-title">
-                    <div class="folio-settings-callout-heading">
+                <details class="folio-settings-callout folio-device-settings" data-folio-device="desktop" aria-labelledby="folio-settings-desktop-title">
+                    <summary class="folio-settings-callout-heading">
                         <i class="fa-solid fa-desktop" aria-hidden="true"></i>
                         <strong id="folio-settings-desktop-title" data-folio-i18n="settings.deviceDesktop">PC</strong>
-                    </div>
+                        <span class="folio-settings-chevron" aria-hidden="true"></span>
+                    </summary>
                     <div class="folio-settings-callout-body">
                         <div class="folio-column-options">
                             <label class="folio-column-option">
@@ -94,6 +53,54 @@
                                 </select>
                             </label>
                         </div>
+
+                        <div class="folio-quality-options">
+                            <label class="folio-setting-row" for="folio-desktop-image-quality">
+                                <span class="folio-setting-label" data-folio-i18n="settings.quality">초상화 화질</span>
+                                <select id="folio-desktop-image-quality" class="text_pole" data-folio-preference="imageQuality">
+                                    <option value="low" data-folio-i18n="settings.qualityLow">저화질 썸네일</option>
+                                    <option value="high" data-folio-i18n="settings.qualityHigh">고화질 원본</option>
+                                </select>
+                            </label>
+                            <label class="folio-setting-row" for="folio-desktop-portrait-ratio">
+                                <span class="folio-setting-label" data-folio-i18n="settings.ratio">초상화 비율</span>
+                                <select id="folio-desktop-portrait-ratio" class="text_pole" data-folio-preference="portraitRatio">
+                                    <option value="portrait" data-folio-i18n="settings.ratioPortrait">세로형 (2:3)</option>
+                                    <option value="square" data-folio-i18n="settings.ratioSquare">정사각형 (1:1)</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="folio-quality-options">
+                            <label class="folio-setting-row" for="folio-desktop-portrait-rows">
+                                <span class="folio-setting-label" data-folio-i18n="settings.rows">세로 줄 수</span>
+                                <select id="folio-desktop-portrait-rows" class="text_pole" data-folio-preference="portraitRows">
+                                    <option value="1" data-folio-rows="1">1줄</option>
+                                    <option value="2" data-folio-rows="2">2줄</option>
+                                    <option value="3" data-folio-rows="3">3줄</option>
+                                    <option value="4" selected data-folio-rows="4">4줄</option>
+                                    <option value="5" data-folio-rows="5">5줄</option>
+                                    <option value="6" data-folio-rows="6">6줄</option>
+                                    <option value="7" data-folio-rows="7">7줄</option>
+                                    <option value="8" data-folio-rows="8">8줄</option>
+                                </select>
+                            </label>
+                            <label class="folio-setting-row" for="folio-desktop-corner-style">
+                                <span class="folio-setting-label" data-folio-i18n="settings.corner">모서리</span>
+                                <select id="folio-desktop-corner-style" class="text_pole" data-folio-preference="cornerStyle">
+                                    <option value="sharp" data-folio-i18n="settings.cornerSharp">각지게</option>
+                                    <option value="round" data-folio-i18n="settings.cornerRound">라운드</option>
+                                </select>
+                            </label>
+                        </div>
+                        <label class="folio-setting-row" for="folio-desktop-chat-page-size">
+                            <span class="folio-setting-label" data-folio-i18n="settings.chatPage">페이지당 채팅 개수</span>
+                            <select id="folio-desktop-chat-page-size" class="text_pole" data-folio-preference="chatPageSize">
+                                <option value="5" data-folio-count="5">5개</option>
+                                <option value="10" data-folio-count="10">10개</option>
+                                <option value="15" data-folio-count="15">15개</option>
+                                <option value="20" data-folio-count="20">20개</option>
+                            </select>
+                        </label>
                         <div class="folio-display-toggles">
                             <label class="checkbox_label">
                                 <input type="checkbox" data-folio-appearance="showMemo">
@@ -120,13 +127,14 @@
                             <input id="folio-desktop-font-scale" class="neo-range-slider folio-setting-slider" type="range" min="60" max="150" step="10" value="100">
                         </div>
                     </div>
-                </section>
+                </details>
 
-                <section class="folio-settings-callout folio-device-settings" data-folio-device="mobile" aria-labelledby="folio-settings-mobile-title">
-                    <div class="folio-settings-callout-heading">
+                <details class="folio-settings-callout folio-device-settings" data-folio-device="mobile" aria-labelledby="folio-settings-mobile-title">
+                    <summary class="folio-settings-callout-heading">
                         <i class="fa-solid fa-mobile-screen" aria-hidden="true"></i>
                         <strong id="folio-settings-mobile-title" data-folio-i18n="settings.deviceMobile">모바일</strong>
-                    </div>
+                        <span class="folio-settings-chevron" aria-hidden="true"></span>
+                    </summary>
                     <div class="folio-settings-callout-body">
                         <div class="folio-column-options">
                             <label class="folio-column-option">
@@ -148,6 +156,54 @@
                                 </select>
                             </label>
                         </div>
+
+                        <div class="folio-quality-options">
+                            <label class="folio-setting-row" for="folio-mobile-image-quality">
+                                <span class="folio-setting-label" data-folio-i18n="settings.quality">초상화 화질</span>
+                                <select id="folio-mobile-image-quality" class="text_pole" data-folio-preference="imageQuality">
+                                    <option value="low" data-folio-i18n="settings.qualityLow">저화질 썸네일</option>
+                                    <option value="high" data-folio-i18n="settings.qualityHigh">고화질 원본</option>
+                                </select>
+                            </label>
+                            <label class="folio-setting-row" for="folio-mobile-portrait-ratio">
+                                <span class="folio-setting-label" data-folio-i18n="settings.ratio">초상화 비율</span>
+                                <select id="folio-mobile-portrait-ratio" class="text_pole" data-folio-preference="portraitRatio">
+                                    <option value="portrait" data-folio-i18n="settings.ratioPortrait">세로형 (2:3)</option>
+                                    <option value="square" data-folio-i18n="settings.ratioSquare">정사각형 (1:1)</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="folio-quality-options">
+                            <label class="folio-setting-row" for="folio-mobile-portrait-rows">
+                                <span class="folio-setting-label" data-folio-i18n="settings.rows">세로 줄 수</span>
+                                <select id="folio-mobile-portrait-rows" class="text_pole" data-folio-preference="portraitRows">
+                                    <option value="1" data-folio-rows="1">1줄</option>
+                                    <option value="2" data-folio-rows="2">2줄</option>
+                                    <option value="3" data-folio-rows="3">3줄</option>
+                                    <option value="4" selected data-folio-rows="4">4줄</option>
+                                    <option value="5" data-folio-rows="5">5줄</option>
+                                    <option value="6" data-folio-rows="6">6줄</option>
+                                    <option value="7" data-folio-rows="7">7줄</option>
+                                    <option value="8" data-folio-rows="8">8줄</option>
+                                </select>
+                            </label>
+                            <label class="folio-setting-row" for="folio-mobile-corner-style">
+                                <span class="folio-setting-label" data-folio-i18n="settings.corner">모서리</span>
+                                <select id="folio-mobile-corner-style" class="text_pole" data-folio-preference="cornerStyle">
+                                    <option value="sharp" data-folio-i18n="settings.cornerSharp">각지게</option>
+                                    <option value="round" data-folio-i18n="settings.cornerRound">라운드</option>
+                                </select>
+                            </label>
+                        </div>
+                        <label class="folio-setting-row" for="folio-mobile-chat-page-size">
+                            <span class="folio-setting-label" data-folio-i18n="settings.chatPage">페이지당 채팅 개수</span>
+                            <select id="folio-mobile-chat-page-size" class="text_pole" data-folio-preference="chatPageSize">
+                                <option value="5" data-folio-count="5">5개</option>
+                                <option value="10" data-folio-count="10">10개</option>
+                                <option value="15" data-folio-count="15">15개</option>
+                                <option value="20" data-folio-count="20">20개</option>
+                            </select>
+                        </label>
                         <div class="folio-display-toggles">
                             <label class="checkbox_label">
                                 <input type="checkbox" data-folio-appearance="showMemo">
@@ -174,22 +230,7 @@
                             <input id="folio-mobile-font-scale" class="neo-range-slider folio-setting-slider" type="range" min="60" max="150" step="10" value="100">
                         </div>
                     </div>
-                </section>
-
-                <section class="folio-settings-callout" aria-labelledby="folio-settings-data-title">
-                    <div class="folio-settings-callout-heading">
-                        <i class="fa-solid fa-database" aria-hidden="true"></i>
-                        <strong id="folio-settings-data-title" data-folio-i18n="settings.data">데이터 관리</strong>
-                    </div>
-                    <div class="folio-settings-callout-body">
-                        <div class="folio-settings-actions">
-                            <button id="folio-data-cleanup" class="menu_button interactable folio-data-cleanup-button" type="button">
-                                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
-                                <span data-folio-i18n="settings.clean">세팅 데이터 정리</span>
-                            </button>
-                        </div>
-                    </div>
-                </section>
+                </details>
             </div>
         </div>
     </div>

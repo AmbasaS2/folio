@@ -1383,15 +1383,26 @@
     font-family: inherit;
 }
 
+.folio-settings .inline-drawer-content {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .folio-settings-grid {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
+    box-sizing: border-box;
+    width: 100%;
     min-width: 0;
+    max-width: 100%;
     padding-block: 3px 0;
 }
 
 .folio-settings .folio-settings-callout {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
@@ -1419,6 +1430,44 @@
     flex: 0 0 auto;
 }
 
+.folio-settings .folio-device-settings > summary {
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.folio-settings .folio-device-settings > summary::-webkit-details-marker {
+    display: none;
+}
+
+.folio-settings .folio-device-settings > summary::marker {
+    content: '';
+}
+
+.folio-settings .folio-device-settings:not([open]) > summary {
+    border-bottom: 0;
+}
+
+.folio-settings .folio-device-settings:not([open]) > .folio-settings-callout-body {
+    display: none;
+}
+
+.folio-settings-chevron {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-inline-start: auto;
+    margin-inline-end: 3px;
+    border-inline-end: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    opacity: .65;
+}
+
+.folio-device-settings[open] .folio-settings-chevron {
+    transform: rotate(45deg);
+}
+
 .folio-settings-callout-heading > strong {
     min-width: 0;
     font-weight: 600;
@@ -1427,6 +1476,7 @@
 
 .folio-settings-callout-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     min-width: 0;
     padding: 7px 9px;
@@ -1543,6 +1593,7 @@
     justify-content: flex-start;
     margin: 0;
     padding: 0;
+    min-width: 0;
 }
 
 .folio-data-cleanup-button {
@@ -1685,6 +1736,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
     margin: 0;
     padding: 0;
     font-size: 0.9em;
