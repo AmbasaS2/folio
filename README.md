@@ -379,7 +379,7 @@ Make sure to configure the gear settings before hiding it!
 
 ---
 
-> If you encounter an error, please copy the debug log and send it to me.
+> 🐞 If you encounter an error, open **Debug logs** at the bottom of extension settings, copy the log and send it to me.
 
 <a name="korean"></a>
 
@@ -718,4 +718,4 @@ Copyright © 2026 AmbasaS2<br />
 Licensed under the GNU Affero General Public License v3.0.<br />
 [Full license text](LICENSE)
 
-> 오류가 생기면 디버그 로그를 복사해서 제보해 주세요.
+> 🐞 오류가 생기면 확장 설정 맨 아래의 **디버그 로그** 버튼에서 로그를 복사해 제보해 주세요.
