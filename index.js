@@ -1960,7 +1960,7 @@ function bindSettingsControls(container) {
     syncSettingsControls(container, settings);
     if (container.dataset.folioBound === 'true') return;
     container.dataset.folioBound = 'true';
-    typeof mountSlothDebugPanel !== "undefined" && mountSlothDebugPanel(container.querySelector('.folio-settings-grid') || container, slothDebug);
+    typeof mountSlothDebugPanel !== "undefined" && mountSlothDebugPanel(container.querySelector('.folio-settings-grid') || container, slothDebug, {getPopup:()=>safeContext()});
     // Native disclosures keep their state while mounted, without a listener
     // or persisted UI-only settings. On a new mount, open this device only.
     for (const group of container.querySelectorAll('details[data-folio-device]')) {
