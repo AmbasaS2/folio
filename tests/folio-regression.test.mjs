@@ -367,6 +367,49 @@ test('chat page selection saves once and repaginates the existing local list', a
     } finally { await f.close(); }
 });
 
+test('font sliders lead each device panel and cleanup help is a safe native disclosure', async () => {
+    for (const width of [320,1000]) {
+        const f = await fixture({width, settings:{notesByAvatar:{'char0.png':'Keep me'}}});
+        const {page}=f;
+        try {
+            for (const device of ['desktop','mobile']) {
+                const panel=page.locator(`details[data-folio-device="${device}"]`);
+                assert.equal(await panel.locator('.folio-settings-callout-body').evaluate(el=>el.firstElementChild.querySelector('input[type="range"]')?.id),`folio-${device}-font-scale`);
+            }
+            const common=page.locator('[aria-labelledby="folio-settings-common-title"]');
+            const help=common.locator('.folio-cleanup-help');
+            const summary=help.locator('summary');
+            const text=help.locator('.folio-cleanup-help-text');
+            assert.equal(await help.getAttribute('open'),null);
+            assert.equal(await text.isVisible(),false);
+            const geometry=await common.evaluate(node=>{
+                const button=node.querySelector('#folio-data-cleanup').getBoundingClientRect();
+                const info=node.querySelector('.folio-cleanup-help > summary').getBoundingClientRect();
+                const enabled=node.querySelector('.folio-enabled-setting').getBoundingClientRect();
+                const bounds=node.getBoundingClientRect();
+                return {gap:button.top-enabled.bottom,adjacent:info.left>=button.right-1 && info.left-button.right<=12,aligned:Math.abs(info.top-button.top)<=5,inside:info.right<=bounds.right+1};
+            });
+            assert.ok(geometry.gap>=12,'activation and cleanup have separate rows');
+            assert.ok(geometry.adjacent&&geometry.aligned&&geometry.inside,'info stays beside cleanup');
+            await summary.click();
+            assert.equal(await text.isVisible(),true);
+            assert.match(await text.textContent(),/Characters and chats will not be deleted/);
+            const fits=await common.evaluate(node=>{
+                const button=node.querySelector('#folio-data-cleanup').getBoundingClientRect();
+                const text=node.querySelector('.folio-cleanup-help-text').getBoundingClientRect();
+                const bounds=node.getBoundingClientRect();
+                return text.top>=button.bottom-1 && text.right<=bounds.right+1 && text.width>bounds.width*.8;
+            });
+            assert.ok(fits,'help wraps below the row inside the callout');
+            await summary.press('Enter');
+            assert.equal(await text.isVisible(),false);
+            assert.equal(await page.evaluate(()=>host.stats.saves),0);
+            assert.equal(await page.evaluate(()=>host.ctx.extensionSettings.characterFolio.notesByAvatar['char0.png']),'Keep me');
+            assert.deepEqual(await f.requests(),[]);
+        } finally { await f.close(); }
+    }
+});
+
 test('device preferences migrate lazily, stay independent, and use native collapsible sections', async () => {
     const legacy = { imageQuality:'low', portraitRatio:'square', portraitRows:4, cornerStyle:'sharp', chatPageSize:20 };
     const files = { 'char1.png': Array.from({length:23}, (_,i) => 'Chapter ' + (i + 1)) };

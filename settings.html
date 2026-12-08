@@ -21,6 +21,13 @@
                                 <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
                                 <span data-folio-i18n="settings.clean">세팅 데이터 정리</span>
                             </button>
+                            <details class="folio-cleanup-help">
+                                <summary>
+                                    <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                                    <span class="folio-settings-sr-only" data-folio-i18n="settings.cleanupHelp">세팅 데이터 정리 안내</span>
+                                </summary>
+                                <p class="folio-cleanup-help-text" data-folio-i18n="settings.cleanupMessage">설정, 정렬, 고정, 메모가 삭제되고 기본값으로 돌아갑니다. 캐릭터와 채팅은 삭제되지 않습니다.</p>
+                            </details>
                         </div>
                     </div>
                 </section>
@@ -32,6 +39,13 @@
                         <span class="folio-settings-chevron" aria-hidden="true"></span>
                     </summary>
                     <div class="folio-settings-callout-body">
+                        <div class="folio-setting-row folio-range-setting">
+                            <div class="folio-range-title">
+                                <label class="folio-setting-label" for="folio-desktop-font-scale" data-folio-i18n="settings.font">글씨 크기</label>
+                                <output id="folio-desktop-font-scale-value" class="folio-setting-value" for="folio-desktop-font-scale">100%</output>
+                            </div>
+                            <input id="folio-desktop-font-scale" class="neo-range-slider folio-setting-slider" type="range" min="60" max="150" step="10" value="100">
+                        </div>
                         <div class="folio-column-options">
                             <label class="folio-column-option">
                                 <span data-folio-i18n="settings.style">카드 스타일</span>
@@ -119,13 +133,6 @@
                                 <span data-folio-i18n="settings.showRecent">최근 대화 캐릭터 표시</span>
                             </label>
                         </div>
-                        <div class="folio-setting-row folio-range-setting">
-                            <div class="folio-range-title">
-                                <label class="folio-setting-label" for="folio-desktop-font-scale" data-folio-i18n="settings.font">글씨 크기</label>
-                                <output id="folio-desktop-font-scale-value" class="folio-setting-value" for="folio-desktop-font-scale">100%</output>
-                            </div>
-                            <input id="folio-desktop-font-scale" class="neo-range-slider folio-setting-slider" type="range" min="60" max="150" step="10" value="100">
-                        </div>
                     </div>
                 </details>
 
@@ -136,6 +143,13 @@
                         <span class="folio-settings-chevron" aria-hidden="true"></span>
                     </summary>
                     <div class="folio-settings-callout-body">
+                        <div class="folio-setting-row folio-range-setting">
+                            <div class="folio-range-title">
+                                <label class="folio-setting-label" for="folio-mobile-font-scale" data-folio-i18n="settings.font">글씨 크기</label>
+                                <output id="folio-mobile-font-scale-value" class="folio-setting-value" for="folio-mobile-font-scale">100%</output>
+                            </div>
+                            <input id="folio-mobile-font-scale" class="neo-range-slider folio-setting-slider" type="range" min="60" max="150" step="10" value="100">
+                        </div>
                         <div class="folio-column-options">
                             <label class="folio-column-option">
                                 <span data-folio-i18n="settings.style">카드 스타일</span>
@@ -221,13 +235,6 @@
                                 <input type="checkbox" data-folio-appearance="showRecent">
                                 <span data-folio-i18n="settings.showRecent">최근 대화 캐릭터 표시</span>
                             </label>
-                        </div>
-                        <div class="folio-setting-row folio-range-setting">
-                            <div class="folio-range-title">
-                                <label class="folio-setting-label" for="folio-mobile-font-scale" data-folio-i18n="settings.font">글씨 크기</label>
-                                <output id="folio-mobile-font-scale-value" class="folio-setting-value" for="folio-mobile-font-scale">100%</output>
-                            </div>
-                            <input id="folio-mobile-font-scale" class="neo-range-slider folio-setting-slider" type="range" min="60" max="150" step="10" value="100">
                         </div>
                     </div>
                 </details>

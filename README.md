@@ -230,7 +230,7 @@ Even if you uninstall or reinstall Folio, Folio's data saved in SillyTavern's ex
 Follow these steps to reset it completely.
 
 1. Expand **Extension management → Folio**.
-2. In Shared settings, click **Clean up saved data**.
+2. In Shared settings, click **Clean up saved data**. The information icon beside the button explains what is cleared and what is retained.
 3. Review what will be cleared in the confirmation dialog, then proceed.
 
 > **What gets cleared:** Portrait quality and ratio, card style, view, horizontal count and display options for each device, device-specific vertical row count, chats per page, font size, corners, character and chat sorting, pinned items, and notes
@@ -581,7 +581,7 @@ Folio의 화면 언어는 SillyTavern UI 언어를 자동으로 따릅니다.
 Folio를 삭제하거나 다시 설치해도 실리태번 확장 설정에 저장된 Folio 정보는 남아 있을 수 있습니다.<br />완전히 초기화하려면 아래 순서대로 진행해 주세요.
 
 1. <b>확장 관리 → Folio</b>를 펼칩니다.
-2. 맨 아래의 <b>세팅 데이터 정리</b>를 누릅니다.
+2. 공통 설정에서 <b>세팅 데이터 정리</b>를 누릅니다. 버튼 옆 정보 아이콘으로 삭제되는 데이터와 유지되는 데이터를 확인할 수 있습니다.
 3. 확인창에서 정리 범위를 확인한 뒤 진행합니다.
 
 > <b>정리되는 것:</b> 초상화 화질과 비율, PC와 모바일 각각의 카드 스타일, 보기 방식, 가로 개수, 표시 옵션, 기기별 세로 줄 수, 페이지당 채팅 수, 글씨 크기, 모서리, 캐릭터와 채팅 정렬, 고정 목록, 메모

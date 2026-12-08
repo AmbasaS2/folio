@@ -33,6 +33,7 @@
   "folio.filter.tagMenu": "캐릭터 태그 다중 선택",
   "folio.page.characterLabel": "캐릭터 페이지",
   "folio.settings.cleanupTitle": "Folio 저장 데이터를 정리할까요?",
+  "folio.settings.cleanupHelp": "세팅 데이터 정리 안내",
   "folio.settings.cleanupMessage": "설정, 정렬, 고정, 메모가 삭제되고 기본값으로 돌아갑니다. 캐릭터와 채팅은 삭제되지 않습니다.",
   "folio.drawer.sortLabel": "{0} 채팅 목록 정렬 순서",
   "folio.drawer.close": "닫기",

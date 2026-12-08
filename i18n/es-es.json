@@ -33,6 +33,7 @@
   "folio.filter.tagMenu": "Seleccionar varias etiquetas de personajes",
   "folio.page.characterLabel": "Páginas de personajes",
   "folio.settings.cleanupTitle": "¿Borrar los datos guardados de Folio?",
+  "folio.settings.cleanupHelp": "Información sobre la limpieza de datos guardados",
   "folio.settings.cleanupMessage": "Se borrarán los ajustes, el orden, los elementos fijados y las notas, y volverán los valores predeterminados. No se borrarán personajes ni chats.",
   "folio.drawer.sortLabel": "Ordenar chats de {0}",
   "folio.drawer.close": "Cerrar",

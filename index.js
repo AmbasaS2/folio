@@ -212,6 +212,7 @@ const UI_ENGLISH = Object.freeze({
   "filter.tagMenu": "Select character tags",
   "page.characterLabel": "Character pages",
   "settings.cleanupTitle": "Clear Folio's saved data?",
+  "settings.cleanupHelp": "About saved data cleanup",
   "settings.cleanupMessage": "Settings, sorting preferences, pins, and notes will be deleted and reset to defaults. Characters and chats will not be deleted.",
   "drawer.sortLabel": "Sort chats for {0}",
   "drawer.close": "Close",

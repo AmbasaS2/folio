@@ -33,6 +33,7 @@
   "folio.filter.tagMenu": "選擇多個角色標籤",
   "folio.page.characterLabel": "角色分頁",
   "folio.settings.cleanupTitle": "清理 Folio 儲存的資料？",
+  "folio.settings.cleanupHelp": "關於清理已儲存的資料",
   "folio.settings.cleanupMessage": "設定、排序偏好、釘選和備註將被刪除並恢復預設值。角色與聊天不會被刪除。",
   "folio.drawer.sortLabel": "為 {0} 的聊天排序",
   "folio.drawer.close": "關閉",
