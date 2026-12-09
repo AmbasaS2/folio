@@ -498,19 +498,23 @@ export async function translateLoreWithValidation({
         const chunk=chunks[i];
         if(!chunk.trim()){output.push(chunk);onProgress?.(i+1,chunks.length);continue;}
         const plan=prepareLoreTranslation(chunk,kind);
-        let {text:candidate,verification}=finalizeLoreTranslation(chunk,await request(buildLoreTranslationPrompt({
+        const response=await request(buildLoreTranslationPrompt({
             source:plan.promptSource,targetLanguage,field:kind,reference,additionalInstructions,fieldHint,
             protectedRules:[protectedRules,plan.anchors.length?LORE_ANCHOR_RULE:''].filter(Boolean).join('\n'),
-        })),kind,plan);
-        if(!candidate.trim())throw new Error('AI 번역 응답이 비어 있습니다.');
-        if(!verification.ok&&(requireVerified||needsReadingRepair(chunk,candidate,verification))){
+        }));
+        let {text:candidate,verification}=finalizeLoreTranslation(chunk,typeof response==='string'?response:response?.text,kind,plan);
+        if(response?.truncated){verification.issues.push('truncated');verification.ok=false;}
+        if(untranslatedPeopleOutput(chunk,candidate,targetLanguage)){verification.issues.push('untranslated');verification.ok=false;}
+        if(!candidate.trim())throw new Error('error.translation');
+        if(!verification.ok&&requireVerified){
             try{
                 const {text:repaired,verification:revised}=finalizeLoreTranslation(chunk,await request(
                     buildLoreRepairPrompt({source:chunk,candidate,targetLanguage,issues:verification.issues,fieldHint,additionalInstructions}),
                 ),kind,plan);
                 const priorLeaks=verification.issues.includes('protected-anchors');
                 const repairLeaks=revised.issues.includes('protected-anchors');
-                if(repaired.trim()&&!repairLeaks&&(revised.ok||priorLeaks||revised.issues.length<verification.issues.length)){
+                if(untranslatedPeopleOutput(chunk,repaired,targetLanguage)){revised.issues.push('untranslated');revised.ok=false;}
+                if(repaired.trim()&&!repairLeaks&&!revised.issues.includes('untranslated')&&(revised.ok||priorLeaks||revised.issues.length<verification.issues.length)){
                     candidate=repaired;
                     verification=revised;
                     if(revised.ok && typeof slothDebug !== "undefined") slothDebug.record("translation.repair.succeeded", {field:kind});
@@ -523,8 +527,8 @@ export async function translateLoreWithValidation({
         }
         if(!verification.ok){
             if(typeof slothDebug !== "undefined") slothDebug.record('translation.verify.review', {field:kind,issues:verification.issues});
-            if(requireVerified||verification.issues.includes('protected-anchors')){
-                throw new Error('번역 형식 또는 숫자를 확인할 수 없어 적용하지 않았습니다. ('+verification.issues.join(', ')+')');
+            if(requireVerified){
+                throw new Error('error.structure');
             }
             onWarning?.({field:kind,issues:verification.issues,index:i,source:chunk,candidate});
         }
@@ -532,6 +536,10 @@ export async function translateLoreWithValidation({
         onProgress?.(i+1,chunks.length);
     }
     } catch (error) {
+        if(!requireVerified&&output.some(part=>part.trim())&&String(error?.message??'')!=='error.cancelled'){
+            onWarning?.({field:kind,issues:['truncated'],index:output.length,source:original});
+            return output.join('');
+        }
         rememberInterruptedTranslation(resumeKey, output);
         if (resumeKey && output.length) {
             throw new Error(String(error?.message || error) + ' · ' + output.length + '/' + chunks.length + '개 번역 구간 보존 (같은 설정으로 다시 번역하면 이어서 진행합니다).', { cause: error });
@@ -545,27 +553,115 @@ export const immutableCardTokens = immutableTokens;
 // Reading results may have harmless line/punctuation changes. Only point out
 // concrete differences in literal values or numeric inventory to the reader.
 // The stricter per-line validation remains available for reverse reflection.
+// Conservative equivalents for reading warnings. Match common English
+// number words and Korean counting forms against otherwise unmatched digits.
+const EN_NUMBERS={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,first:1,second:2,third:3,fourth:4,fifth:5,sixth:6,seventh:7,eighth:8,ninth:9,tenth:10,eleventh:11,twelfth:12,thirteenth:13,fourteenth:14,fifteenth:15,sixteenth:16,seventeenth:17,eighteenth:18,nineteenth:19};
+const EN_TENS={twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,twentieth:20,thirtieth:30,fortieth:40,fiftieth:50,sixtieth:60,seventieth:70,eightieth:80,ninetieth:90};
+const KO_SMALL={'영':0,'공':0,'일':1,'이':2,'삼':3,'사':4,'오':5,'육':6,'칠':7,'팔':8,'구':9,'하나':1,'한':1,'첫':1,'둘':2,'두':2,'셋':3,'세':3,'넷':4,'네':4,'다섯':5,'여섯':6,'일곱':7,'여덟':8,'아홉':9};
+const KO_TENS={'열':10,'스물':20,'스무':20,'서른':30,'마흔':40,'쉰':50,'예순':60,'일흔':70,'여든':80,'아흔':90};
+const EN_WORD_PATTERN=new RegExp('\\b(?:(?:'+Object.keys(EN_TENS).join('|')+')(?:[- ](?:'+Object.keys(EN_NUMBERS).filter(k=>EN_NUMBERS[k]>0&&EN_NUMBERS[k]<10).join('|')+'))?|'+Object.keys(EN_NUMBERS).sort((a,b)=>b.length-a.length).join('|')+')\\b','gi');
+function spelledNumberValues(value){
+    const text=outsideLiterals(value),out=[];
+    for(const m of text.matchAll(EN_WORD_PATTERN)){
+        out.push(String(m[0].toLowerCase().split(/[- ]+/).reduce((n,w)=>n+(EN_NUMBERS[w]??EN_TENS[w]??0),0)));
+    }
+    const ko=/(?<![가-힣])((?:열|스물|스무|서른|마흔|쉰|예순|일흔|여든|아흔)(?:[ \t]*(?:하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉))?|하나|한|첫|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|[영공일이삼사오육칠팔구십백천만]+)(?=[ \t]*(?:번째|번\s*째|살|세|명|개|번|년|개월|달|주|일|시간|시|분|초|층|장|마리|권|차례|회|가지|미터|센티미터|킬로미터|킬로그램|퍼센트))/gu;
+    for(const m of text.matchAll(ko)){
+        const word=m[1].replace(/[ \t]+/g,'');
+        let n=KO_SMALL[word]??KO_TENS[word];
+        if(n===undefined){
+            const ten=Object.keys(KO_TENS).find(k=>word.startsWith(k));
+            if(ten&&Object.hasOwn(KO_SMALL,word.slice(ten.length)))n=KO_TENS[ten]+KO_SMALL[word.slice(ten.length)];
+            else if(/^[영공일이삼사오육칠팔구십백천만]+$/u.test(word)){
+                let total=0,part=0,digit=0,lastUnit=Infinity,ok=true;
+                for(const ch of word){
+                    if(Object.hasOwn(KO_SMALL,ch)){if(digit!==0){ok=false;break;}digit=KO_SMALL[ch];continue;}
+                    const unit={'십':10,'백':100,'천':1000,'만':10000}[ch];
+                    if(unit===10000){total+=(part+digit||1)*unit;part=0;digit=0;lastUnit=Infinity;continue;}
+                    if(unit>=lastUnit){ok=false;break;}
+                    part+=(digit||1)*unit;digit=0;lastUnit=unit;
+                }
+                if(ok)n=total+part+digit;
+            }
+        }
+        if(Number.isSafeInteger(n))out.push(String(n));
+    }
+    return out;
+}
+function unmatchedValues(left,right){
+    const remaining=[...right],missing=[];
+    for(const value of left){const index=remaining.indexOf(value);if(index>=0)remaining.splice(index,1);else missing.push(value);}
+    return [missing,remaining];
+}
+export function readingNumberDifferences(source,output){
+    const [missing,extra]=unmatchedValues(numericLines(source).flat(),numericLines(output).flat());
+    const [stillMissing]=unmatchedValues(missing,spelledNumberValues(output));
+    const [stillExtra]=unmatchedValues(extra,spelledNumberValues(source));
+    return {missing:stillMissing,extra:stillExtra};
+}
+export function untranslatedPeopleOutput(source,output,targetLanguage='ko'){
+    const original=outsideLiterals(source).trim(),result=outsideLiterals(output).trim();
+    const scripts={ko:/\p{Script=Hangul}/gu,ja:/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu,zh:/\p{Script=Han}/gu,ru:/\p{Script=Cyrillic}/gu,th:/\p{Script=Thai}/gu};
+    const script=scripts[String(targetLanguage).toLowerCase().split('-')[0]];
+    const sourceLetters=original.match(/\p{L}/gu)?.length??0;
+    const resultLetters=result.match(/\p{L}/gu)?.length??0;
+    if(!script||sourceLetters<20||resultLetters<20)return false;
+    const before=original.match(script)?.length??0,after=result.match(script)?.length??0;
+    return before/sourceLetters<0.1&&after===0;
+}
+
 export function readingContentDifferences(source,output){
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     const differences=[];
     if(!same(immutableTokens(source).sort(),immutableTokens(output).sort()))differences.push('protected-tokens');
-    if(!same(numericLines(source).flat().sort(),numericLines(output).flat().sort()))differences.push('numbers');
+    const numbers=readingNumberDifferences(source,output);
+    // One-sided differences can be ordinary number spelling, not proof of
+    // factual change. Keep the strict check for original writes only.
+    if(numbers.missing.length&&numbers.extra.length)differences.push('numbers');
     if(/[\p{L}]/u.test(outsideLiterals(source))&&!/[\p{L}]/u.test(outsideLiterals(output)))differences.push('missing-text');
     return differences;
 }
 
 
-function needsReadingRepair(source,text,verification){
-    // Cosmetic punctuation or harmless wrapping changes do not justify
-    // another paid request for a read-only translation. Reflection is strict.
-    return verification.issues.some(issue=>['protected-anchors','output-wrapper','empty'].includes(issue))
-        || readingContentDifferences(source,text).length>0;
+// Retain only top-level string fields with their original IDs; recover
+// complete values and a decodable partial string from a truncated JSON tail.
+export function parsePeopleFieldResponse(answer){
+    const raw=String(typeof answer==='string'?answer:answer?.text??'').trim();
+    const text=raw.replace(/^\x60\x60\x60(?:json)?[ \t]*\r?\n/i,'').replace(/\r?\n\x60\x60\x60$/,'').trim();
+    const values=new Map(),partial=new Set(),duplicates=new Set();
+    if(!text.startsWith('{'))return {values,partial};
+    let at=1;
+    const skip=()=>{while(at<text.length&&/\s/u.test(text[at]))at++;};
+    const stringAt=()=>{
+        if(text[at]!=='"')return null;
+        const start=at++;
+        while(at<text.length){
+            const ch=text[at++];
+            if(ch==='\\'){if(at<text.length)at++;else break;continue;}
+            if(ch==='"'){try{return {value:JSON.parse(text.slice(start,at)),complete:true};}catch{return null;}}
+        }
+        for(let end=text.length;end>Math.max(start+1,text.length-8);end--){
+            try{return {value:JSON.parse(text.slice(start,end)+'"'),complete:false};}catch{}
+        }
+        return null;
+    };
+    while(at<text.length){
+        skip();if(text[at]==='}')break;
+        const key=stringAt();if(!key?.complete)break;
+        skip();if(text[at++]!==':')break;skip();
+        const value=stringAt();if(!value)break;
+        if(values.has(key.value)){values.delete(key.value);partial.delete(key.value);duplicates.add(key.value);}
+        else if(!duplicates.has(key.value)){values.set(key.value,value.value);if(!value.complete)partial.add(key.value);}
+        if(!value.complete)break;
+        skip();if(text[at++]!==',')break;
+    }
+    return {values,partial};
 }
 
 export function buildPeopleFieldBatchPrompt(entries,{targetLanguage='ko',additionalInstructions='',plans}={}){
     const source=Object.fromEntries(entries.map(({key,source})=>[key,plans.get(key)?.promptSource??source]));
     const hints=entries.map(({key})=>key+': '+peopleFieldGuidance(key)).filter(line=>!line.endsWith(': ')).join('\n');
-    const protections=[hints?'Keep these fields independent. Field context:\n'+hints:'', [...plans.values()].some(plan=>plan.anchors.length)?LORE_ANCHOR_RULE:''].filter(Boolean).join('\n\n');
+    const protections=[hints?'Translate every requested field in full, including long descriptions. Never copy a foreign-language field unchanged merely because another field is dialogue. Text already in the target language may remain. Keep these fields independent. Field context:\n'+hints:'', [...plans.values()].some(plan=>plan.anchors.length)?LORE_ANCHOR_RULE:''].filter(Boolean).join('\n\n');
     return buildLoreTranslationPrompt({source:JSON.stringify(source),targetLanguage,additionalInstructions,protectedRules:protections,outputMode:'json'});
 }
 
@@ -574,19 +670,14 @@ export function buildPeopleFieldBatchPrompt(entries,{targetLanguage='ko',additio
 // On malformed/partial output, repair just missing/damaged fields, at most
 // one retry batch. A transport failure never fans out into per-field calls.
 export async function translatePeopleFieldBatch(entries,{
-    targetLanguage='ko',additionalInstructions='',maxCombinedChars=7372,
+    targetLanguage='ko',additionalInstructions='',
     request,fallback,onResult=()=>{},onFailure=()=>{},signal,
 }={}){
     const active=entries.filter(({key,source})=>typeof key==='string'&&typeof source==='string'&&source.trim());
     const guard=()=>{if(signal?.aborted)throw new Error('error.cancelled');};
     const plans=new Map(active.map(({key,source})=>[key,prepareLoreTranslation(source)]));
-    const groups=[];let group=[],size=2;
-    for(const entry of active){
-        const cost=JSON.stringify({[entry.key]:plans.get(entry.key).promptSource}).length;
-        if(group.length&&size+cost>maxCombinedChars){groups.push(group);group=[];size=2;}
-        group.push(entry);size+=cost;
-    }
-    if(group.length)groups.push(group);
+    // Do not guess the provider's token ceiling from source characters.
+    // The complete requested sheet goes in one initial request.
     const failed=[];
     let completed=0;
     const success=async(entry,text,review=[])=>{guard();await onResult(entry.key,text,review);completed++;};
@@ -615,23 +706,22 @@ export async function translatePeopleFieldBatch(entries,{
             }else for(const entry of items)await failure(entry,error);
             return;
         }
-        let parsed;
-        try{parsed=JSON.parse(String(answer).trim());}catch{parsed=null;}
-        if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))parsed=null;
+        const parsed=parsePeopleFieldResponse(answer);
         const invalid=[];
         for(const entry of items){
             const {key,source}=entry;
-            const value=parsed&&Object.hasOwn(parsed,key)?parsed[key]:null;
+            const value=parsed.values.get(key);
             if(typeof value!=='string'||!value.trim()){invalid.push(entry);continue;}
             const {text,verification}=finalizeLoreTranslation(source,value,'content',plans.get(key));
-            if(!text.trim()||needsReadingRepair(source,text,verification)){invalid.push(entry);continue;}
-            await success(entry,text,verification.issues);
+            if(!text.trim()||untranslatedPeopleOutput(source,text,targetLanguage)){invalid.push(entry);continue;}
+            // Reading-only validation is advisory, never a paid retry gate.
+            await success(entry,text,[...verification.issues,...(parsed.partial.has(key)?['truncated']:[])]);
         }
         if(invalid.length){
             if(allowRetry)await process(invalid,false);
-            else for(const entry of invalid)await failure(entry,new Error('error.structure'));
+            else for(const entry of invalid)await failure(entry,new Error('error.translation'));
         }
     }
-    for(const items of groups)await process(items);
+    if(active.length)await process(active);
     return {completed,failed};
 }
