@@ -1,4 +1,6 @@
 import * as core from './people-core.mjs';
+import { multiAvatarTarget, readAvatarLibrary, representativeImage } from './multi-avatar.mjs';
+import { buildLoreTranslationPrompt } from './people-translation.mjs';
 const words={
  'switchToCharacters':['캐릭터 목록으로 전환','Switch to characters'],'switchToPersonas':['페르소나 목록으로 전환','Switch to personas'],
  'searchPersona':['페르소나 검색','Search personas'],'emptyPersona':['등록된 페르소나가 없습니다.','No personas.'],'emptyPersonaSearch':['검색 결과가 없습니다.','No matching personas.'],'manage':['관리','Manage'],'char':['캐릭터 관리','Character management'],'persona':['페르소나 관리','Persona management'],
@@ -11,6 +13,16 @@ const words={
  'error.closeChat':['채팅을 닫은 뒤 삭제해 주세요.','Close the active chat before deleting.'],
  'error.unavailable':['현재 실리태번 버전에서 지원하지 않는 기능입니다.','Unavailable in this SillyTavern version.'],
  'name':['이름','Name'],'title':['제목','Title'],'photo':['사진 변경','Change portrait'],'additional':['추가 설정','More settings'],
+ 'avatarImages':['추가 이미지','Additional images'],'avatarOriginal':['원본 이미지','Original image'],
+ 'avatarRepresentative':['대표 이미지','Representative image'],'avatarSetRepresentative':['대표 이미지로 지정','Set representative image'],
+ 'avatarAdd':['이미지 추가','Add image'],'avatarDelete':['이미지 삭제','Delete image'],'avatarRandom':['새 채팅마다 랜덤 이미지','Random image for new chats'],
+ 'avatarRandomHelp':['새 채팅을 만들 때 원본과 추가 이미지 중 하나를 무작위로 골라 해당 채팅에 고정합니다. 기존 채팅의 이미지는 변경하지 않습니다.','New chats randomly choose an original or additional image and keep it for that chat. Existing chats are not changed.'],
+ 'avatarLibraryHelp':['대표 이미지는 폴리오와 실리태번 목록에 함께 적용됩니다. 채팅방별 이미지 지정은 멀티 아바타의 채팅 화면에서 할 수 있습니다.','Representative images appear in Folio and SillyTavern lists. Per-chat images are managed in Multi Avatar within a chat.'],
+ 'avatarLoadFailed':['이미지 목록을 불러오지 못했습니다.','Could not load images.'],'avatarMissing':['이미지를 불러오지 못했습니다.','Image could not be loaded.'],
+ 'avatarRetry':['다시 불러오기','Reload images'],'avatarChanged':['이미지가 변경되었습니다.','Images updated.'],
+ 'error.avatarData':['멀티 아바타 이미지 정보가 올바르지 않습니다.','Invalid Multi Avatar image data.'],
+ 'error.avatarOperation':['멀티 아바타 이미지 관리에 실패했습니다.','Multi Avatar image operation failed.'],
+ 'error.avatarRenamed':['대상의 이름이 변경되었습니다. 관리창을 다시 열어 주세요.','This target was renamed. Reopen the management window.'],
  'description':['캐릭터 설명','Character description'],'personaDescription':['페르소나 설명','Persona description'],
  'first_mes':['첫 번째 메시지','First message'],'alternate_greetings':['대체 첫 번째 메시지','Alternate greetings'],
  'personality':['성격','Personality'],'scenario':['시나리오','Scenario'],'mes_example':['대화 예시','Dialogue examples'],
@@ -24,6 +36,11 @@ const words={
  'translating':['번역 중…','translation in progress…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
  'stale':['원문이 변경됐어. 다시 번역해 주세요.','Original changed. Translate again.'],
  'pending':['원문에 미반영된 번역문','Translation not yet applied to original'],
+ 'translationReview':['검토 필요 · 원문 형식 또는 내용 확인','Review required · check original format or content'],
+ 'translationReviewDone':['번역 완료 (일부 검토 필요)','translation complete (review needed)'],
+ 'translationUnsaved':['번역문은 표시했지만 저장하지 못했습니다. 저장 버튼으로 다시 시도할 수 있습니다.','Translation is displayed but could not be saved. Use Save to retry.'],
+ 'translationSaveWarning':['번역 완료 (저장 확인 필요)','translation complete (save needed)'],
+ 'error.review':['원문 반영 전 번역문을 재번역하거나 원문과 비교해 주세요.','Retranslate or compare with the original before applying changes.'],
  'syncFailed':['원문은 저장됐지만 번역 동기화에 실패했습니다.','Original saved; translation sync failed.'],
  'discard':['저장되지 않은 수정 내용을 버릴까요?','Discard unsaved edits?'],
  'replaceTranslation':['편집한 번역문을 새 번역으로 교체할까요?','Replace the edited translation?'],
@@ -44,7 +61,7 @@ const words={
  'translationHelpAuto':['관리창 열 때 자동 번역: 번역문이 없는 항목도 자동으로 번역합니다. 꺼져 있어도 번역 버튼을 누르면 번역할 수 있습니다.','Translate missing text on open: automatically translate missing text. The Translation button always works manually.'],
  'translationHelpForward':['원문 변경 시 재번역: 기존 번역문이 있으면 원문에서 바뀐 부분만 다시 번역합니다.','Retranslate when original changes: update only the changed portions of existing translations.'],
  'translationHelpSync':['번역 수정 시 원문 자동 반영: 번역문의 변경 부분만 원문에 반영합니다. 해제하면 번역문만 저장하며 필요할 때 수동으로 반영할 수 있습니다.','Apply translation edits automatically: reflect only changed portions. When disabled, save translation edits separately until manually applied.'],
- 'prompt':['번역 프롬프트','Translation prompt'],'promptHelp':['문체와 용어에 대한 추가 지침입니다. 기본 번역 및 형식 보호 규칙은 항상 적용됩니다.','Additional style and terminology instructions. Built-in translation and structure protection rules always apply.'],'resetPrompt':['기본 프롬프트 복원','Restore default prompt'],'tokens':['AI 출력 토큰','AI output tokens'],
+ 'prompt':['번역 프롬프트','Translation prompt'],'promptPreview':['전체 요청 규칙 보기','View full request rules'],'promptPreviewHelp':['실제 요청에는 아래 공통 규칙 외에 원문과 항목별 보호 토큰, 역번역 시 변경 문맥이 추가됩니다.','Actual requests also include the source, per-field protected tokens and reflection context when applicable.'],'promptHelp':['문체와 용어에 대한 추가 지침입니다. 기본 번역 및 형식 보호 규칙은 항상 적용됩니다.','Additional style and terminology instructions. Built-in translation and structure protection rules always apply.'],'resetPrompt':['기본 프롬프트 복원','Restore default prompt'],'tokens':['AI 출력 토큰','AI output tokens'],
  'provider':['번역 방식','Translation provider'],'google':['구글 번역','Google Translate'],'profile':['AI 연결 프로필','AI connection profile'],
  'source':['원문 언어','Source language'],'target':['번역 언어','Translation language'],'chooseProfile':['연결 프로필 선택','Choose connection profile'],
  'personaSettings':['페르소나 설정','Persona settings'],'persona_show_notifications':['페르소나 전환 시 알림 표시','Notify on persona change'],
@@ -107,6 +124,7 @@ const copy=v=>structuredClone(v);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const positionOptions=()=>[[0,pt('inPrompt')],[2,pt('topAN')],[3,pt('bottomAN')],[4,pt('atDepth')],[9,pt('notInPrompt')]];
 let current=null;
+export function peopleAvatarChanged(payload){current?.avatarChanged?.(payload);}
 const peopleSettingsSync=new WeakMap();
 export function syncPeopleSettings(container){peopleSettingsSync.get(container)?.();}
 function settingHelp(name,paragraphs){
@@ -114,7 +132,28 @@ function settingHelp(name,paragraphs){
     summary.append(icon('circle-info'));summary.title=name;summary.setAttribute('aria-label',name);
     const body=el('div','folio-people-setting-help-body');
     for(const paragraph of paragraphs)body.append(el('p','',paragraph));
-    details.append(summary,body);return details;
+    details.append(summary,body);
+    return details;
+}
+// In-flow help panels keep the info icon and any reset button anchored
+// on the original title row, even when the help wraps on narrow screens.
+let settingsHelpSequence=0;
+function settingTitle(title,helpName,paragraphs,trailing=null){
+    const group=el('div','folio-people-setting-title-group');
+    const heading=el('div','folio-people-setting-heading');
+    const helpBody=el('div','folio-people-setting-help-body');
+    helpBody.id='folio-setting-help-'+(++settingsHelpSequence);helpBody.hidden=true;
+    for(const paragraph of paragraphs)helpBody.append(el('p','',paragraph));
+    const info=iconButton(helpName,'circle-info',()=>{
+        helpBody.hidden=!helpBody.hidden;
+        info.setAttribute('aria-expanded',String(!helpBody.hidden));
+    },'folio-people-setting-info');
+    info.setAttribute('aria-controls',helpBody.id);
+    info.setAttribute('aria-expanded','false');
+    heading.append(el('strong','',title),info);
+    if(trailing)heading.append(trailing);
+    group.append(heading,helpBody);
+    return group;
 }
 export function closePeopleEditor(force=false){
     if(!current)return true;
@@ -142,7 +181,7 @@ export function installPeopleSettings(container){
         input.addEventListener('change',()=>update(key,input.checked));return l;
     }
     const group=el('div','folio-people-auto-settings');
-    const autoHeader=el('div','folio-people-setting-heading');autoHeader.append(el('strong','',pt('autoSettings')),settingHelp(pt('translationHelpLabel'),['translationHelpShow','translationHelpAuto','translationHelpForward','translationHelpSync'].map(pt)));
+    const autoHeader=settingTitle(pt('autoSettings'),pt('translationHelpLabel'),['translationHelpShow','translationHelpAuto','translationHelpForward','translationHelpSync'].map(pt));
     group.append(autoHeader,...['show','auto','forward','sync'].map(check));body.append(group);
     function dropdown(key,options){
         const s=select(options,settings()[key]);s.dataset.folioTranslation=key;fields.set(key,s);
@@ -162,10 +201,20 @@ export function installPeopleSettings(container){
     const promptInput=el('textarea','text_pole folio-people-prompt-input');promptInput.rows=4;promptInput.value=settings().prompt;promptInput.dataset.folioTranslation='prompt';fields.set('prompt',promptInput);promptInput.setAttribute('aria-label',pt('prompt'));
     promptInput.addEventListener('change',()=>update('prompt',promptInput.value));
     const promptArea=el('div','folio-people-prompt-setting');
-    const promptHeader=el('div','folio-people-setting-heading');
     const reset=iconButton(pt('resetPrompt'),'rotate-left',()=>{promptInput.value=core.DEFAULT_PEOPLE_STYLE;update('prompt',promptInput.value);},'folio-people-icon');
-    promptHeader.append(el('strong','',pt('prompt')),settingHelp(pt('prompt'),[pt('promptHelp')]),reset);
-    promptArea.append(promptHeader,promptInput);
+    const promptHeader=settingTitle(pt('prompt'),pt('prompt'),[pt('promptHelp')],reset);
+    const [preview,previewBody]=disclosure(pt('promptPreview'));
+    preview.classList.add('folio-people-prompt-preview');
+    const previewText=el('textarea','text_pole folio-people-prompt-input');previewText.rows=8;previewText.readOnly=true;previewText.setAttribute('aria-label',pt('promptPreview'));
+    previewBody.append(el('p','folio-people-settings-help',pt('promptPreviewHelp')),previewText);
+    function refreshPreview(){
+        if(preview.open)previewText.value=buildLoreTranslationPrompt({source:'[SOURCE TEXT]',targetLanguage:settings().target,field:'content',additionalInstructions:promptInput.value,protectedRules:'[Per-field protected tokens and structure instructions]'});
+    }
+    preview.addEventListener('toggle',refreshPreview);
+    promptInput.addEventListener('input',refreshPreview);
+    fields.get('target').addEventListener('change',refreshPreview);
+    reset.addEventListener('click',refreshPreview);
+    promptArea.append(promptHeader,promptInput,preview);
     body.append(tokenLabel,promptArea);
     function profiles(){
         profile.replaceChildren();
@@ -215,41 +264,167 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     status.setAttribute('role','status');
     let closed=false,busy=false,initial=null,translationFile=null,mode=core.translationSettings().show?'translated':'original';
     let controller=new AbortController(),editors=new Map(),nameInput=null,nameDisplay=null,nameEditor=null,tagSelection=[],dirtyTags=false,sub=null,menu=null;
-    let explicitTranslationMode=false,translationJob=null,progressToast=null;
+    let explicitTranslationMode=false,translationJob=null,progressToast=null,translationNeedsReview=false,translationUnsaved=false,persistedTranslationFile=null;
+    let avatarTarget=null,avatarState=null,avatarButton=null,avatarContent=null,avatarRevision=0,avatarInvalidated=false,avatarPending=false,avatarLoadError=false,originalBust='';
+    const nativeOriginal=()=>kind==='char'?'/characters/'+encodeURIComponent(id):core.personaPortrait(id);
+    const bustOriginal=url=>url+originalBust;
+    function displayAvatarLibrary(){
+        if(closed||!avatarButton)return;
+        avatarButton.disabled=avatarInvalidated||busy;
+        const count=avatarState?.files.length;
+        avatarButton.querySelector('.folio-avatar-count').textContent=count===undefined?'':String(count);
+        if(portrait&&avatarState){
+            const url=avatarState.list?representativeImage(avatarState):bustOriginal(avatarState.original);
+            if(portrait.getAttribute('src')!==url)portrait.src=url;
+        }
+        if(avatarContent?.isConnected)paintAvatarLibrary(avatarContent);
+    }
+    async function syncAvatarLibrary(){
+        if(closed||avatarInvalidated||!avatarTarget)return false;
+        const target=multiAvatarTarget(kind,id),revision=++avatarRevision;
+        avatarPending=false;
+        if(!target||target.api!==avatarTarget.api||target.key!==avatarTarget.key){
+            avatarLoadError=true;avatarState=null;displayAvatarLibrary();return false;
+        }
+        try{
+            const state=await readAvatarLibrary(target);
+            if(closed||avatarInvalidated||revision!==avatarRevision)return false;
+            avatarState=state;avatarLoadError=false;displayAvatarLibrary();return true;
+        }catch(error){
+            if(closed||revision!==avatarRevision)return false;
+            avatarLoadError=true;
+            debug('people.avatar.load.failed',{kind},'warning');
+            displayAvatarLibrary();return false;
+        }
+    }
+    function handleAvatarChanged(payload){
+        if(!avatarTarget||closed)return;
+        if(payload.previousKey===avatarTarget.key&&payload.key!==avatarTarget.key){
+            avatarRevision++;avatarInvalidated=true;avatarState=null;avatarLoadError=true;
+            displayAvatarLibrary();markError(new Error('error.avatarRenamed'));return;
+        }
+        if(payload.key!==avatarTarget.key||avatarInvalidated)return;
+        avatarRevision++;
+        if(busy){avatarPending=true;return;}
+        void syncAvatarLibrary();
+    }
+    async function avatarAction(action){
+        if(closed||busy||avatarInvalidated||!avatarState||avatarLoadError)return;
+        const target=multiAvatarTarget(kind,id);
+        if(!target||target.api!==avatarTarget?.api||target.key!==avatarTarget.key){
+            markError(new Error('error.avatarOperation'));return;
+        }
+        // pickAndAdd must be invoked inside the actual click gesture. Multi
+        // Avatar serializes its own mutations; do not wait on Folio's lock.
+        const ok=await run(async()=>{
+            try{await action(target.api,target.key);}
+            catch{throw new Error('error.avatarOperation');}
+            if(closed||avatarInvalidated)return;
+            if(!await syncAvatarLibrary())throw new Error('avatarLoadFailed');
+            refresh();
+        },{direct:true});
+        if(!ok&&!closed&&!avatarInvalidated)void syncAvatarLibrary();
+    }
+    function paintAvatarLibrary(content){
+        if(!content?.isConnected||closed)return;
+        content.replaceChildren();
+        if(avatarInvalidated){
+            content.append(el('p','folio-people-hint',pt('error.avatarRenamed')));return;
+        }
+        if(avatarLoadError||!avatarState){
+            content.append(el('p','folio-people-hint',pt(avatarLoadError?'avatarLoadFailed':'loading')));
+            if(avatarLoadError)content.append(iconButton(pt('avatarRetry'),'arrows-rotate',()=>void syncAvatarLibrary(),'folio-people-secondary',true));
+            return;
+        }
+        const state=avatarState;
+        const head=el('div','folio-avatar-library-heading');
+        head.append(el('strong','',pt('avatarRepresentative')),settingHelp(pt('avatarImages'),[pt('avatarLibraryHelp')]));
+        head.append(iconButton(pt('avatarAdd'),'plus',()=>void avatarAction((api,key)=>api.pickAndAdd(key)),'folio-people-secondary folio-avatar-add',true));
+        const grid=el('div','folio-avatar-grid');
+        const entries=[{file:null,url:bustOriginal(state.original)},...state.files];
+        for(const [i,item]of entries.entries()){
+            const selected=state.list===item.file;
+            const title=i===0?pt('avatarOriginal'):pt('avatarImages')+' '+i;
+            const tile=el('div','folio-avatar-tile');
+            tile.classList.toggle('is-selected',selected);
+            const choose=button('',()=>{if(!selected)void avatarAction((api,key)=>api.setListImage(key,item.file));},'folio-avatar-select');
+            choose.setAttribute('aria-label',pt('avatarSetRepresentative')+': '+title);
+            choose.setAttribute('aria-pressed',String(selected));
+            choose.title=title;
+            const image=el('img');image.alt=title;image.loading='lazy';image.decoding='async';image.src=item.url;
+            const missing=el('span','folio-avatar-missing',pt('avatarMissing'));missing.hidden=true;
+            image.addEventListener('error',()=>{image.hidden=true;missing.hidden=false;},{once:true});
+            const badge=el('span','folio-avatar-star');badge.append(icon('star'));badge.setAttribute('aria-hidden','true');
+            choose.append(image,missing,badge);
+            const foot=el('div','folio-avatar-tile-foot');foot.append(el('span','',title));
+            if(item.file!==null){
+                // Keep Multi Avatar's native confirmation and ownership cleanup.
+                foot.append(iconButton(pt('avatarDelete')+': '+title,'trash-can',()=>void avatarAction((api,key)=>api.deleteImage(key,item.file)),'folio-people-icon folio-avatar-delete'));
+            }
+            tile.append(choose,foot);grid.append(tile);
+        }
+        const randomRow=el('div','folio-avatar-random-row');
+        const random=el('input');random.type='checkbox';random.checked=state.random;random.disabled=state.files.length===0;
+        const randomLabel=el('label','checkbox_label');randomLabel.append(random,el('span','',pt('avatarRandom')));
+        random.addEventListener('change',()=>{
+            const checked=random.checked;random.checked=state.random;
+            void avatarAction((api,key)=>api.setRandom(key,checked));
+        });
+        randomRow.append(randomLabel,settingHelp(pt('avatarRandom'),[pt('avatarRandomHelp')]));
+        content.append(head,grid,randomRow);
+    }
+    function openAvatarLibrary(){
+        void openSub(pt('avatarImages'),async content=>{
+            avatarContent=content;paintAvatarLibrary(content);
+            await syncAvatarLibrary();
+        },{restore:()=>{avatarContent=null;}});
+    }
     const sheet=()=>pt(kind==='char'?'characterSheet':'personaSheet');
     function clearProgressToast(){
-        if(progressToast)try{globalThis.toastr?.remove?.(progressToast);}catch{}
-        progressToast=null;
+        const handle=progressToast;progressToast=null;
+        if(!handle)return;
+        try{
+            if(typeof globalThis.toastr?.clear==='function')globalThis.toastr.clear(handle,{force:true});
+            else if(typeof handle.hide==='function'){handle.stop?.(true,true);handle.hide();globalThis.toastr?.remove?.(handle);}
+            else globalThis.toastr?.remove?.(handle);
+        }catch{}
+        // toastr 2.1.3 remove() ignores a still-visible toast. Remove only
+        // this job's element if the host clear animation did not do so.
+        const node=handle instanceof Element?handle:handle[0];
+        if(node?.isConnected){try{handle.stop?.(true,true);handle.hide?.();globalThis.toastr?.remove?.(handle);}catch{}if(node.isConnected)node.remove();}
+
     }
     function beginTranslation(type='translate'){
         if(translationJob)return;
-        translationJob=type;
+        translationJob=type;translationNeedsReview=false;
         const message=sheet()+' '+pt(type==='reflect'?'reflecting':'translating');
         setStatus(message);syncNativeToasts();
-        try{progressToast=globalThis.toastr?.info?.(message,'Folio',{timeOut:0,extendedTimeOut:0,tapToDismiss:false});syncNativeToasts();}catch{}
+        try{progressToast=globalThis.toastr?.info?.(message,'Folio',{timeOut:0,extendedTimeOut:0,tapToDismiss:false,closeOnHover:false,progressBar:false,hideDuration:0,preventDuplicates:false});syncNativeToasts();}catch{}
     }
     function finishTranslation(ok,error){
         if(!translationJob)return;
         const type=translationJob;translationJob=null;clearProgressToast();
         if(closed)return;
-        const key=type==='reflect'?(ok?'reflectionDone':'reflectionFailed'):(ok?'translationDone':'translationFailed');
+        const warning=ok&&(translationNeedsReview||translationUnsaved);
+        const key=type==='reflect'?(ok?'reflectionDone':'reflectionFailed'):(ok?(translationUnsaved?'translationSaveWarning':translationNeedsReview?'translationReviewDone':'translationDone'):'translationFailed');
         const message=sheet()+' '+pt(key)+(ok||!error?'':': '+safeError(error));
         syncNativeToasts();
-        try{globalThis.toastr?.[ok?'success':'error']?.(message,'Folio',{timeOut:ok?2200:5000});syncNativeToasts();}catch{}
+        try{globalThis.toastr?.[ok?(warning?'warning':'success'):'error']?.(message,'Folio',{timeOut:ok&&!warning?2200:5000,escapeHtml:true});syncNativeToasts();}catch{}
+        if(translationUnsaved)setStatus(pt('translationUnsaved'),true);
     }
     const focused=document.activeElement;
     const setStatus=(message,error=false)=>{if(closed)return;for(const node of [status,sub?.status].filter(Boolean)){node.textContent=message;node.classList.toggle('is-error',error);}};
     const markError=error=>{setStatus(safeError(error),true);debug('people.operation.failed',{kind},'warning');};
-    const isDirty=()=>[...editors.values()].some(f=>f.input.value!==f.baseline)||!!(nameInput&&initial&&nameInput.value!==initial.name)||dirtyTags;
+    const isDirty=()=>[...editors.values()].some(f=>f.input.value!==f.baseline)||!!(nameInput&&initial&&nameInput.value!==initial.name)||dirtyTags||translationUnsaved;
     const close=force=>{
         if(closed)return true;
         if(!force&&(busy||(isDirty()&&!window.confirm(pt('discard')))))return false;
-        closed=true;controller.abort();clearProgressToast();closeSub(true);removeViewportListeners();if(overlay.open)overlay.close();syncNativeToasts();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
+        closed=true;avatarRevision++;controller.abort();clearProgressToast();closeSub(true);removeViewportListeners();if(overlay.open)overlay.close();syncNativeToasts();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
         return true;
     };
     const closeButton=iconButton(pt('close'),'xmark',()=>close(false),'folio-people-close folio-people-icon');
     header.append(heading,closeButton);panel.append(header,body,status);overlay.append(panel);document.body.append(overlay);
-    current={close};
+    current={close,avatarChanged:handleAvatarChanged};
     // Native modal top layer, like ST's own Popup. Independent of transformed
     // chat/body containers and their z-index; keyboard and resize safe.
     syncViewport();
@@ -271,25 +446,39 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     panel.focus({preventScroll:true});
     const currentSource=key=>key.startsWith('greeting:')?String(initial.alternate_greetings[Number(key.slice(9))]??''):String(initial[key]??'');
     const patchFor=(key,text)=>key.startsWith('greeting:')?{alternate_greetings:initial.alternate_greetings.map((x,i)=>i===Number(key.slice(9))?text:x)}:{[key]:text};
-    async function records(){return translationFile??=await core.loadTranslations(kind,id);}
-    async function recordField(key,record){
+    async function records(){
+        if(!translationFile){translationFile=await core.loadTranslations(kind,id);persistedTranslationFile=translationFile;}
+        return translationFile;
+    }
+    async function persistTranslation(){
+        if(!translationUnsaved)return true;
+        try{
+            translationFile=await core.writeTranslations(translationFile,persistedTranslationFile);
+            persistedTranslationFile=translationFile;translationUnsaved=false;return true;
+        }catch{
+            setStatus(pt('translationUnsaved'),true);
+            debug('people.translation.save.failed',{kind},'warning');return false;
+        }
+    }
+    async function recordField(key,record,{defer=false}={}){
         const before=await records(),next=copy(before);next.fields[key]=record;
-        translationFile=await core.writeTranslations(next,before);
+        translationFile=next;translationUnsaved=true;
+        return defer?true:persistTranslation();
     }
     function validRecord(key){
         const rec=translationFile?.fields?.[key],cfg=core.translationSettings();
         return rec&&rec.source===currentSource(key)&&rec.sourceLanguage===cfg.source&&rec.targetLanguage===cfg.target?rec:null;
     }
-    async function run(work){
+    async function run(work,{direct=false}={}){
         if(closed||busy)return false;
         busy=true;panel.setAttribute('aria-busy','true');setStatus(pt('saving'));
         // Lock user inputs during a transaction. Do not let an in-flight result
         // overwrite text typed after the transaction started.
         const controls=[...panel.querySelectorAll('button,input,textarea,select'),...(sub?[...sub.panel.querySelectorAll('button,input,textarea,select')]:[])].filter(x=>x!==closeButton);
         const states=controls.map(x=>x.disabled);controls.forEach(x=>x.disabled=true);
-        try{await core.withPersonLock(kind,id,async()=>{if(closed)throw new Error('error.cancelled');await work();});if(!closed)setStatus(pt('saved'));finishTranslation(true);return true;}
+        try{if(direct)await work();else await core.withPersonLock(kind,id,async()=>{if(closed)throw new Error('error.cancelled');await work();});if(!closed)setStatus(pt(translationUnsaved?'translationUnsaved':'saved'),translationUnsaved);finishTranslation(true);return true;}
         catch(error){markError(error);finishTranslation(false,error);return false;}
-        finally{busy=false;if(!closed){panel.removeAttribute('aria-busy');controls.forEach((x,i)=>{if(x.isConnected)x.disabled=states[i];});}}
+        finally{clearProgressToast();translationJob=null;busy=false;if(!closed){panel.removeAttribute('aria-busy');controls.forEach((x,i)=>{if(x.isConnected)x.disabled=states[i];});if(avatarPending&&!avatarInvalidated)void syncAvatarLibrary();if(avatarButton)avatarButton.disabled=avatarInvalidated;}}
     }
     async function commitSource(key,text){
         const previous=currentSource(key),record=translationFile?.fields?.[key];
@@ -301,20 +490,35 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             try{
                 if(closed)throw new Error('error.cancelled');
                 beginTranslation();
-                const translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal);
-                await recordField(key,{...record,source:text,text:translated,baseline:translated,pending:false});
+                const review=[];
+                let translated;
+                try{
+                    if(record.review?.length||core.reviewTranslation(previous,record.baseline).length)throw new Error('error.review');
+                    translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal);
+                }catch(error){
+                    if(closed||controller.signal.aborted)throw error;
+                    if(!['error.review','error.align','error.structure'].includes(error?.message))throw error;
+                    translated=await core.translateText(text,cfg.target,cfg,controller.signal,{onReview:issues=>review.push(...issues)});
+                }
+                const issues=[...new Set([...review,...core.reviewTranslation(text,translated)])];
+                if(issues.length)translationNeedsReview=true;
+                await recordField(key,{...record,source:text,text:translated,baseline:translated,pending:false,review:issues});
             }catch(error){setStatus(pt('syncFailed'),true);debug('people.translation.sync.failed',{kind},'warning');throw error;}
         }
     }
-    async function translateField(key){
+    async function translateField(key,{defer=false}={}){
         const source=currentSource(key),cfg=core.translationSettings();
         const before=await records(),existing=before.fields[key];
         if(existing?.pending&&!window.confirm(pt('replaceTranslation')))return;
         if(source.trim())beginTranslation();
-        const text=source.trim()?await core.translateText(source,cfg.target,cfg,controller.signal):source;
+        const review=[];
+        const text=source.trim()?await core.translateText(source,cfg.target,cfg,controller.signal,{onReview:issues=>review.push(...issues)}):source;
         if(closed)throw new Error('error.cancelled');
-        if(!same(await core.readPerson(kind,id),initial))throw new Error('error.conflict');
-        await recordField(key,{source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false});
+        const issues=[...new Set([...review,...core.reviewTranslation(source,text)])];
+        if(issues.length)translationNeedsReview=true;
+        // Read-only translations do not write the character or persona.
+        // The source snapshot is retained; no full-card server read per field.
+        await recordField(key,{source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues},{defer});
     }
     async function commitTranslation(key,text,force=false){
         const rec=validRecord(key),cfg=core.translationSettings();
@@ -322,13 +526,17 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const pending={...rec,text,pending:text!==rec.baseline};
         // Persist the user's edit before an API request. A failed reflection
         // never destroys either the original or the edited translation.
-        await recordField(key,pending);
+        if(!await recordField(key,pending))return;
         if(!pending.pending||(!force&&!cfg.sync))return;
+        if(rec.review?.length||core.reviewTranslation(rec.source,rec.baseline).length){
+            if(force)throw new Error('error.review');
+            setStatus(pt('translationReview'));return;
+        }
         beginTranslation('reflect');
         const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true});
         if(closed)throw new Error('error.cancelled');
         initial=await core.savePerson(kind,id,initial,patchFor(key,source));
-        await recordField(key,{...pending,source,baseline:text,pending:false});
+        await recordField(key,{...pending,source,baseline:text,pending:false,review:[]});
         refresh();
     }
     function paintField(field){
@@ -336,11 +544,13 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         field.translated=mode==='translated'&&!!record;
         field.input.value=field.translated?record.text:currentSource(field.key);
         field.baseline=field.input.value;
-        field.hint.textContent=mode==='translated'?(record?(record.pending?pt('pending'):''):stale?pt('stale'):pt('missing')):'';
+        const review=!!(record?.review?.length);
+        field.hint.textContent=mode==='translated'?(record?([...(review?[pt('translationReview')]:[]),...(record.pending?[pt('pending')]:[])].join(' / ')):stale?pt('stale'):pt('missing')):'';
+        field.hint.classList.toggle('is-review',mode==='translated'&&review);
         field.translate.hidden=mode!=='translated';
         field.translate.title=pt(record?'retranslate':'translate');
         field.translate.setAttribute('aria-label',field.translate.title);
-        field.reflect.hidden=!(field.translated&&record?.pending);
+        field.reflect.hidden=!(field.translated&&record?.pending&&!review);
         field.input.readOnly=mode==='translated'&&!record;
     }
     async function saveField(field){
@@ -355,7 +565,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             }
         });
         if(result)paintField(field);
-        else if(field.translated&&validRecord(field.key)?.text===value){field.baseline=value;field.hint.textContent=pt('pending');field.reflect.hidden=false;}
+        else if(field.translated&&validRecord(field.key)?.text===value)paintField(field);
         else if(!field.translated&&currentSource(field.key)===value)field.baseline=value;
         return result;
     }
@@ -375,6 +585,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     async function flush(){
         if(nameEditor&&!nameEditor.hidden&&!await saveName())return false;
         for(const field of editors.values())if(field.input.value!==field.baseline&&!await saveField(field))return false;
+        if(translationUnsaved)return run(async()=>{if(!await persistTranslation())throw new Error('translationUnsaved');});
         return true;
     }
     async function changeMode(next){
@@ -393,9 +604,17 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         // A single transaction and toast for all visible fields; cached
         // entries do not create a translation job or an unnecessary toast.
         await run(async()=>{
-            for(const field of fields){
-                if(closed||mode!=='translated')throw new Error('error.cancelled');
-                await translateField(field.key);paintField(field);
+            let failure=null,completed=0;
+            try{
+                for(const field of fields){
+                    if(closed||mode!=='translated')throw new Error('error.cancelled');
+                    try{await translateField(field.key,{defer:true});paintField(field);completed++;}
+                    catch(error){if(closed||controller.signal.aborted)throw error;failure??=error;}
+                }
+            }finally{if(!closed&&translationUnsaved)await persistTranslation();}
+            if(failure){
+                if(!completed)throw failure;
+                translationNeedsReview=true;
             }
         });
     }
@@ -610,12 +829,15 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
                 s.addEventListener('change',()=>{if(s.value)void changeTags([...tagSelection,s.value]);});row.append(s);
             }
         }
-        async function changeTags(next){
-            dirtyTags=true;
+        function changeTags(next){
+            if(closed||busy||avatarInvalidated)return;
             const clean=kind==='persona'?core.normalizePersonaTags(next):next;
-            if(await run(()=>kind==='persona'?core.savePersonaTags(id,tagSelection,clean):core.saveTags(id,tagSelection,clean))){
-                tagSelection=clean;dirtyTags=false;refresh();paint();
-            }else dirtyTags=false;
+            try{
+                if(kind==='persona')core.savePersonaTags(id,tagSelection,clean);
+                else core.saveTags(id,tagSelection,clean);
+                tagSelection=clean;refresh();paint();
+                setStatus(pt('saved'));
+            }catch(error){markError(error);}
         }
         paint();tagBody.append(row);if(kind==='persona')head.insertBefore(settingHelp(pt('tags'),[pt('tagHelp')]),toggle);return d;
     }
@@ -650,9 +872,20 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const top=el('div','folio-people-top'),photoWrap=el('div','folio-people-photo'),file=el('input');
         file.type='file';file.accept='image/*';file.hidden=true;
         portrait=el('img');portrait.alt='';portrait.decoding='async';
-        const img=()=>kind==='char'?'/characters/'+encodeURIComponent(id):core.personaPortrait(id);
-        portrait.src=img();photoWrap.append(portrait,file);
-        file.addEventListener('change',async()=>{const selected=file.files?.[0];if(selected&&await run(()=>core.replaceAvatar(kind,id,selected))){portrait.src=img()+'?folio='+Date.now();refresh();}file.value='';});
+        portrait.src=nativeOriginal();photoWrap.append(portrait,file);
+        portrait.addEventListener('error',()=>{
+            const original=bustOriginal(nativeOriginal());
+            if(portrait.getAttribute('src')!==original)portrait.src=original;
+        });
+        file.addEventListener('change',async()=>{
+            const selected=file.files?.[0];
+            if(selected&&await run(()=>core.replaceAvatar(kind,id,selected))){
+                originalBust='?folio='+Date.now();
+                portrait.src=bustOriginal(nativeOriginal());refresh();
+                if(avatarTarget)void syncAvatarLibrary();
+            }
+            file.value='';
+        });
         const identity=el('div','folio-people-identity');
         nameDisplay=button(initial.name,beginNameEdit,'folio-people-name-display');nameDisplay.title=pt('rename');nameDisplay.setAttribute('aria-label',pt('rename')+': '+initial.name);
         nameEditor=el('div','folio-people-name-editor');nameEditor.hidden=true;
@@ -680,7 +913,14 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         }
         // The welcome shelf is not a chat editor. Explicit persona activation
         // stays in the shelf card's context menu, not in the profile header.
+        avatarTarget=multiAvatarTarget(kind,id);
+        if(avatarTarget){
+            avatarButton=iconButton(pt('avatarImages'),'images',openAvatarLibrary,'folio-people-secondary folio-avatar-open',true);
+            avatarButton.append(el('span','folio-avatar-count'));
+            toolbar.append(avatarButton);
+        }
         toolbar.append(menu);identity.append(toolbar);top.append(photoWrap,identity);body.append(top);
+        if(avatarTarget)void syncAvatarLibrary();
         actions.append(...commonItems);
         const openLore=()=>openSub(pt('world'),content=>loreControl(content,kind==='char'?'world':'lorebook'));
         body.append(buildTags());

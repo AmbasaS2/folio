@@ -8,6 +8,7 @@ const debugSource = await readFile(new URL('../slothDebug.mjs', import.meta.url)
 const peopleCore = await readFile(new URL('../people-core.mjs', import.meta.url), 'utf8');
 const peopleUi = await readFile(new URL('../people-ui.mjs', import.meta.url), 'utf8');
 const peopleTranslation = await readFile(new URL('../people-translation.mjs', import.meta.url), 'utf8');
+const multiAvatar = await readFile(new URL('../multi-avatar.mjs', import.meta.url), 'utf8');
 const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
 const settingsHtml = await readFile(new URL('../settings.html', import.meta.url), 'utf8');
 const base = 'http://folio.test';
@@ -62,6 +63,7 @@ async function fixture({
             [modulePath.replace('index.js','people-core.mjs')]: ['text/javascript', peopleCore],
             [modulePath.replace('index.js','people-ui.mjs')]: ['text/javascript', peopleUi],
             [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
+            [modulePath.replace('index.js','multi-avatar.mjs')]: ['text/javascript', multiAvatar],
             '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){}'],
             '/scripts/world-info.js': ['text/javascript', 'export const world_names = ["World A","World B"];'],
             '/scripts/popup.js': ['text/javascript', 'export function fixToastrForDialogs(){const t=document.getElementById("toast-container");if(t)(Array.from(document.querySelectorAll("dialog[open]:not([closing])")).at(-1)??document.body).append(t);}'],
@@ -70,7 +72,7 @@ async function fixture({
             const [contentType, body] = files[url.pathname];
             return route.fulfill({ contentType, body });
         }
-        if (url.pathname.startsWith('/avatar/') || url.pathname.startsWith('/thumbnail') || url.pathname.startsWith('/User%20Avatars/') || url.pathname.startsWith('/characters/')) {
+        if (url.pathname.startsWith('/avatar/') || url.pathname.startsWith('/thumbnail') || url.pathname.startsWith('/User%20Avatars/') || url.pathname.startsWith('/characters/') || url.pathname.startsWith('/user/images/')) {
             return route.fulfill({ contentType: 'image/png', body: pixel });
         }
         return route.abort();
@@ -78,7 +80,7 @@ async function fixture({
     await page.goto(base);
     await page.evaluate(({ count, settings, defer, settingsHtml, files }) => {
         const stats = { requests: [], saves: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], remoteRenames: [], observers: [], notices: [] };
-        const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED','CHARACTER_EDITED','PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED'];
+        const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED','CHARACTER_EDITED','PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED','multi_avatar_changed'];
         const bindings = new Map(eventNames.map(name => [name, new Set()]));
         const characters = Array.from({ length: count }, (_, i) => ({
             avatar: 'char' + i + '.png', name: 'Character ' + i, date_last_chat: 1700000000 + i, chat: 'char' + i + ' Chat 1',
@@ -224,6 +226,7 @@ async function fixture({
             }
             if(path==='/api/files/verify')return json(Object.fromEntries(body.urls.map(url=>[url,Object.hasOwn(host.translationFiles,url)])));
             if(path==='/api/files/upload'){
+                if(host.failTranslationSave)return Promise.resolve({ok:false,status:500});
                 const url='/user/files/'+body.name;host.translationFiles[url]=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body.data),x=>x.charCodeAt(0))));return json({path:url});
             }
             if(String(path).startsWith('/user/files/folio-people-'))return json(host.translationFiles[path]);
@@ -2290,7 +2293,7 @@ test('translation toggle translates missing persona text, reuses verified disk c
         await dialog.locator('.folio-people-position-heading').click();
         await page.waitForFunction(()=>Object.entries(host.translationFiles).some(([k,v])=>!k.endsWith('-previous.json')&&v.fields.description?.pending));
         assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].description),'Bob original');
-        assert.ok(await page.evaluate(()=>Object.keys(host.translationFiles).some(k=>k.endsWith('-previous.json'))));
+        assert.ok(await page.evaluate(()=>Object.values(host.translationFiles).some(v=>v.previous?.description?.text==='KO Bob original')));
         assert.equal(await page.evaluate(()=>Object.values(host.ctx.extensionSettings.characterFolio.peopleTranslation??{}).includes('Edited translation')),false);
         await dialog.getByRole('button',{name:'Close',exact:true}).click();
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
@@ -2372,7 +2375,9 @@ test('persona tags persist by avatar, deduplicate and filter independently of na
         await dialog.locator('.folio-people-tag-toggle').click();
         await input.fill('Fantasy');
         await input.press('Enter');
-        await page.waitForFunction(()=>host.persisted.characterFolio.personaTags?.['persona-b.png']?.includes('Fantasy'));
+        await page.waitForFunction(()=>host.ctx.extensionSettings.characterFolio.personaTags?.['persona-b.png']?.includes('Fantasy'));
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/settings/get').length,0);
+        await page.evaluate(()=>host.saveSettings());
         await dialog.getByRole('button',{name:'Remove: Fantasy',exact:true}).waitFor();
         assert.deepEqual(await page.evaluate(()=>host.ctx.tagMap),native);
         await dialog.locator('input[aria-label="Add tag"]').fill('fantasy');
@@ -2391,13 +2396,15 @@ test('persona tags persist by avatar, deduplicate and filter independently of na
         assert.deepEqual(await f.cards(),['persona-b.png']);
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
         await dialog.getByRole('button',{name:'Remove: Fantasy',exact:true}).click();
-        await page.waitForFunction(()=>!host.persisted.characterFolio.personaTags);
+        await page.waitForFunction(()=>!host.ctx.extensionSettings.characterFolio.personaTags);
+        await page.evaluate(()=>host.saveSettings());
+        assert.equal(await page.evaluate(()=>Boolean(host.persisted.characterFolio.personaTags)),false);
         await dialog.getByRole('button',{name:'Close',exact:true}).click();
         assert.deepEqual(await f.cards(),['persona-a.png','persona-b.png']);
     }finally{await f.close();}
 });
 
-test('AI repair is bounded; invalid output is never written to a card or translation file',async()=>{
+test('AI repair is bounded; imperfect reading translation is retained but original is untouched',async()=>{
     const f=await fixture({settings:{peopleTranslation:{provider:'profile',profile:'test-profile',auto:false}}});
     try{
         const {page}=f;
@@ -2414,9 +2421,12 @@ test('AI repair is bounded; invalid output is never written to a card or transla
         await page.locator('.folio-mode-button').click();
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
         await page.getByRole('button',{name:'Translation',exact:true}).click();
-        await page.waitForFunction(()=>document.querySelector('.folio-people-status').classList.contains('is-error'));
+        await page.waitForFunction(()=>!document.querySelector('.folio-people-panel').hasAttribute('aria-busy')&&Object.values(host.translationFiles).some(v=>v.fields.description?.review?.length));
         assert.equal(await page.evaluate(()=>host.profileRequests.length),2);
-        assert.deepEqual(await page.evaluate(()=>host.translationFiles),{});
+        const record=await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description);
+        assert.ok(record.text.trim());
+        assert.equal(await page.getByRole('textbox',{name:'Persona description',exact:true}).inputValue(),record.text);
+        assert.ok(record.review.length);
         assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].description),'- Name: Bob {{user}}\n- Age: 21');
     }finally{await f.close();}
 });
@@ -2433,7 +2443,7 @@ test('translation uses native toastr, identifies the sheet and returns the conta
                 if(!container){container=document.createElement('div');container.id='toast-container';document.body.append(container);}
                 const node=document.createElement('div');node.className='toast toast-'+type;node.textContent=message;container.append(node);return node;
             }
-            window.toastr={info:(...a)=>add('info',...a),success:(...a)=>add('success',...a),error:(...a)=>add('error',...a),remove:node=>node.remove()};
+            window.toastr={info:(...a)=>add('info',...a),success:(...a)=>add('success',...a),warning:(...a)=>add('warning',...a),error:(...a)=>add('error',...a),remove:()=>{},clear:(node,options)=>{if(options?.force)node.remove();}};
             host.ctx.ConnectionManagerRequestService={
                 sendRequest:async(id,prompt)=>{
                     await new Promise(resolve=>setTimeout(resolve,250));
@@ -2473,7 +2483,7 @@ test('translation uses native toastr, identifies the sheet and returns the conta
 });
 
 
-test('common settings form three aligned flat rows and expand without nested borders',async()=>{
+test('common settings align activation and translation, with compact right-aligned cleanup',async()=>{
     for(const width of [320,493,1000]){
         const f=await fixture({width});
         try{
@@ -2488,16 +2498,173 @@ test('common settings form three aligned flat rows and expand without nested bor
                 const checkbox=enabled.querySelector('input').getBoundingClientRect();
                 return {rows:rows.map(r=>({height:r.height,right:r.right})),lefts:icons.map(r=>r.left),fonts,border:[detail.borderLeftWidth,detail.borderRightWidth,detail.borderBottomWidth],rightInset:rows[0].right-checkbox.right};
             });
-            assert.ok(Math.max(...geometry.lefts)-Math.min(...geometry.lefts)<=1,JSON.stringify(geometry));
-            assert.ok(geometry.rows.every(r=>r.height>=34&&r.height<=38),JSON.stringify(geometry));
-            assert.equal(new Set(geometry.fonts).size,1,JSON.stringify(geometry));
+            assert.ok(Math.abs(geometry.lefts[0]-geometry.lefts[1])<=1,JSON.stringify(geometry));
+            assert.ok(geometry.rows.slice(0,2).every(r=>r.height>=34&&r.height<=38),JSON.stringify(geometry));
+            assert.ok(geometry.lefts[2]>geometry.lefts[0]+40&&geometry.rows[2].height>=28,JSON.stringify(geometry));
+            assert.equal(geometry.fonts[0],geometry.fonts[1],JSON.stringify(geometry));
             assert.deepEqual(geometry.border,['0px','0px','0px']);
             assert.ok(geometry.rightInset<8,JSON.stringify(geometry));
             await common.locator('.folio-common-translation-row').click();
-            assert.equal(await common.locator('.folio-people-section-body').isVisible(),true);
+            assert.equal(await common.locator('[data-folio-people-settings] > .folio-people-section-body').isVisible(),true);
             await common.locator('.folio-common-translation-row').click();
-            assert.equal(await common.locator('.folio-people-section-body').isVisible(),false);
+            assert.equal(await common.locator('[data-folio-people-settings] > .folio-people-section-body').isVisible(),false);
             assert.deepEqual(await f.requests(),[]);
         }finally{await f.close();}
     }
+});
+
+
+test('translation batches use one upload and no per-field readback; failed upload keeps readable text',async()=>{
+    const f=await fixture();
+    try{
+        const {page}=f;
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        await page.evaluate(()=>host.failTranslationSave=true);
+        await page.getByRole('button',{name:'Translation',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Character description"]')?.value.startsWith('KO ')&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'));
+        assert.match(await page.locator('.folio-people-status').innerText(),/could not be saved/i);
+        assert.equal(await page.getByRole('textbox',{name:'First message',exact:true}).inputValue(),'KO Hello char1.png');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/files/upload').length,1);
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/characters/get').length,1);
+        await page.evaluate(()=>host.failTranslationSave=false);
+        await page.getByRole('button',{name:'Save',exact:true}).click();
+        await page.waitForFunction(()=>Object.values(host.translationFiles).some(v=>v.fields.description&&v.fields.first_mes));
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/files/upload').length,2);
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/files/verify').length,1);
+    }finally{await f.close();}
+});
+
+async function installMultiAvatar(page){
+    await page.evaluate(()=>{
+        const original=key=>key.startsWith('persona:')?'/User%20Avatars/'+key.slice(8):'/characters/'+key;
+        const url=(key,file)=>'/user/images/'+encodeURIComponent(key)+'/'+file;
+        const calls=host.avatarCalls=[];
+        const states=host.avatarLibraries={
+            'char1.png':{files:['a.png','b.png'],list:'a.png',random:false},
+            'persona:persona-b.png':{files:['a.png'],list:'a.png',random:false}
+        };
+        const library=key=>states[key]??={files:[],list:null,random:false};
+        const changed=key=>host.emit('multi_avatar_changed',{key});
+        document.addEventListener('click',()=>{host.avatarGesture=true;setTimeout(()=>{host.avatarGesture=false;},0);},true);
+        window.MultiAvatar={
+            version:1,events:{CHANGED:'multi_avatar_changed'},personaKey:id=>'persona:'+id,
+            async getImages(key){
+                calls.push(['getImages',key]);
+                const d=library(key);
+                return {original:original(key),list:d.list,random:d.random,files:d.files.map(file=>({file,url:url(key,file)}))};
+            },
+            async getCurrentImage(key,mode){
+                calls.push(['getCurrentImage',key,mode]);
+                if(mode!=='list')throw Error('Unexpected chat image request');
+                const d=library(key);
+                return d.list?url(key,d.list):original(key);
+            },
+            async pickAndAdd(key){
+                calls.push(['pickAndAdd',key,host.avatarGesture===true]);
+                if(!host.avatarGesture)throw Error('missing click gesture');
+                library(key).files.push('new.png');changed(key);return 'new.png';
+            },
+            async deleteImage(key,file){
+                calls.push(['deleteImage',key,file]);
+                if(host.avatarCancel)return false;
+                const d=library(key);d.files=d.files.filter(f=>f!==file);if(d.list===file)d.list=null;changed(key);return true;
+            },
+            async setListImage(key,file){
+                calls.push(['setListImage',key,file]);
+                if(host.avatarFailure)throw Error('save failed');
+                library(key).list=file;changed(key);
+            },
+            async setRandom(key,value){calls.push(['setRandom',key,value]);library(key).random=value;changed(key);}
+        };
+        host.emit('APP_READY');
+    });
+}
+test('Multi Avatar optional representative integration and native image management',async()=>{
+    const f=await fixture({width:493,count:37});
+    try{
+        const {page}=f;
+        await installMultiAvatar(page);
+        const card=page.locator('.folio-card[data-avatar="char1.png"]');
+        await page.waitForFunction(()=>document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.getAttribute('src')?.endsWith('/a.png'));
+        assert.equal(await page.evaluate(()=>host.avatarCalls.filter(a=>a[0]==='getImages').length),0);
+        assert.ok(await page.evaluate(()=>new Set(host.avatarCalls.filter(a=>a[0]==='getCurrentImage').map(a=>a[1])).size<37));
+        await card.locator('.folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const dialog=page.getByRole('dialog',{name:'Character management',exact:true});
+        await dialog.locator('.folio-avatar-open').click();
+        const library=page.getByRole('dialog',{name:'Additional images',exact:true});
+        await library.locator('.folio-avatar-tile').nth(2).waitFor();
+        assert.equal(await library.locator('.folio-avatar-tile').count(),3);
+        await library.getByRole('button',{name:'Set representative image: Additional images 2',exact:true}).click();
+        await page.waitForFunction(()=>host.avatarLibraries['char1.png'].list==='b.png'&&document.querySelector('.folio-avatar-select[aria-pressed="true"]')?.getAttribute('aria-label')?.endsWith('2'));
+        await library.getByRole('button',{name:'Add image',exact:true}).click();
+        await library.locator('.folio-avatar-tile').nth(3).waitFor();
+        assert.deepEqual(await page.evaluate(()=>host.avatarCalls.find(a=>a[0]==='pickAndAdd')),['pickAndAdd','char1.png',true]);
+        await library.getByRole('checkbox',{name:'Random image for new chats'}).check();
+        await page.waitForFunction(()=>host.avatarLibraries['char1.png'].random===true&&document.querySelector('.folio-avatar-random-row input')?.checked);
+        await page.evaluate(()=>host.avatarCancel=true);
+        await library.getByRole('button',{name:'Delete image: Additional images 2',exact:true}).click();
+        await page.waitForFunction(()=>host.avatarCalls.some(a=>a[0]==='deleteImage')&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'));
+        assert.equal(await library.locator('.folio-avatar-tile').count(),4);
+        await page.evaluate(()=>host.avatarCancel=false);
+        await library.getByRole('button',{name:'Delete image: Additional images 2',exact:true}).click();
+        await page.waitForFunction(()=>host.avatarLibraries['char1.png'].list===null&&document.querySelectorAll('.folio-avatar-tile').length===3&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'));
+        await library.getByRole('button',{name:'Close',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('.folio-people-photo img')?.getAttribute('src')==='/characters/char1.png');
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.getAttribute('src')===document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.dataset.src);
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"]').waitFor();
+        await page.waitForFunction(()=>document.querySelector('.folio-card[data-avatar="persona-b.png"] img.folio-portrait')?.getAttribute('src')?.endsWith('/a.png'));
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        const persona=page.getByRole('dialog',{name:'Persona management',exact:true});
+        await persona.locator('.folio-avatar-open').click();
+        const personaLib=page.getByRole('dialog',{name:'Additional images',exact:true});
+        await personaLib.getByRole('button',{name:'Set representative image: Original image',exact:true}).click();
+        await page.waitForFunction(()=>host.avatarLibraries['persona:persona-b.png'].list===null&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'));
+        assert.equal(await page.evaluate(()=>host.activePersona),'persona-a.png');
+        assert.ok(await page.evaluate(()=>host.avatarCalls.every(a=>a[0]!=='getCurrentImage'||a[2]==='list')));
+        await page.evaluate(()=>{host.avatarLibraries['persona:persona-b.png'].list='a.png';host.emit('multi_avatar_changed',{key:'persona:persona-b.png'});});
+        await page.waitForFunction(()=>document.querySelector('.folio-avatar-select[aria-pressed="true"]')?.getAttribute('aria-label')?.endsWith('1'));
+        await page.evaluate(()=>{host.avatarFailure=true;});
+        await personaLib.getByRole('button',{name:'Set representative image: Original image',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('.folio-people-status').classList.contains('is-error'));
+        assert.equal(await page.evaluate(()=>host.avatarLibraries['persona:persona-b.png'].list),'a.png');
+        assert.ok((await f.requests()).every(r=>!r.path.includes('/api/images/')));
+    }finally{await f.close();}
+});
+test('incompatible Multi Avatar is optional and never called',async()=>{
+    const f=await fixture();
+    try{
+        const {page}=f;
+        await page.evaluate(()=>window.MultiAvatar={version:99,personaKey(){throw Error('must not call');}});
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        await page.getByRole('textbox',{name:'Persona description',exact:true}).waitFor();
+        assert.equal(await page.locator('.folio-avatar-open').count(),0);
+    }finally{await f.close();}
+});
+test('settings info disclosure preserves control coordinates and prompt is readable',async()=>{
+    const f=await fixture({width:320});
+    try{
+        const {page}=f;
+        const section=page.locator('[data-folio-people-settings]');
+        await section.locator(':scope > summary').click();
+        const info=section.locator('.folio-people-auto-settings .folio-people-setting-info');
+        const before=await info.boundingBox();
+        await info.click();
+        assert.deepEqual(await info.boundingBox(),before);
+        await info.click();
+        await section.locator('[data-folio-translation="provider"]').selectOption('profile');
+        const prompt=section.locator('[data-folio-translation="prompt"]');
+        assert.match(await prompt.inputValue(),/Greetings, narration and dialogue/);
+        assert.ok((await prompt.inputValue()).split('\n').length>15);
+        const promptInfo=section.locator('.folio-people-prompt-setting .folio-people-setting-info');
+        const reset=section.getByRole('button',{name:'Restore default prompt',exact:true});
+        const b1=await promptInfo.boundingBox(),b2=await reset.boundingBox();
+        await promptInfo.click();
+        assert.deepEqual(await promptInfo.boundingBox(),b1);
+        assert.deepEqual(await reset.boundingBox(),b2);
+    }finally{await f.close();}
 });

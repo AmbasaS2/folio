@@ -1,6 +1,7 @@
 import { slothDebug, mountSlothDebugPanel, copySlothDebugText } from './slothDebug.mjs';
-import { openPeopleEditor, closePeopleEditor, installPeopleSettings, syncPeopleSettings, pt } from './people-ui.mjs';
+import { openPeopleEditor, closePeopleEditor, installPeopleSettings, syncPeopleSettings, peopleAvatarChanged, pt } from './people-ui.mjs';
 import { personaList, personaPortrait, activePersona, applyPersona, getPersonaTags, getAvailablePersonaTags, personaTagKey } from './people-core.mjs';
+import { MULTI_AVATAR_CHANGED, multiAvatarApi, multiAvatarTarget, listAvatarImage, invalidateAvatarImages, clearAvatarImages } from './multi-avatar.mjs';
 import {
     default_avatar,
     deleteCharacterChatByName,
@@ -1044,6 +1045,47 @@ function loadPortrait(portrait) {
     if (!source) return;
     portrait.dataset.folioLoaded = 'true';
     portrait.src = source;
+    queueMicrotask(()=>refreshAvatarPortrait(portrait));
+}
+// A result is allowed to change only the still-connected, exact card.
+// An external rename/change or shelf switch invalidates older promises.
+const portraitRevisions=new WeakMap();
+function refreshAvatarPortrait(image){
+    if(!folioRuntimeActive||!image?.isConnected||image.dataset.folioLoaded!=='true')return;
+    const card=image.closest('.folio-card');
+    const kind=card?.dataset.kind,id=card?.dataset.avatar,fallback=image.dataset.src;
+    if(!id||!fallback)return;
+    const revision=(portraitRevisions.get(image)??0)+1,runRevision=runtimeRevision;
+    portraitRevisions.set(image,revision);
+    const target=multiAvatarTarget(kind,id);
+    const live=()=>isRuntimeCurrent(runRevision)&&image.isConnected&&portraitRevisions.get(image)===revision&&image.closest('.folio-card')===card;
+    if(!target){
+        if(image.dataset.multiAvatarUrl){delete image.dataset.multiAvatarUrl;image.src=fallback;}
+        return;
+    }
+    void listAvatarImage(kind,id,live).then(url=>{
+        if(!live())return;
+        const desired=url??fallback;
+        if(url)image.dataset.multiAvatarUrl=url;else delete image.dataset.multiAvatarUrl;
+        if(image.getAttribute('src')!==desired){image.hidden=false;image.src=desired;}
+    });
+}
+let knownMultiAvatarApi=null;
+function syncAvatarAvailability(){
+    const api=multiAvatarApi();
+    if(api===knownMultiAvatarApi)return;
+    knownMultiAvatarApi=api;
+    for(const image of rootElement?.querySelectorAll('.folio-portrait[data-folio-loaded="true"]')??[])refreshAvatarPortrait(image);
+}
+function onMultiAvatarChanged(payload){
+    if(typeof payload?.key!=='string')return;
+    invalidateAvatarImages(payload.key,payload.previousKey);
+    for(const image of rootElement?.querySelectorAll('.folio-portrait[data-folio-loaded="true"]')??[]){
+        const card=image.closest('.folio-card');
+        const target=multiAvatarTarget(card?.dataset.kind,card?.dataset.avatar);
+        if(target&&(target.key===payload.key||target.key===payload.previousKey))refreshAvatarPortrait(image);
+    }
+    peopleAvatarChanged(payload);
 }
 
 function observePortrait(portrait) {
@@ -1330,13 +1372,19 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
     portraitPlaceholder.hidden = false;
     portraitPlaceholder.setAttribute('aria-hidden', 'true');
     portrait.addEventListener('load', () => {
+        portrait.hidden=false;
         portrait.classList.add('is-loaded');
         portraitPlaceholder.hidden = true;
-    }, { once: true });
+    });
     portrait.addEventListener('error', () => {
+        if(portrait.dataset.multiAvatarUrl){
+            delete portrait.dataset.multiAvatarUrl;
+            portrait.src=portrait.dataset.src;
+            return;
+        }
         portrait.hidden = true;
         portraitPlaceholder.hidden = false;
-    }, { once: true });
+    });
     portraitWrap.append(portrait, portraitPlaceholder);
     const openLabel = kind === 'persona' ? pt('persona') + ': ' + name : pinned ? `${tr('card.openChats', name)} · ${tr('card.pinned')}` : tr('card.openChats', name);
     portraitButton.setAttribute('aria-label', openLabel);
@@ -1612,6 +1660,7 @@ function renderRecentCharacters(ctx, characters, showRecent) {
 
 function renderCharacterGrid(expectedRoot = rootElement) {
     if (!expectedRoot || rootElement !== expectedRoot || !shelf) return;
+    syncAvatarAvailability();
     if (shelfMode === 'persona') { renderPersonaGrid(expectedRoot); return; }
     const { grid, pager, cards, gridView, listView } = shelf;
     const ctx = safeContext();
@@ -3314,6 +3363,7 @@ function clearDetachedRootReferences() {
 
 function stopFolioRuntime() {
     closePeopleEditor(true);
+    clearAvatarImages();knownMultiAvatarApi=null;
     shelfMode = 'char';
     personaShelf.search = ''; personaShelf.page = 1; personaShelf.scroll = 0; personaShelf.random.clear(); personaShelf.tags.clear(); characterScroll = 0;
     folioRuntimeActive = false;
@@ -3372,6 +3422,7 @@ function handleAppReady() {
     if (!lifecycleEnabled) return;
     void mountSettings();
     reconcileFolioRuntime();
+    syncAvatarAvailability();
 }
 
 function handleChatChanged() {
@@ -3390,10 +3441,12 @@ function handleExtensionSettingsLoaded() {
     if (!lifecycleEnabled) return;
     void mountSettings();
     reconcileFolioRuntime();
+    syncAvatarAvailability();
 }
 
 function handleCharacterRenamed(oldAvatar, newAvatar) {
     if (!lifecycleEnabled) return;
+    invalidateAvatarImages(oldAvatar,newAvatar);
     migrateNote(oldAvatar, newAvatar);
     migratePinnedAvatar(oldAvatar, newAvatar);
     migratePinnedChatsForAvatar(oldAvatar, newAvatar);
@@ -3420,6 +3473,7 @@ function handleCharacterRenamed(oldAvatar, newAvatar) {
 function handleCharacterDeleted(payload) {
     if (!lifecycleEnabled) return;
     const avatar = getAvatarKey(payload?.character);
+    invalidateAvatarImages(avatar);
     deleteNoteForAvatar(avatar);
     deletePinnedAvatar(avatar);
     deletePinnedChatsForAvatar(avatar);
@@ -3537,6 +3591,7 @@ function bindHostEvents() {
     bindEvent(types.CHARACTER_RENAMED, handleCharacterRenamed, hostEventBindings);
     bindEvent(types.CHARACTER_DELETED, handleCharacterDeleted, hostEventBindings);
     bindEvent(types.PERSONA_DELETED, ({avatarId}={})=>{
+        invalidateAvatarImages(multiAvatarTarget('persona',avatarId)?.key);
         const ctx=safeContext(),stored=ctx?.extensionSettings?.[MODULE_NAME];
         if(!avatarId||Object.hasOwn(ctx?.powerUserSettings?.personas??{},avatarId)||!Object.hasOwn(stored?.personaTags??{},avatarId))return;
         delete stored.personaTags[avatarId];
@@ -3553,6 +3608,7 @@ function bindRuntimeEvents() {
     const ctx = safeContext();
     const types = ctx?.eventTypes || ctx?.event_types || {};
     bindEvent(types.CHAT_CHANGED, handleChatChanged, runtimeEventBindings);
+    bindEvent(MULTI_AVATAR_CHANGED,onMultiAvatarChanged,runtimeEventBindings);
     for (const name of ['PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED']) {
         bindEvent(types[name], refreshPersonaShelf, runtimeEventBindings);
     }

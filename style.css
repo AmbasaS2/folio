@@ -2502,3 +2502,123 @@ dialog.folio-people-overlay .folio-people-photo img{
 .folio-settings [aria-labelledby="folio-settings-common-title"] .folio-enabled-setting > input[type="checkbox"]{
     margin-inline-end:1px;
 }
+
+/* The native disclosure owns the full row. Expanding it leaves the
+   cleanup button and its info icon at their original coordinates. */
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-settings-actions{
+    display:grid;grid-template-columns:minmax(0,1fr);
+    align-items:start;padding:5px 2px 4px;
+}
+.folio-settings .folio-settings-actions>.folio-data-cleanup-button{
+    float:none;grid-area:1/1;justify-self:end;align-self:start;
+    max-width:calc(100% - 25px);min-height:28px;
+    width:max-content;padding:4px 8px;margin:0 25px 0 0;gap:5px;box-sizing:border-box;
+    border:1px solid var(--SmartThemeBorderColor,#7774);
+    background:color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 5%,transparent);
+    font-size:.9em;line-height:1.35;white-space:normal;z-index:1;
+}
+.folio-settings .folio-data-cleanup-button>i{width:auto;flex:0 0 auto}
+.folio-settings .folio-settings-actions>.folio-cleanup-help{
+    grid-area:1/1;display:block;min-width:0;width:100%;
+}
+.folio-settings .folio-cleanup-help>summary{
+    display:flex;margin-inline-start:auto;width:20px;height:28px;font-size:.82em;line-height:1;
+}
+.folio-settings .folio-cleanup-help>.folio-cleanup-help-text{
+    margin:5px 0 0;clear:none;box-sizing:border-box;
+}
+/* A separate in-flow help body avoids wrapping or moving header controls. */
+.folio-settings .folio-people-setting-title-group{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0
+}
+.folio-settings .folio-people-setting-heading{
+    display:flex;align-items:center;flex-wrap:nowrap;gap:5px;min-width:0
+}
+.folio-settings .folio-people-setting-heading>strong{
+    flex:0 1 auto;min-width:0;overflow-wrap:anywhere
+}
+.folio-settings .folio-people-setting-heading>.folio-people-setting-info{
+    display:inline-flex;align-items:center;justify-content:center;
+    flex:0 0 20px;width:20px;height:22px;min-height:22px;
+    padding:0;border:0;background:transparent;box-shadow:none;color:inherit;
+    font-size:.82em;line-height:1;opacity:.7
+}
+.folio-settings .folio-people-setting-info:hover,
+.folio-settings .folio-people-setting-info[aria-expanded="true"]{opacity:1}
+.folio-settings .folio-people-setting-title-group>.folio-people-setting-help-body{
+    margin:0;min-width:0;max-width:100%;box-sizing:border-box
+}
+.folio-settings .folio-people-setting-title-group>.folio-people-setting-help-body[hidden]{display:none!important}
+.folio-settings .folio-people-prompt-setting .folio-people-setting-heading>.folio-people-icon{
+    flex:0 0 24px;margin-inline-start:auto
+}
+.folio-settings .folio-people-prompt-input{font-size:.92em!important;line-height:1.5;min-height:95px}
+.folio-settings .folio-people-prompt-preview{
+    font-size:.9em;border:0;background:transparent;padding:0
+}
+.folio-settings .folio-people-prompt-preview>summary{padding:4px 0;cursor:pointer;font-weight:500;opacity:.85}
+.folio-settings .folio-people-prompt-preview>.folio-people-section-body{padding:5px 0;gap:5px}
+.folio-settings .folio-people-prompt-preview:not([open])>.folio-people-section-body{display:none}
+
+/* Multi Avatar uses the same native modal and theme, without a second image store. */
+.folio-people-identity>.folio-people-person-toolbar{flex-wrap:nowrap}
+.folio-people-person-toolbar>.folio-avatar-open{
+    display:inline-flex;align-items:center;gap:5px;padding:3px 5px;
+    min-height:27px;background:transparent;border-color:transparent;
+    white-space:nowrap;font-size:.86em
+}
+.folio-people-person-toolbar>.folio-avatar-open:hover{background:var(--folio-people-fill)}
+.folio-avatar-count:not(:empty){
+    background:var(--folio-people-fill);border-radius:5px;padding:2px 5px;
+    font-size:.87em;line-height:1.1
+}
+.folio-avatar-count:empty{display:none}
+.folio-avatar-library-heading{
+    display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0
+}
+.folio-avatar-library-heading>strong{font-size:1em}
+.folio-avatar-library-heading>.folio-avatar-add{margin-inline-start:auto}
+.folio-avatar-grid{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 7px
+}
+.folio-avatar-tile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.folio-avatar-select.folio-people-button{
+    position:relative;display:block;width:100%;min-width:0;aspect-ratio:2/3;
+    border:2px solid transparent;border-radius:8px;padding:0;
+    overflow:hidden;background:var(--folio-people-fill);box-shadow:none;
+}
+.folio-avatar-select>img{
+    width:100%;height:100%;display:block;object-fit:cover;border-radius:5px
+}
+.folio-avatar-select>img[hidden],.folio-avatar-missing[hidden]{display:none!important}
+.folio-avatar-tile.is-selected .folio-avatar-select{
+    border-color:var(--folio-people-accent);box-shadow:0 0 0 1px var(--folio-people-accent)
+}
+.folio-avatar-select:hover{border-color:var(--folio-people-line)}
+.folio-avatar-star{
+    position:absolute;inset-block-start:5px;inset-inline-end:5px;
+    display:flex;align-items:center;justify-content:center;width:22px;height:22px;
+    border-radius:50%;background:var(--folio-people-surface);color:var(--SmartThemeBodyColor,currentColor);
+    opacity:0;font-size:.8em
+}
+.folio-avatar-select:hover .folio-avatar-star,.folio-avatar-select:focus-visible .folio-avatar-star{opacity:.85}
+.folio-avatar-tile.is-selected .folio-avatar-star{opacity:1;color:var(--folio-people-accent)}
+.folio-avatar-tile-foot{display:flex;align-items:center;gap:3px;min-width:0;min-height:23px}
+.folio-avatar-tile-foot>span{font-size:.87em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folio-avatar-delete{flex:0 0 24px;width:24px;min-height:24px;height:24px;padding:0}
+.folio-avatar-missing{
+    display:flex;position:absolute;inset:0;align-items:center;justify-content:center;
+    padding:7px;white-space:normal;overflow-wrap:anywhere;text-align:center;font-size:.83em
+}
+.folio-avatar-random-row{
+    display:flex;align-items:center;flex-wrap:wrap;gap:5px;
+    border-top:1px solid var(--folio-people-line);padding-top:10px
+}
+.folio-avatar-random-row>.checkbox_label{
+    display:inline-flex;align-items:center;gap:6px;margin:0;font-size:.96em;line-height:1.35
+}
+@media(max-width:360px){
+    .folio-people-person-toolbar>.folio-avatar-open{gap:3px;padding-inline:3px;font-size:.83em}
+    .folio-avatar-grid{gap:7px 5px}
+    .folio-avatar-tile-foot>span{font-size:.8em}
+}
