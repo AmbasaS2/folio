@@ -1,5 +1,5 @@
 // Independent character/persona editing. No request is made on import.
-import { prepareLoreTranslation, finalizeLoreTranslation, splitLongLoreSource, translateLoreWithValidation, immutableCardTokens, checkLoreTranslation, peopleFieldGuidance, translatePeopleFieldBatch } from './people-translation.mjs';
+import { prepareLoreTranslation, finalizeLoreTranslation, splitLongLoreSource, translateLoreWithValidation, immutableCardTokens, checkLoreTranslation, peopleFieldGuidance, translatePeopleFieldBatch, untranslatedPeopleOutput } from './people-translation.mjs';
 const NS = 'characterFolio';
 const LEGACY_PEOPLE_STYLE = 'Use concise, natural language for character/persona profiles, and preserve the original literary voice in greetings and dialogue. Keep established names, relationships, viewpoint, tone, politeness and factual meaning. Never roleplay, continue, summarize, censor, embellish or invent the source.';
 export const DEFAULT_PEOPLE_STYLE = [
@@ -28,6 +28,37 @@ export const DEFAULT_TRANSLATION = Object.freeze({show:true,auto:false,forward:t
 export const CHAR_FIELDS = Object.freeze(['description','first_mes','personality','scenario','mes_example','system_prompt','post_history_instructions','creator_notes']);
 export const LANGUAGE_OPTIONS = [['en','English'],['ko','한국어'],['ja','日本語'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['es','Español'],['fr','Français'],['de','Deutsch'],['pt','Português'],['ru','Русский'],['id','Bahasa Indonesia'],['vi','Tiếng Việt'],['th','ไทย']];
 const rootFields=new Set(['name','description','first_mes','personality','scenario','mes_example']);
+// Native editor permanent fields; first and alternate greetings are separate.
+const TOKEN_PERMANENT_FIELDS=Object.freeze(['name','description','personality','scenario','depth_prompt']);
+const TOKEN_SHEET_FIELDS=Object.freeze([...TOKEN_PERMANENT_FIELDS,'system_prompt','post_history_instructions','mes_example']);
+export async function countPersonTokens(person,kind,{counter=null,cache=new Map()}={}){
+    const count=counter??(await import('../../../tokenizers.js')).getTokenCountAsync;
+    const values=kind==='char'
+        ? [...TOKEN_SHEET_FIELDS,'first_mes','creator_notes'].map(key=>[key,String(person?.[key]??'')])
+        : [['description',String(person?.description??'')]];
+    if(kind==='char')for(const [index,value] of (person?.alternate_greetings??[]).entries())values.push(['greeting:'+index,String(value)]);
+    const byField={};
+    for(const [key,raw] of values){
+        let value=raw;
+        if(kind==='char')value=value.replace(/\{\{char\}\}/gi,()=>String(person?.name??''));
+        else value=value.replace(/\{\{user\}\}/gi,()=>String(person?.name??''));
+        if(!value.trim()){byField[key]=0;continue;}
+        if(!cache.has(value)){
+            const task=Promise.resolve().then(()=>count(value)).then(n=>{
+                if(!Number.isFinite(n)||n<0)throw new Error('Invalid token count');
+                return Math.round(n);
+            });
+            cache.set(value,task);
+            task.catch(()=>{if(cache.get(value)===task)cache.delete(value);});
+        }
+        byField[key]=await cache.get(value);
+    }
+    const sum=keys=>keys.reduce((total,key)=>total+(byField[key]??0),0);
+    if(kind!=='char')return {byField,permanent:byField.description,total:byField.description,sheet:byField.description,withAlternates:byField.description};
+    const permanent=sum(TOKEN_PERMANENT_FIELDS),sheet=sum(TOKEN_SHEET_FIELDS),total=sheet+(byField.first_mes??0);
+    const alternates=sum(Object.keys(byField).filter(key=>key.startsWith('greeting:')));
+    return {byField,permanent,sheet,total,alternates,withAlternates:total+alternates};
+}
 const own=(o,k)=>Object.hasOwn(o??{},k);
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const ctx=()=>SillyTavern.getContext();
@@ -323,13 +354,22 @@ export function reflectLines(source,before,after,translated){
     return [...s.slice(0,span.start),...(span.next.length?String(translated).split('\n'):[]),...s.slice(s.length-span.end)].join('\n');
 }
 function throwIfCancelled(signal){if(signal?.aborted)fail('error.cancelled');}
-async function requestProfile(prompt,settings,signal){
+function awaitAbortable(work,signal){
+    if(!signal)return Promise.resolve(work);
+    return new Promise((resolve,reject)=>{
+        const abort=()=>reject(new Error('error.cancelled'));
+        if(signal.aborted){Promise.resolve(work).catch(()=>{});abort();return;}
+        signal.addEventListener('abort',abort,{once:true});
+        Promise.resolve(work).then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
+    });
+}
+async function requestProfile(prompt,settings,signal,{allowPartial=false}={}){
     throwIfCancelled(signal);
     const svc=ctx().ConnectionManagerRequestService;
     if(!settings.profile||!svc||typeof svc.sendRequest!=='function')fail('error.profile');
     let result;
     try{
-        result=await svc.sendRequest(settings.profile,prompt,settings.tokens??8192,{stream:false,signal,extractData:true,includePreset:false,includeInstruct:false,instructSettings:{}});
+        result=await awaitAbortable(svc.sendRequest(settings.profile,prompt,settings.tokens??8192,{stream:false,signal,extractData:true,includePreset:false,includeInstruct:false,instructSettings:{}}),signal);
     }catch(error){
         throwIfCancelled(signal);
         if(String(error?.message??'').startsWith('error.'))throw error;
@@ -339,15 +379,16 @@ async function requestProfile(prompt,settings,signal){
     // Match Lorebook Manager: a known truncated/empty response is not a
     // completed translation. Ordinary format discrepancies are reviewable.
     const finish=String(result?.finishReason??result?.finish_reason??result?.stop_reason??result?.choices?.[0]?.finish_reason??result?.candidates?.[0]?.finishReason??'').toLowerCase();
-    if(['length','max_tokens','max_output_tokens','model_length'].includes(finish))fail('error.truncated');
+    const truncated=['length','max_tokens','max_output_tokens','model_length','max_tokens_reached'].includes(finish);
+    if(truncated&&!allowPartial)fail('error.truncated');
     const value=typeof result==='string'?result:result?.content??result?.text??result?.message?.content??result?.message;
     let out=typeof value==='string'?value.trim():'';
     if(out.length>=6&&out.startsWith('\x60\x60\x60')&&out.endsWith('\x60\x60\x60')){
         const inner=out.slice(3,-3);
         out=inner.slice(/^(?:\w+)?\s*/.exec(inner)[0].length).trim();
     }
-    if(!out)fail('error.translation');
-    return out;
+    if(!out)fail(truncated?'error.truncated':'error.translation');
+    return allowPartial?{text:out,truncated}:out;
 }
 async function googleChunk(source,lang,signal){
     throwIfCancelled(signal);
@@ -361,6 +402,7 @@ async function googleChunkWithFallback(source,lang,signal,options,depth=0){
     const first=await googleChunk(source,lang,signal);
     if(!first.text.trim()&&source.trim())fail('error.translation');
     if(first.verification.ok)return first.text;
+    if(!options.requireVerified){options.onReview?.(first.verification.issues);return first.text;}
     const parts=depth<2&&source.length>=256?splitLongLoreSource(source,Math.max(256,Math.floor(source.length/2))):[];
     if(parts.length>1){
         try{
@@ -398,8 +440,8 @@ export async function translateText(text,lang,settings,signal,options={}){
         try{
             result=await translateLoreWithValidation({source,targetLanguage:lang,field:'content',
                 additionalInstructions,fieldHint:peopleFieldGuidance(options.fieldKey),requireVerified:strict,resumeScope:settings.profile,
-                maxChars:Math.max(256,Math.min(12500,Math.floor((settings.tokens??8192)*(lang==='ko'?0.9:1.2)))),
-                request:prompt=>requestProfile(prompt,settings,signal),
+                maxChars:strict?Math.max(256,Math.min(12500,Math.floor((settings.tokens??8192)*2))):Number.MAX_SAFE_INTEGER,
+                request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:!strict}),
                 onWarning:({issues})=>options.onReview?.(issues)});
         }catch(error){
             throwIfCancelled(signal);
@@ -409,6 +451,7 @@ export async function translateText(text,lang,settings,signal,options={}){
     }
     throwIfCancelled(signal);
     if(!result.trim())fail('error.translation');
+    if(untranslatedPeopleOutput(source,result,lang))fail('error.untranslated');
     const issues=reviewTranslation(source,result);
     if(strict&&issues.length)fail('error.structure');
     if(issues.length)options.onReview?.(issues);
@@ -423,8 +466,7 @@ export async function translateFields(entries,lang,settings,signal,{onResult,onF
     if(!settings.profile)fail('error.profile');
     return translatePeopleFieldBatch(entries,{
         targetLanguage:lang,additionalInstructions:String(settings.prompt??DEFAULT_PEOPLE_STYLE),
-        maxCombinedChars:Math.max(256,Math.min(12500,Math.floor((settings.tokens??8192)*(lang==='ko'?0.9:1.2)))),
-        request:prompt=>requestProfile(prompt,settings,signal),
+        request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:true}),
         fallback:async(key,source)=>{
             const review=[];
             const text=await translateText(source,lang,settings,signal,{fieldKey:key,onReview:issues=>review.push(...issues)});
@@ -486,10 +528,19 @@ export async function translateChanged(source,baseline,next,language,settings,si
         }
         replacements.push({...h,replacement});
     }
-    const result=[...original.lines];
-    for(const h of replacements.reverse())result.splice(h.oldStart,h.oldEnd-h.oldStart,...h.replacement);
+    const result=original.lines.map((text,index)=>({text,index}));
+    for(const h of [...replacements].reverse()){
+        result.splice(h.oldStart,h.oldEnd-h.oldStart,...h.replacement.map(text=>({text,index:null})));
+    }
     if(result.length!==after.lines.length)fail('error.align');
-    const revised=joinDocument(result,after.separators);
+    const fallbackSeparator=original.separators[0]??after.separators[0]??'\n';
+    const separators=result.slice(0,-1).map((line,i)=>{
+        const right=result[i+1];
+        if(line.index!==null)return original.separators[line.index]??fallbackSeparator;
+        if(right.index!==null&&right.index>0)return original.separators[right.index-1]??fallbackSeparator;
+        return fallbackSeparator;
+    });
+    const revised=joinDocument(result.map(line=>line.text),separators);
     // A translated edit must never silently remove or rewrite card macros,
     // tags or code. Such changes can be made explicitly in Original mode.
     if(reverse&&!eq(immutableCardTokens(source),immutableCardTokens(revised)))fail('error.structure');
