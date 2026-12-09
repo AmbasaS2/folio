@@ -500,11 +500,11 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
                 let translated;
                 try{
                     if(record.review?.length||core.reviewTranslation(previous,record.baseline).length)throw new Error('error.review');
-                    translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal);
+                    translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal,{fieldKey:key});
                 }catch(error){
                     if(closed||controller.signal.aborted)throw error;
                     if(!['error.review','error.align','error.structure'].includes(error?.message))throw error;
-                    translated=await core.translateText(text,cfg.target,cfg,controller.signal,{onReview:issues=>review.push(...issues)});
+                    translated=await core.translateText(text,cfg.target,cfg,controller.signal,{fieldKey:key,onReview:issues=>review.push(...issues)});
                 }
                 const issues=[...new Set([...review,...core.reviewTranslation(text,translated)])];
                 await recordField(key,{...record,source:text,text:translated,baseline:translated,pending:false,review:issues});
@@ -517,7 +517,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(existing?.pending&&!window.confirm(pt('replaceTranslation')))return;
         if(source.trim())beginTranslation();
         const review=[];
-        const text=source.trim()?await core.translateText(source,cfg.target,cfg,controller.signal,{onReview:issues=>review.push(...issues)}):source;
+        const text=source.trim()?await core.translateText(source,cfg.target,cfg,controller.signal,{fieldKey:key,onReview:issues=>review.push(...issues)}):source;
         if(closed)throw new Error('error.cancelled');
         const issues=[...new Set([...review,...core.reviewTranslation(source,text)])];
         // Read-only translations do not write the character or persona.
@@ -539,7 +539,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             throw new Error('reflectionBlocked');
         }
         beginTranslation('reflect');
-        const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true});
+        const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true,fieldKey:key});
         if(closed)throw new Error('error.cancelled');
         initial=await core.savePerson(kind,id,initial,patchFor(key,source));
         await recordField(key,{...pending,source,baseline:text,pending:false,review:[]});
@@ -622,10 +622,32 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         await run(async()=>{
             let failure=null,completed=0;
             try{
-                for(const field of fields){
-                    if(closed||mode!=='translated')throw new Error('error.cancelled');
-                    try{await translateField(field.key,{defer:true});paintField(field);completed++;}
-                    catch(error){if(closed||controller.signal.aborted)throw error;failure??=error;}
+                const cfg=core.translationSettings();
+                if(cfg.provider==='google'){
+                    for(const field of fields){
+                        if(closed||mode!=='translated')throw new Error('error.cancelled');
+                        try{await translateField(field.key,{defer:true});paintField(field);completed++;}
+                        catch(error){if(closed||controller.signal.aborted)throw error;failure??=error;}
+                    }
+                }else{
+                    beginTranslation();
+                    let processed=0;
+                    const progress=()=>setStatus(sheet()+' '+pt('translating')+' ('+processed+'/'+fields.length+')');
+                    progress();
+                    const sources=fields.map(field=>({key:field.key,source:currentSource(field.key)}));
+                    const result=await core.translateFields(sources,cfg.target,cfg,controller.signal,{
+                        onResult:async(key,text,review)=>{
+                            if(closed||mode!=='translated')throw new Error('error.cancelled');
+                            const source=sources.find(item=>item.key===key).source;
+                            const issues=[...new Set([...review,...core.reviewTranslation(source,text)])];
+                            await recordField(key,{source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues},{defer:true});
+                            const field=editors.get(key);if(field)paintField(field);
+                            processed++;progress();
+                        },
+                        onFailure:()=>{processed++;progress();},
+                    });
+                    completed=result.completed;
+                    failure=result.failed[0]?.error??null;
                 }
             }finally{if(!closed&&translationUnsaved)await persistTranslation();}
             if(failure){
