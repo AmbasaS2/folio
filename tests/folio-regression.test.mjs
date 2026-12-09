@@ -7,6 +7,7 @@ const source = await readFile(new URL('../index.js', import.meta.url), 'utf8');
 const debugSource = await readFile(new URL('../slothDebug.mjs', import.meta.url), 'utf8');
 const peopleCore = await readFile(new URL('../people-core.mjs', import.meta.url), 'utf8');
 const peopleUi = await readFile(new URL('../people-ui.mjs', import.meta.url), 'utf8');
+const peopleTranslation = await readFile(new URL('../people-translation.mjs', import.meta.url), 'utf8');
 const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
 const settingsHtml = await readFile(new URL('../settings.html', import.meta.url), 'utf8');
 const base = 'http://folio.test';
@@ -60,6 +61,7 @@ async function fixture({
             '/script.js': ['text/javascript', stub],
             [modulePath.replace('index.js','people-core.mjs')]: ['text/javascript', peopleCore],
             [modulePath.replace('index.js','people-ui.mjs')]: ['text/javascript', peopleUi],
+            [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
             '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){}'],
             '/scripts/world-info.js': ['text/javascript', 'export const world_names = ["World A","World B"];'],
         };
@@ -2110,7 +2112,7 @@ test('people persona edit does not activate inactive persona',async()=>{
     }finally{await f.close();}
 });
 test('people translation edits preserve original on failure and persist pending translation',async()=>{
-    const f=await fixture();
+    const f=await fixture({settings:{peopleTranslation:{sync:true,auto:false}}});
     try{
         const {page}=f;
         await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
@@ -2118,8 +2120,8 @@ test('people translation edits preserve original on failure and persist pending 
         await page.getByRole('button',{name:'Translation',exact:true}).click();
         const input=page.getByRole('textbox',{name:'Character description',exact:true});
         const field=page.locator('.folio-people-field').filter({has:input});
-        await field.getByRole('button',{name:'Translate',exact:true}).click();
-        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Character description"]').value.startsWith('KO '));
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Character description"]').value.startsWith('KO ')&&document.querySelector('textarea[aria-label="First message"]').value.startsWith('KO ')&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'));
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,2);
         await page.evaluate(()=>host.failTranslation=true);
         await input.fill('Edited translation');
         await page.getByRole('textbox',{name:'First message',exact:true}).focus();
@@ -2191,10 +2193,15 @@ test('people management compact portrait header, single translation toggle, icon
         const dialog=page.locator('dialog.folio-people-overlay:not(.folio-people-sub-overlay)');
         await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
         const geometry=await dialog.evaluate(d=>{
-            const panel=d.querySelector('.folio-people-panel').getBoundingClientRect(),photo=d.querySelector('.folio-people-photo img').getBoundingClientRect(),name=d.querySelector('.folio-people-name').getBoundingClientRect(),mode=d.querySelector('.folio-people-mode-button').getBoundingClientRect();
+            const panel=d.querySelector('.folio-people-panel').getBoundingClientRect(),photo=d.querySelector('.folio-people-photo img').getBoundingClientRect(),name=d.querySelector('.folio-people-name-display').getBoundingClientRect(),mode=d.querySelector('.folio-people-mode-button').getBoundingClientRect();
             return {width:panel.width,photoWidth:photo.width,photoBottom:photo.bottom,nameTop:name.top,modeWidth:mode.width};
         });
-        assert.ok(geometry.width<=448&&geometry.photoWidth>=100&&geometry.nameTop>=geometry.photoBottom&&geometry.modeWidth<110);
+        assert.ok(geometry.width<=448&&geometry.photoWidth>=geometry.width*.75&&geometry.nameTop>=geometry.photoBottom&&geometry.modeWidth<110,JSON.stringify(geometry));
+        assert.equal(await dialog.evaluate(d=>d.style.fontSize),'110%');
+        assert.equal(await dialog.locator('.folio-people-name').isVisible(),false);
+        await dialog.locator('.folio-people-name-display').click();
+        assert.equal(await dialog.locator('.folio-people-name').isVisible(),true);
+        await dialog.locator('.folio-people-name').press('Escape');
         assert.equal(await dialog.locator('.folio-people-mode-button').count(),1);
         assert.equal(await dialog.locator('.folio-people-field .fa-expand').count(),2);
         assert.equal(await dialog.locator('.folio-people-section').count(),0);
@@ -2232,10 +2239,11 @@ test('persona toolbar restores management actions and flat connection controls',
         const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
         await dialog.getByRole('textbox',{name:'Persona description',exact:true}).waitFor();
         assert.equal(await dialog.locator('.folio-people-position>select').count(),1);
-        assert.equal(await dialog.locator('.folio-people-connection-actions>button').count(),3);
-        assert.equal(await dialog.getByRole('button',{name:'Chat lock',exact:true}).isDisabled(),true);
+        assert.equal(await dialog.locator('.folio-people-connection-actions>button').count(),2);
+        assert.equal(await dialog.getByRole('button',{name:'Chat lock',exact:true}).count(),0);
+        assert.equal(await dialog.getByRole('button',{name:'Use this persona',exact:true}).count(),0);
         await dialog.locator('.folio-people-menu-toggle').click();
-        for(const name of ['Rename','Change portrait','Sync names in current chat','Lorebook connection','Duplicate','Delete']){
+        for(const name of ['Rename','Change portrait','Lorebook connection','Duplicate','Delete']){
             assert.equal(await dialog.getByRole('menuitem',{name,exact:true}).count(),1);
         }
         assert.equal(await dialog.getByRole('textbox',{name:'Title',exact:true}).count(),0);
@@ -2245,7 +2253,74 @@ test('persona toolbar restores management actions and flat connection controls',
         assert.equal(await child.locator('select').inputValue(),'');
         await child.getByRole('button',{name:'Close',exact:true}).click();
         await dialog.getByRole('button',{name:'Character connections',exact:true}).click();
-        await page.getByRole('dialog',{name:'Connections',exact:true}).locator('select').waitFor();
+        const links=page.getByRole('dialog',{name:'Connections',exact:true});
+        await links.locator('select').waitFor();
+        await links.getByRole('searchbox',{name:'Search characters'}).fill('Character 1');
+        await links.locator('select').selectOption('char1.png');
+        await links.getByRole('button',{name:'Connect',exact:true}).click();
+        await links.getByRole('button',{name:'Unlink: Character 1',exact:true}).waitFor();
+        assert.deepEqual(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].connections),[{type:'character',id:'char1.png'}]);
         assert.equal(await page.evaluate(()=>host.activePersona),'persona-a.png');
+    }finally{await f.close();}
+});
+
+
+test('translation toggle translates missing persona text, reuses verified disk cache, and defaults to translation-only edits',async()=>{
+    const f=await fixture({settings:{peopleTranslation:{auto:false}}});
+    try{
+        const {page}=f;
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
+        const text=dialog.getByRole('textbox',{name:'Persona description',exact:true});
+        await dialog.getByRole('button',{name:'Translation',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Persona description"]').value==='KO Bob original'&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'));
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,1);
+        await dialog.getByRole('button',{name:'Original',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Persona description"]').value==='Bob original');
+        await dialog.getByRole('button',{name:'Translation',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Persona description"]').value==='KO Bob original');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,1);
+        await text.fill('Edited translation');
+        await dialog.locator('.folio-people-position-heading').click();
+        await page.waitForFunction(()=>Object.entries(host.translationFiles).some(([k,v])=>!k.endsWith('-previous.json')&&v.fields.description?.pending));
+        assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].description),'Bob original');
+        assert.ok(await page.evaluate(()=>Object.keys(host.translationFiles).some(k=>k.endsWith('-previous.json'))));
+        assert.equal(await page.evaluate(()=>Object.values(host.ctx.extensionSettings.characterFolio.peopleTranslation??{}).includes('Edited translation')),false);
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        await dialog.getByRole('button',{name:'Translation',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Persona description"]').value==='Edited translation');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,1);
+    }finally{await f.close();}
+});
+
+test('AI translation profile receives card fidelity prompt, selected token budget, and refuses damaged output',async()=>{
+    const f=await fixture({settings:{peopleTranslation:{provider:'profile',profile:'test-profile',tokens:4096,auto:false,prompt:'Keep distinctive character voice.'}}});
+    try{
+        const {page}=f;
+        await page.evaluate(()=>{
+            host.profileRequests=[];
+            host.ctx.ConnectionManagerRequestService={
+                getSupportedProfiles:()=>[{id:'test-profile',name:'Translation model'}],
+                sendRequest:async(id,prompt,tokens,options)=>{
+                    host.profileRequests.push({id,prompt,tokens,options});
+                    const source=prompt.split('=== SOURCE TEXT ===\n').at(-1);
+                    return {content:source.replace('Bob original','KO Bob original')};
+                }
+            };
+        });
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
+        await dialog.getByRole('button',{name:'Translation',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Persona description"]').value==='KO Bob original'&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'));
+        const call=await page.evaluate(()=>host.profileRequests[0]);
+        assert.equal(call.id,'test-profile');
+        assert.equal(call.tokens,4096);
+        assert.match(call.prompt,/Folio character\/persona card translation/);
+        assert.match(call.prompt,/banmal\/jondaetmal/);
+        assert.match(call.prompt,/Keep distinctive character voice/);
+        assert.equal(call.options.includePreset,false);
     }finally{await f.close();}
 });
