@@ -2631,3 +2631,12 @@ dialog.folio-people-overlay .folio-people-photo img{
     text-shadow: none !important;
 }
 .folio-close > i { color: inherit !important; }
+
+/* Native-token summary for character and persona management. */
+.folio-people-token-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;padding:7px 0;font-size:.8em;color:var(--SmartThemeBodyColor,inherit);font-variant-numeric:tabular-nums}
+.folio-people-token-item{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0}
+.folio-people-token-item>span{opacity:.75;overflow-wrap:anywhere}
+.folio-people-token-item>strong{font-weight:600;white-space:nowrap}
+.folio-people-field-title>.folio-people-field-tokens{flex:0 0 auto;font-size:.78em;font-weight:400;opacity:.66;font-variant-numeric:tabular-nums;white-space:nowrap}
+.folio-people-field-tokens:empty{display:none}
+@media(max-width:420px){.folio-people-token-summary{grid-template-columns:1fr;gap:4px}.folio-people-field-title>.folio-people-field-tokens{font-size:.76em}}
