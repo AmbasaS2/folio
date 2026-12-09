@@ -147,8 +147,14 @@ function sameLoreNumbers(source,output) {
     // When line structure differs, report that independently and still check
     // global numeric inventory rather than inventing line correspondence.
     const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
-    if(a.length===b.length)return same(a,b);
-    return same(a.flat().sort(),b.flat().sort());
+    if(a.length===b.length){
+        if(same(a,b))return true;
+        const left=String(source).split(/\r\n|\r|\n/),right=String(output).split(/\r\n|\r|\n/);
+        return left.every((line,i)=>{const d=readingNumberDifferences(line,right[i]);return !d.missing.length&&!d.extra.length;});
+    }
+    if(same(a.flat().sort(),b.flat().sort()))return true;
+    const d=readingNumberDifferences(source,output);
+    return !d.missing.length&&!d.extra.length;
 }
 const punctuation = text => ({
     bold:(outsideLiterals(text).match(/\*\*/gu)||[]).length,
@@ -601,7 +607,7 @@ export function readingNumberDifferences(source,output){
 }
 export function untranslatedPeopleOutput(source,output,targetLanguage='ko'){
     const original=outsideLiterals(source).trim(),result=outsideLiterals(output).trim();
-    const scripts={ko:/\p{Script=Hangul}/gu,ja:/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu,zh:/\p{Script=Han}/gu,ru:/\p{Script=Cyrillic}/gu,th:/\p{Script=Thai}/gu};
+    const scripts={en:/\p{Script=Latin}/gu,ko:/\p{Script=Hangul}/gu,ja:/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu,zh:/\p{Script=Han}/gu,ru:/\p{Script=Cyrillic}/gu,th:/\p{Script=Thai}/gu};
     const script=scripts[String(targetLanguage).toLowerCase().split('-')[0]];
     const sourceLetters=original.match(/\p{L}/gu)?.length??0;
     const resultLetters=result.match(/\p{L}/gu)?.length??0;
