@@ -21,8 +21,8 @@ const words={
  'add':['추가','Add'],'remove':['삭제','Remove'],'duplicate':['복사','Duplicate'],'delete':['삭제','Delete'],
  'export':['내보내기','Export'],'convert':['페르소나로 변환','Convert to persona'],
  'apply':['이 페르소나 사용','Use this persona'],'active':['사용 중','In use'],'default':['기본 페르소나','Default persona'],
- 'position':['프롬프트 삽입 위치','Prompt insertion position'],'depth':['깊이','Depth'],'role':['역할','Role'],
- 'inPrompt':['이야기 문자열 / 프롬프트 관리자','Story string / Prompt manager'],'topAN':['작가 노트 위','Top of author note'],
+ 'position':['삽입 위치','Prompt position'],'positionHelp':['페르소나 설명을 AI에게 전달할 프롬프트의 어느 위치에 넣을지 정합니다. 특별한 이유가 없다면 기본 프롬프트를 사용하면 됩니다.','Choose where the persona description is inserted into the AI prompt. The default prompt is recommended for normal use.'],'positionHelpDefault':['기본 프롬프트: 이야기 문자열 / 프롬프트 관리자에 포함합니다.','Default prompt: included in the story string / prompt manager.'],'positionHelpNote':['작가 노트: 작가 노트 위나 아래에 넣습니다.','Author’s note: insert above or below the author’s note.'],'positionHelpDepth':['채팅 깊이: 최근 메시지 기준으로 지정한 위치와 역할에 넣습니다.','Chat depth: insert at the chosen distance from recent messages and with the chosen role.'],'positionHelpNone':['삽입 안 함: AI에게 페르소나 설명을 전달하지 않습니다.','Do not insert: the persona description is not sent to the AI.'],'positionHelpLabel':['삽입 위치 안내','About prompt position'],'depth':['깊이','Depth'],'role':['역할','Role'],
+ 'inPrompt':['기본 프롬프트','Default prompt'],'topAN':['작가 노트 위','Top of author note'],
  'bottomAN':['작가 노트 아래','Bottom of author note'],'atDepth':['지정한 깊이','At depth'],'notInPrompt':['삽입 안 함','Do not insert'],
  'system':['시스템','System'],'user':['사용자','User'],'assistant':['어시스턴트','Assistant'],
  'translationSettings':['캐릭터 및 페르소나 번역','Character and persona translation'],
@@ -118,8 +118,21 @@ export function installPeopleSettings(container){
 }
 export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,corner='round',debug=()=>{}}){
     if(current&&!current.close(false))return false;
-    const overlay=el('div','folio-people-overlay');overlay.dataset.cornerStyle=corner;overlay.style.fontSize=fontScale+'%';
-    const panel=el('section','folio-people-panel');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',pt(kind==='char'?'char':'persona'));panel.tabIndex=-1;
+    const overlay=el('dialog','folio-people-overlay');overlay.dataset.cornerStyle=corner;overlay.style.fontSize=fontScale+'%';
+    overlay.setAttribute('aria-label',pt(kind==='char'?'char':'persona'));
+    const panel=el('section','folio-people-panel');panel.tabIndex=-1;
+    const viewport=window.visualViewport;
+    const syncViewport=()=>{
+        overlay.style.setProperty('--folio-vtop',(viewport?.offsetTop??0)+'px');
+        overlay.style.setProperty('--folio-vleft',(viewport?.offsetLeft??0)+'px');
+        overlay.style.setProperty('--folio-vwidth',(viewport?.width??window.innerWidth)+'px');
+        overlay.style.setProperty('--folio-vheight',(viewport?.height??window.innerHeight)+'px');
+    };
+    const removeViewportListeners=()=>{
+        window.removeEventListener('resize',syncViewport);
+        viewport?.removeEventListener('resize',syncViewport);
+        viewport?.removeEventListener('scroll',syncViewport);
+    };
     const header=el('header','folio-people-header'),heading=el('h2','',pt(kind==='char'?'char':'persona')),body=el('div','folio-people-body'),status=el('div','folio-people-status',pt('loading'));
     status.setAttribute('role','status');
     let closed=false,busy=false,initial=null,translationFile=null,mode=core.translationSettings().show?'translated':'original';
@@ -131,12 +144,20 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     const close=force=>{
         if(closed)return true;
         if(!force&&(busy||(isDirty()&&!window.confirm(pt('discard')))))return false;
-        closed=true;controller.abort();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus();
+        closed=true;controller.abort();removeViewportListeners();if(overlay.open)overlay.close();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
         return true;
     };
     const closeButton=button('×',()=>close(false),'folio-people-close');closeButton.setAttribute('aria-label',pt('close'));
     header.append(heading,closeButton);panel.append(header,body,status);overlay.append(panel);document.body.append(overlay);
     current={close};
+    // Native modal top layer, like ST's own Popup. Independent of transformed
+    // chat/body containers and their z-index; keyboard and resize safe.
+    syncViewport();
+    window.addEventListener('resize',syncViewport);
+    viewport?.addEventListener('resize',syncViewport);
+    viewport?.addEventListener('scroll',syncViewport);
+    overlay.addEventListener('cancel',event=>{event.preventDefault();close(false);});
+    try{overlay.showModal();}catch(error){close(true);debug('people.modal.failed',{kind},'warning');return false;}
     overlay.addEventListener('click',e=>{if(e.target===overlay)close(false);});
     overlay.addEventListener('keydown',e=>{
         if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false);}
@@ -147,7 +168,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}
         }
     });
-    panel.focus();
+    panel.focus({preventScroll:true});
     const currentSource=key=>key.startsWith('greeting:')?String(initial.alternate_greetings[Number(key.slice(9))]??''):String(initial[key]??'');
     const patchFor=(key,text)=>key.startsWith('greeting:')?{alternate_greetings:initial.alternate_greetings.map((x,i)=>i===Number(key.slice(9))?text:x)}:{[key]:text};
     async function records(){return translationFile??=await core.loadTranslations(kind,id);}
@@ -397,17 +418,26 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         body.append(textField('description',pt(kind==='char'?'description':'personaDescription'),11));
         if(kind==='char')body.append(textField('first_mes',pt('first_mes'),7),buildGreetings());
         else{
-            const [pos,posBody]=disclosure(pt('position'));pos.open=true;
-            const s=simpleSelect(posBody,'position',pt('position'),positionOptions(),Number);
-            const depth=el('div','folio-people-depth');simpleInput(depth,'depth',pt('depth'),'number');simpleSelect(depth,'role',pt('role'),[[0,pt('system')],[1,pt('user')],[2,pt('assistant')]],Number);
-            const updateDepth=()=>depth.hidden=Number(s.value)!==4;posBody.append(depth);s.addEventListener('change',updateDepth);updateDepth();
+            const pos=el('section','folio-people-position');
+            const posHeader=el('div','folio-people-position-heading');
+            const posTitle=el('strong','',pt('position'));
+            const help=el('details','folio-people-position-help'),helpToggle=el('summary','','ⓘ');
+            helpToggle.setAttribute('aria-label',pt('positionHelpLabel'));
+            const helpBody=el('div','folio-people-position-explanation');
+            for(const key of ['positionHelp','positionHelpDefault','positionHelpNote','positionHelpDepth','positionHelpNone'])helpBody.append(el('p','',pt(key)));
+            help.append(helpToggle,helpBody);posHeader.append(posTitle,help);
+            const s=select(positionOptions(),initial.position===1?0:initial.position);s.setAttribute('aria-label',pt('position'));
+            s.addEventListener('change',async()=>{if(!await saveSimple('position',Number(s.value)))s.value=String(initial.position===1?0:initial.position);updateDepth();});
+            const depth=el('div','folio-people-depth');const depthInput=simpleInput(depth,'depth',pt('depth'),'number');depthInput.min='0';depthInput.max='9999';depthInput.step='1';simpleSelect(depth,'role',pt('role'),[[0,pt('system')],[1,pt('user')],[2,pt('assistant')]],Number);
+            const updateDepth=()=>depth.hidden=Number(s.value)!==4;
+            pos.append(posHeader,s,depth);updateDepth();
             const [connect,connectBody]=disclosure(pt('connections'));connect.open=true;
             const def=el('input');def.type='checkbox';def.checked=initial.default;
             connectBody.append(label(pt('default'),def));def.addEventListener('change',async()=>{if(!await saveSimple('default',def.checked))def.checked=initial.default;});
             const list=el('div');connectBody.append(list);renderConnections(list);body.append(pos,connect);
         }
         const footer=el('div','folio-people-footer');footer.append(button(pt('save'),()=>void flush()),button(pt('close'),async()=>{if(await flush())close(false);}));
-        body.append(footer);setStatus(pt('saved'));if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();
+        body.append(footer);body.scrollTop=0;setStatus(pt('saved'));if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();
         return true;
     }catch(error){markError(error);return false;}
 }

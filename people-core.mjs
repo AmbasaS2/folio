@@ -15,7 +15,11 @@ export function personaList(c=ctx()){
     const p=c.powerUserSettings;
     return Object.entries(p?.personas??{}).filter(([id,name])=>id&&typeof name==='string'&&name.trim()).map(([id,name])=>({id,name,default:p.default_persona===id}));
 }
-export function personaPortrait(id,c=ctx()){return c.getThumbnailUrl?.('persona',id)??'/thumbnail?type=persona&file='+encodeURIComponent(id);}
+export function personaPortrait(id,c=ctx(),imageQuality='high'){
+    return imageQuality==='low'
+        ? c.getThumbnailUrl?.('persona',id)??'/thumbnail?type=persona&file='+encodeURIComponent(id)
+        : '/User%20Avatars/'+encodeURIComponent(id);
+}
 export async function activePersona(){return (await personas()).user_avatar;}
 export async function request(path,data,options={}){
     const response=await fetch(path,{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify(data),cache:'no-store',...options});

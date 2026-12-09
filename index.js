@@ -1509,7 +1509,7 @@ function updateModeControls() {
     if(!shelf)return;
     const isPersona=shelfMode==='persona';
     rootElement.dataset.shelfMode=shelfMode;
-    const b=shelf.modeButton;b.replaceChildren(createIcon(isPersona?'user':'users'),document.createTextNode(isPersona?'USER':'CHAR'),createIcon('right-left','folio-mode-switch-icon'));
+    const b=shelf.modeButton;b.textContent=isPersona?'USER':'CHAR';
     b.setAttribute('aria-label',isPersona?'USER → CHAR':'CHAR → USER');b.title=b.getAttribute('aria-label');
     shelf.search.value=isPersona?personaShelf.search:currentSearch;
     shelf.search.placeholder=isPersona?pt('searchPersona'):tr('sort.searchPlaceholder');
@@ -1558,7 +1558,7 @@ function renderPersonaGrid(expectedRoot) {
     for(const person of visible){
         const {id,name}=person;seen.add(id);
         const tags=[...(id===personaShelf.active?[{id:'active',name:pt('active')}]:[]),...(person.default?[{id:'default',name:pt('default')}]:[])];
-        const url=personaPortrait(id,ctx),pinned=pins.includes(id),note=getPersonaMemo(id),sig=JSON.stringify([name,tags,url,pinned,note,showMemo]);
+        const url=personaPortrait(id,ctx,settings.imageQuality),pinned=pins.includes(id),note=getPersonaMemo(id),sig=JSON.stringify([name,tags,url,pinned,note,showMemo]);
         let entry=cards.get(id);
         if(!entry||entry.signature!==sig){if(entry){portraitObserver?.unobserve(entry.portrait);entry.card.remove();}
             entry={...buildCard({avatar:id,name,note,pinned,characterTags:tags,portraitUrl:url,canResume:false,showMemo,kind:'persona'}),signature:sig,note};

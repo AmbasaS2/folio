@@ -67,7 +67,7 @@ async function fixture({
             const [contentType, body] = files[url.pathname];
             return route.fulfill({ contentType, body });
         }
-        if (url.pathname.startsWith('/avatar/') || url.pathname.startsWith('/thumbnail')) {
+        if (url.pathname.startsWith('/avatar/') || url.pathname.startsWith('/thumbnail') || url.pathname.startsWith('/User%20Avatars/')) {
             return route.fulfill({ contentType: 'image/png', body: pixel });
         }
         return route.abort();
@@ -2130,5 +2130,54 @@ test('people translation edits preserve original on failure and persist pending 
         await page.evaluate(()=>host.failTranslation=false);
         await field.getByRole('button',{name:'Apply to original',exact:true}).click();
         await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='EN Edited translation'&&!Object.values(host.translationFiles)[0].fields.description.pending);
+    }finally{await f.close();}
+});
+
+test('USER portraits obey the device image quality and mode labels have no icons',async()=>{
+    const f=await fixture({width:393});
+    try{
+        const {page}=f;
+        const mode=page.locator('.folio-mode-button');
+        assert.equal(await mode.innerText(),'CHAR');
+        assert.equal(await mode.locator('i').count(),0);
+        await mode.click();
+        await page.waitForFunction(()=>document.querySelector('#character-folio-root').dataset.shelfMode==='persona');
+        assert.equal(await mode.innerText(),'USER');
+        assert.equal(await mode.locator('i').count(),0);
+        const image=page.locator('.folio-card[data-avatar="persona-a.png"] img.folio-portrait');
+        assert.equal(await image.getAttribute('data-src'),'/User%20Avatars/persona-a.png');
+        await page.locator('#folio-mobile-image-quality').selectOption('low');
+        assert.match(await image.getAttribute('data-src'),/^\/thumbnail/);
+        await page.locator('#folio-mobile-image-quality').selectOption('high');
+        assert.equal(await image.getAttribute('data-src'),'/User%20Avatars/persona-a.png');
+    }finally{await f.close();}
+});
+test('people dialog uses native modal top layer; header and close stay in visual viewport',async()=>{
+    const f=await fixture({width:493});
+    try{
+        const {page}=f;
+        // Simulate the hostile transforms, scrolled chat and high-z native nav
+        // that fixed-position non-modal dialogs cannot reliably escape.
+        await page.addStyleTag({content:'body { transform:translateY(-500px); } #chat{height:1800px} .host-nav{position:fixed;top:0;width:100vw;height:44px;z-index:2147483647;background:red} '});
+        await page.evaluate(()=>{const n=document.createElement('div');n.className='host-nav';document.body.append(n);});
+        await page.locator('.folio-mode-button').evaluate(e=>e.click());
+        await page.waitForFunction(()=>document.querySelector('#character-folio-root').dataset.shelfMode==='persona');
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').evaluate(e=>e.click());
+        await page.getByRole('textbox',{name:'Persona description',exact:true}).waitFor();
+        for(const [width,height]of [[493,694],[320,560],[390,300],[1000,850]]){
+            await page.setViewportSize({width,height});
+            await page.waitForFunction(()=>{
+                const d=document.querySelector('dialog.folio-people-overlay');
+                const box=d?.querySelector('.folio-people-panel')?.getBoundingClientRect();
+                const header=d?.querySelector('.folio-people-header')?.getBoundingClientRect();
+                const close=d?.querySelector('.folio-people-close')?.getBoundingClientRect();
+                return !!(d?.matches(':modal')&&box&&header&&close&&box.top>=0&&box.bottom<=innerHeight+1&&box.left>=0&&box.right<=innerWidth+1&&header.top>=0&&document.elementFromPoint(close.x+close.width/2,close.y+close.height/2)===d.querySelector('.folio-people-close'));
+            });
+        }
+        assert.equal(await page.getByRole('combobox',{name:'Prompt position',exact:true}).count(),1);
+        assert.equal(await page.getByRole('combobox',{name:'Prompt position',exact:true}).inputValue(),'0');
+        assert.equal(await page.locator('.folio-people-position-heading>strong').innerText(),'Prompt position');
+        await page.getByRole('button',{name:'Close',exact:true}).first().click();
+        assert.equal(await page.locator('dialog.folio-people-overlay').count(),0);
     }finally{await f.close();}
 });
