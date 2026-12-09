@@ -62,7 +62,7 @@ export function buildLoreTranslationPrompt({
 
 // Protect source-authored data before the model sees it. These are transient
 // per-request anchors, not cached state or a second translation pipeline.
-const LORE_LITERAL_PATTERN = /\{\{[^{}\r\n]*\}\}|<!--[\s\S]*?-->|<(?:code|pre|script|style|textarea)\b[^>]*>[\s\S]*?<\/(?:code|pre|script|style|textarea)\s*>|<\/?[A-Za-z][^>\r\n]*>|https?:\/\/[^\s<>"'\x60]+|\x60+[^\x60\r\n]+\x60+/giu;
+const LORE_LITERAL_PATTERN = /<\/?\{\{[^{}\r\n]*\}\}>|\{\{[^{}\r\n]*\}\}|<!--[\s\S]*?-->|<(?:code|pre|script|style|textarea)\b[^>]*>[\s\S]*?<\/(?:code|pre|script|style|textarea)\s*>|<\/?[A-Za-z][^>\r\n]*>|https?:\/\/[^\s<>"'\x60]+|\x60+[^\x60\r\n]+\x60+/giu;
 const LORE_NUMBER_PATTERN = /[+\-−]?\d+(?:[.,:\/-]\d+)*/gu;
 const LORE_LINE_PREFIX = /^[ \t]*(#{1,6}[ \t]+|[-*+•–—][ \t]+|\d+[.)][ \t]+|>[ \t]+)/u;
 const LORE_OUTPUT_WRAPPER = /^(?:Translation|Translated text|번역(?:문)?|Here is (?:the )?translation)\s*[:：][ \t]*/iu;
@@ -337,6 +337,8 @@ export function checkLoreTranslation(source,output,field='content'){
     if(/[\p{L}]/u.test(outsideLiterals(original))&&!/[\p{L}]/u.test(outsideLiterals(text)))issues.push('missing-text');
     if(!same(punctuation(original),punctuation(text)))issues.push('punctuation');
     if(!same(lineMarkers(original),lineMarkers(text)))issues.push('line-structure');
+    const blankLines=value=>String(value).split(/\r\n|\r|\n/).map(line=>!line.trim());
+    if(!same(blankLines(original),blankLines(text)))issues.push('line-alignment');
     const kind=normalizedLoreField(field);
     if(kind==='comment'){
         if((original.match(/\|/gu)||[]).length!==(text.match(/\|/gu)||[]).length)issues.push('title-delimiters');

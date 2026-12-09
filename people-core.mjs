@@ -2,7 +2,7 @@
 import { prepareLoreTranslation, finalizeLoreTranslation, splitLongLoreSource, translateLoreWithValidation, immutableCardTokens } from './people-translation.mjs';
 const NS = 'characterFolio';
 export const DEFAULT_PEOPLE_STYLE = 'Use concise, natural language for character/persona profiles, and preserve the original literary voice in greetings and dialogue. Keep established names, relationships, viewpoint, tone, politeness and factual meaning. Never roleplay, continue, summarize, censor, embellish or invent the source.';
-export const DEFAULT_TRANSLATION = Object.freeze({show:false,auto:true,forward:true,sync:false,provider:'google',profile:'',source:'en',target:'ko',tokens:8192,prompt:DEFAULT_PEOPLE_STYLE});
+export const DEFAULT_TRANSLATION = Object.freeze({show:true,auto:false,forward:true,sync:false,provider:'google',profile:'',source:'en',target:'ko',tokens:8192,prompt:DEFAULT_PEOPLE_STYLE});
 export const CHAR_FIELDS = Object.freeze(['description','first_mes','personality','scenario','mes_example','system_prompt','post_history_instructions','creator_notes']);
 export const LANGUAGE_OPTIONS = [['en','English'],['ko','한국어'],['ja','日本語'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['es','Español'],['fr','Français'],['de','Deutsch'],['pt','Português'],['ru','Русский'],['id','Bahasa Indonesia'],['vi','Tiếng Việt'],['th','ไทย']];
 const rootFields=new Set(['name','description','first_mes','personality','scenario','mes_example']);
@@ -22,6 +22,59 @@ export const translationSettings=(c=ctx())=>{
 export function personaList(c=ctx()){
     const p=c.powerUserSettings;
     return Object.entries(p?.personas??{}).filter(([id,name])=>id&&typeof name==='string'&&name.trim()).map(([id,name])=>({id,name,default:p.default_persona===id}));
+}
+// Persona tag assignments are Folio metadata, not ST's character tag_map.
+// Use the avatar key so duplicate persona display names cannot collide.
+export function personaTagKey(value){return String(value??'').trim().normalize('NFC').toLocaleLowerCase();}
+export function normalizePersonaTags(values){
+    const seen=new Set(),out=[];
+    for(const raw of Array.isArray(values)?values:[]){
+        if(typeof raw!=='string')continue;
+        const name=raw.trim().normalize('NFC');
+        if(!name||name.length>80||/[\r\n\u0000-\u001f]/u.test(name))continue;
+        const key=personaTagKey(name);if(seen.has(key))continue;
+        seen.add(key);out.push(name);
+        if(out.length>=100)break;
+    }
+    return out;
+}
+export function getPersonaTags(id,c=ctx()){
+    const assignments=c.extensionSettings?.[NS]?.personaTags;
+    return normalizePersonaTags(own(assignments,id)?assignments[id]:[]);
+}
+export function getAvailablePersonaTags(c=ctx(),includeCharacterNames=false){
+    const names=personaList(c).flatMap(p=>getPersonaTags(p.id,c));
+    if(includeCharacterNames)for(const tag of c.tags??[])if(typeof tag?.name==='string')names.push(tag.name);
+    const unique=new Map();
+    for(const name of names){const key=personaTagKey(name);if(key&&!unique.has(key))unique.set(key,name);}
+    return [...unique].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+}
+export async function savePersonaTags(id,expected,values){
+    const c=ctx();
+    if(!own(c.powerUserSettings?.personas,id))fail('error.missing');
+    const before=normalizePersonaTags(expected),next=normalizePersonaTags(values);
+    if(!eq(getPersonaTags(id,c),before))fail('error.conflict');
+    if(eq(before,next))return before;
+    const disk=await getSettingsDisk();
+    if(!eq(normalizePersonaTags(disk?.extension_settings?.[NS]?.personaTags?.[id]),before)||!eq(getPersonaTags(id,c),before))fail('error.conflict');
+    const root=c.extensionSettings[NS]??={};
+    const apply=tags=>{
+        const assignments={...(root.personaTags??{})};
+        if(tags.length)Object.defineProperty(assignments,id,{value:[...tags],enumerable:true,configurable:true,writable:true});
+        else delete assignments[id];
+        if(Object.keys(assignments).length)root.personaTags=assignments;
+        else delete root.personaTags;
+    };
+    apply(next);
+    try{
+        await(await host()).saveSettings();
+        const saved=await getSettingsDisk();
+        if(!eq(normalizePersonaTags(saved?.extension_settings?.[NS]?.personaTags?.[id]),next))fail('error.verify');
+    }catch(error){
+        if(c.extensionSettings[NS]===root&&eq(getPersonaTags(id,c),next))apply(before);
+        throw error;
+    }
+    return next;
 }
 export function personaPortrait(id,c=ctx(),imageQuality='high'){
     return imageQuality==='low'
@@ -121,6 +174,19 @@ export async function savePerson(kind,id,expected,changes){
     if(c.eventTypes?.PERSONA_UPDATED)await c.eventSource?.emit?.(c.eventTypes.PERSONA_UPDATED,id);
     await api.getUserAvatars(true);
     return personaSnapshot(power,id);
+}
+export async function saveMultiPersonaConnection(value){
+    const c=ctx(),power=c.powerUserSettings,key='persona_allow_multi_connections';
+    if(typeof power?.[key]!=='boolean')fail('error.unavailable');
+    const before=power[key],next=Boolean(value);
+    if(before===next)return;
+    if((await getSettingsDisk())?.power_user?.[key]!==before||power[key]!==before)fail('error.conflict');
+    power[key]=next;
+    try{
+        await(await host()).saveSettings();
+        if((await getSettingsDisk())?.power_user?.[key]!==next)fail('error.verify');
+        const native=document.getElementById(key);if(native instanceof HTMLInputElement)native.checked=next;
+    }catch(error){if(power[key]===next)power[key]=before;throw error;}
 }
 export async function applyPersona(id){
     if(!own(ctx().powerUserSettings?.personas,id))fail('error.missing');
@@ -278,6 +344,22 @@ async function googleChunk(source,lang,signal){
     if(!verification.ok||lineCount(text)!==lineCount(source))fail('error.structure');
     return text;
 }
+async function googleChunkWithFallback(source,lang,signal,depth=0){
+    try{return await googleChunk(source,lang,signal);}
+    catch(error){
+        throwIfCancelled(signal);
+        // Only a format failure is retried; do not multiply failed network
+        // calls. Split at safe boundaries, at most two levels (four chunks).
+        if(error?.message!=='error.structure'||depth>=2||source.length<256)throw error;
+        const parts=splitLongLoreSource(source,Math.max(256,Math.floor(source.length/2)));
+        if(parts.length<2)throw error;
+        const result=[];
+        for(const part of parts)result.push(await googleChunkWithFallback(part,lang,signal,depth+1));
+        const joined=result.join('');
+        if(lineCount(joined)!==lineCount(source))fail('error.structure');
+        return joined;
+    }
+}
 function lineCount(value){return String(value).split(/\r\n|\r|\n/).length;}
 function sameLanguage(a,b){return String(a).toLowerCase()===String(b).toLowerCase();}
 export async function translateText(text,lang,settings,signal,options={}){
@@ -289,14 +371,14 @@ export async function translateText(text,lang,settings,signal,options={}){
     let result;
     if(settings.provider==='google'){
         const chunks=splitLongLoreSource(source,2000),out=[];
-        for(const part of chunks)out.push(await googleChunk(part,lang,signal));
+        for(const part of chunks)out.push(await googleChunkWithFallback(part,lang,signal));
         result=out.join('');
     }else{
         if(!settings.profile)fail('error.profile');
         const additionalInstructions=[String(settings.prompt??DEFAULT_PEOPLE_STYLE),options.reflection??''].filter(Boolean).join('\n\n');
         try{
             result=await translateLoreWithValidation({source,targetLanguage:lang,field:'content',
-                additionalInstructions,requireVerified:true,
+                additionalInstructions,requireVerified:true,resumeScope:settings.profile,
                 maxChars:Math.max(256,Math.min(10000,Math.floor((settings.tokens??8192)*0.85))),
                 request:prompt=>requestProfile(prompt,settings,signal)});
         }catch(error){

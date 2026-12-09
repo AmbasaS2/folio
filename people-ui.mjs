@@ -1,5 +1,6 @@
 import * as core from './people-core.mjs';
 const words={
+ 'switchToCharacters':['캐릭터 목록으로 전환','Switch to characters'],'switchToPersonas':['페르소나 목록으로 전환','Switch to personas'],
  'searchPersona':['페르소나 검색','Search personas'],'emptyPersona':['등록된 페르소나가 없습니다.','No personas.'],'emptyPersonaSearch':['검색 결과가 없습니다.','No matching personas.'],'manage':['관리','Manage'],'char':['캐릭터 관리','Character management'],'persona':['페르소나 관리','Persona management'],
  'rename':['이름 변경','Rename'],'syncName':['채팅 메시지 이름 동기화','Sync names in current chat'],
  'deleteConfirm':['선택한 인물을 삭제할까요? 이 작업은 되돌릴 수 없습니다.','Delete this person? This cannot be undone.'],
@@ -17,8 +18,8 @@ const words={
  'creator_notes':['제작자 메모','Creator notes'],'depth_prompt':['캐릭터 깊이 프롬프트','Character depth prompt'],
  'advanced':['고급 정의','Advanced definition'],'world':['로어북 연결','Lorebook connection'],'none':['없음','None'],
  'connected':['연결된 페르소나','Connected personas'],'connections':['연결 설정','Connections'],'connect':['연결','Connect'],
- 'tags':['태그','Tags'],'original':['원문','Original'],'translated':['번역','Translation'],'translate':['번역하기','Translate'],
- 'reflect':['원문에 반영','Apply to original'],'expand':['크게 편집','Expand editor'],'save':['저장','Save'],'close':['닫기','Close'],
+ 'tags':['태그','Tags'],'addTag':['태그 추가','Add tag'],'tagPlaceholder':['태그 입력 또는 선택','Enter or choose a tag'],'tagHelp':['페르소나 태그는 폴리오에만 저장되며 실리태번 캐릭터 태그와 별도로 관리됩니다.','Persona tag assignments are stored in Folio, separately from native character tags.'],'original':['원문','Original'],'translated':['번역','Translation'],'translate':['번역하기','Translate'],
+ 'retranslate':['다시 번역','Retranslate'],'translationDone':['번역 완료','Translation complete'],'translationFailed':['번역 실패','Translation failed'],'reflecting':['원문 반영 중…','Applying edits to original…'],'reflectionDone':['원문 반영 완료','Original updated'],'reflectionFailed':['원문 반영 실패','Could not update original'],'reflect':['원문에 반영','Apply to original'],'expand':['크게 편집','Expand editor'],'save':['저장','Save'],'close':['닫기','Close'],
  'loading':['불러오는 중…','Loading…'],'saving':['저장 중…','Saving…'],'saved':['저장됨','Saved'],
  'translating':['번역 중…','Translating…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
  'stale':['원문이 변경됐어. 다시 번역해 주세요.','Original changed. Translate again.'],
@@ -34,11 +35,16 @@ const words={
  'bottomAN':['작가 노트 아래','Bottom of author note'],'atDepth':['지정한 깊이','At depth'],'notInPrompt':['삽입 안 함','Do not insert'],
  'system':['시스템','System'],'user':['사용자','User'],'assistant':['어시스턴트','Assistant'],
  'translationSettings':['캐릭터 및 페르소나 번역','Character and persona translation'],
- 'show':['번역문 기본 표시','Show translation by default'],'auto':['번역문이 없으면 관리창에서 자동 번역','Translate missing text when opening translated view'],
- 'forward':['원문 수정 시 번역문 자동 갱신','Original edits update translation automatically'],
- 'sync':['번역문 수정 시 원문 자동 반영','Translation edits update original automatically'],
- 'translationHelp':['번역 버튼은 저장된 번역문을 표시하고, 없으면 즉시 번역합니다. 원문 자동 반영을 끄면 번역문만 저장되며, 원문에 반영 버튼으로 적용할 수 있습니다.','Translation shows cached text or translates immediately. With automatic original updates off, edits are saved as translations and can be applied manually.'],
- 'prompt':['번역 프롬프트 (문체·용어 지침)','Translation prompt (style and terminology)'],'resetPrompt':['기본 프롬프트 복원','Restore default prompt'],'tokens':['AI 출력 토큰','AI output tokens'],
+ 'show':['번역문 기본 표시','Show translation by default'],'auto':['관리창 열 때 자동 번역','Translate missing text on open'],
+ 'forward':['원문 변경 시 재번역','Retranslate when original changes'],
+ 'sync':['번역 수정 시 원문 자동 반영','Apply translation edits to original automatically'],
+ 'autoSettings':['자동 번역 및 원문 반영','Automatic translation and reflection'],
+ 'translationHelpLabel':['번역 설정 안내','About translation settings'],
+ 'translationHelpShow':['번역문 기본 표시: 저장된 번역문을 먼저 표시합니다. 번역문이 없으면 원문을 표시합니다.','Show translation by default: display saved translations first; otherwise display the original.'],
+ 'translationHelpAuto':['관리창 열 때 자동 번역: 번역문이 없는 항목도 자동으로 번역합니다. 꺼져 있어도 번역 버튼을 누르면 번역할 수 있습니다.','Translate missing text on open: automatically translate missing text. The Translation button always works manually.'],
+ 'translationHelpForward':['원문 변경 시 재번역: 기존 번역문이 있으면 원문에서 바뀐 부분만 다시 번역합니다.','Retranslate when original changes: update only the changed portions of existing translations.'],
+ 'translationHelpSync':['번역 수정 시 원문 자동 반영: 번역문의 변경 부분만 원문에 반영합니다. 해제하면 번역문만 저장하며 필요할 때 수동으로 반영할 수 있습니다.','Apply translation edits automatically: reflect only changed portions. When disabled, save translation edits separately until manually applied.'],
+ 'prompt':['번역 프롬프트','Translation prompt'],'promptHelp':['문체와 용어에 대한 추가 지침입니다. 기본 번역 및 형식 보호 규칙은 항상 적용됩니다.','Additional style and terminology instructions. Built-in translation and structure protection rules always apply.'],'resetPrompt':['기본 프롬프트 복원','Restore default prompt'],'tokens':['AI 출력 토큰','AI output tokens'],
  'provider':['번역 방식','Translation provider'],'google':['구글 번역','Google Translate'],'profile':['AI 연결 프로필','AI connection profile'],
  'source':['원문 언어','Source language'],'target':['번역 언어','Translation language'],'chooseProfile':['연결 프로필 선택','Choose connection profile'],
  'personaSettings':['페르소나 설정','Persona settings'],'persona_show_notifications':['페르소나 전환 시 알림 표시','Notify on persona change'],
@@ -86,64 +92,91 @@ const copy=v=>structuredClone(v);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const positionOptions=()=>[[0,pt('inPrompt')],[2,pt('topAN')],[3,pt('bottomAN')],[4,pt('atDepth')],[9,pt('notInPrompt')]];
 let current=null;
+const peopleSettingsSync=new WeakMap();
+export function syncPeopleSettings(container){peopleSettingsSync.get(container)?.();}
+function settingHelp(name,paragraphs){
+    const details=el('details','folio-people-setting-help'),summary=el('summary');
+    summary.append(icon('circle-info'));summary.title=name;summary.setAttribute('aria-label',name);
+    const body=el('div','folio-people-setting-help-body');
+    for(const paragraph of paragraphs)body.append(el('p','',paragraph));
+    details.append(summary,body);return details;
+}
 export function closePeopleEditor(force=false){
     if(!current)return true;
     return current.close(force);
 }
 export function installPeopleSettings(container){
     const common=container.querySelector('.folio-settings-callout-body');
-    if(!common||common.querySelector('[data-folio-people-settings]'))return;
-    const [translation,body]=disclosure(pt('translationSettings'));translation.dataset.folioPeopleSettings='true';
-    const [persona,pbody]=disclosure(pt('personaSettings'));
+    if(!common)return;
+    if(common.querySelector('[data-folio-people-settings]')){syncPeopleSettings(container);return;}
+    const [translation,body]=disclosure(pt('translationSettings'));
+    translation.dataset.folioPeopleSettings='true';
+    translation.classList.add('folio-people-translation-settings');
+    const heading=translation.querySelector('summary');
+    heading.className='folio-settings-callout-heading';
+    heading.replaceChildren(icon('language'),el('strong','',pt('translationSettings')),el('span','folio-settings-chevron'));
     const settings=()=>core.translationSettings();
     const update=(key,value)=>{
         const root=c().extensionSettings.characterFolio??={};
         (root.peopleTranslation??={})[key]=value;c().saveSettingsDebounced?.();
     };
-    function check(parent,key,value,handler){
-        const input=el('input');input.type='checkbox';input.checked=!!value;
-        const l=el('label','checkbox_label');l.append(input,el('span','',pt(key)));parent.append(l);
-        input.addEventListener('change',()=>handler(input.checked));return input;
+    const fields=new Map();
+    function check(key){
+        const input=el('input');input.type='checkbox';input.checked=!!settings()[key];input.dataset.folioTranslation=key;
+        const l=el('label','checkbox_label folio-people-setting-check');l.append(input,el('span','',pt(key)));fields.set(key,input);
+        input.addEventListener('change',()=>update(key,input.checked));return l;
     }
-    body.append(el('p','folio-people-settings-help',pt('translationHelp')));
-    for(const key of ['show','auto','forward','sync']){
-        const input=check(body,key,settings()[key],v=>update(key,v));input.dataset.folioTranslation=key;
+    const group=el('div','folio-people-auto-settings');
+    const autoHeader=el('div','folio-people-setting-heading');autoHeader.append(el('strong','',pt('autoSettings')),settingHelp(pt('translationHelpLabel'),['translationHelpShow','translationHelpAuto','translationHelpForward','translationHelpSync'].map(pt)));
+    group.append(autoHeader,...['show','auto','forward','sync'].map(check));body.append(group);
+    function dropdown(key,options){
+        const s=select(options,settings()[key]);s.dataset.folioTranslation=key;fields.set(key,s);
+        const l=el('label','folio-column-option');l.append(el('span','',pt(key)),s);
+        s.addEventListener('change',()=>update(key,s.value));
+        return [s,l];
     }
-    for(const key of ['source','target']){
-        const s=select(core.LANGUAGE_OPTIONS,settings()[key]);s.dataset.folioTranslation=key;body.append(label(pt(key),s));s.addEventListener('change',()=>update(key,s.value));
-    }
-    const provider=select([['google',pt('google')],['profile',pt('profile')]],settings().provider);
-    const profile=select([['',pt('chooseProfile')]],'');
-    provider.dataset.folioTranslation='provider';profile.dataset.folioTranslation='profile';
-    const profileLabel=label(pt('profile'),profile);
-    const tokenInput=el('input','text_pole');tokenInput.type='number';tokenInput.min='512';tokenInput.max='32000';tokenInput.step='512';tokenInput.value=String(settings().tokens);tokenInput.dataset.folioTranslation='tokens';
-    const tokenLabel=label(pt('tokens'),tokenInput);
+    const languageRow=el('div','folio-column-options folio-people-language-row');
+    for(const key of ['source','target'])languageRow.append(dropdown(key,core.LANGUAGE_OPTIONS)[1]);
+    body.append(languageRow);
+    const [provider,providerLabel]=dropdown('provider',[['google',pt('google')],['profile',pt('profile')]]);
+    const [profile,profileLabel]=dropdown('profile',[['',pt('chooseProfile')]]);
+    const providerRow=el('div','folio-column-options folio-people-provider-row');providerRow.append(providerLabel,profileLabel);body.append(providerRow);
+    const tokenInput=el('input','text_pole');tokenInput.type='number';tokenInput.min='512';tokenInput.max='32000';tokenInput.step='512';tokenInput.value=String(settings().tokens);tokenInput.dataset.folioTranslation='tokens';fields.set('tokens',tokenInput);
+    const tokenLabel=el('label','folio-column-option folio-people-token-setting');tokenLabel.append(el('span','',pt('tokens')),tokenInput);
     tokenInput.addEventListener('change',()=>{const n=Math.max(512,Math.min(32000,Math.trunc(Number(tokenInput.value)||8192)));tokenInput.value=String(n);update('tokens',n);});
-    const promptInput=el('textarea','text_pole folio-people-prompt-input');promptInput.rows=5;promptInput.value=settings().prompt;promptInput.dataset.folioTranslation='prompt';
+    const promptInput=el('textarea','text_pole folio-people-prompt-input');promptInput.rows=4;promptInput.value=settings().prompt;promptInput.dataset.folioTranslation='prompt';fields.set('prompt',promptInput);promptInput.setAttribute('aria-label',pt('prompt'));
     promptInput.addEventListener('change',()=>update('prompt',promptInput.value));
-    const promptLabel=label(pt('prompt'),promptInput);
-    const reset=button(pt('resetPrompt'),()=>{promptInput.value=core.DEFAULT_PEOPLE_STYLE;update('prompt',promptInput.value);},'folio-people-secondary');
+    const promptArea=el('div','folio-people-prompt-setting');
+    const promptHeader=el('div','folio-people-setting-heading');
+    const reset=iconButton(pt('resetPrompt'),'rotate-left',()=>{promptInput.value=core.DEFAULT_PEOPLE_STYLE;update('prompt',promptInput.value);},'folio-people-icon');
+    promptHeader.append(el('strong','',pt('prompt')),settingHelp(pt('prompt'),[pt('promptHelp')]),reset);
+    promptArea.append(promptHeader,promptInput);
+    body.append(tokenLabel,promptArea);
     function profiles(){
         profile.replaceChildren();
         let list=[];try{list=c().ConnectionManagerRequestService?.getSupportedProfiles?.()??[];}catch{}
         for(const [value,name]of [['',pt('chooseProfile')],...list.map(p=>[p.id,p.name??p.id])]){const o=el('option','',name);o.value=value;profile.append(o);}
-        profile.value=settings().profile;
-        const hidden=provider.value!=='profile';for(const node of [profileLabel,tokenLabel,promptLabel,reset])node.hidden=hidden;
+        const selected=settings().profile;
+        if(selected&&!list.some(p=>p.id===selected)){const o=el('option','',selected);o.value=selected;profile.append(o);}
+        profile.value=selected;
+        const hidden=provider.value!=='profile';
+        for(const node of [profileLabel,tokenLabel,promptArea])node.hidden=hidden;
+        providerRow.classList.toggle('is-single',hidden);
     }
-    body.append(label(pt('provider'),provider),profileLabel,tokenLabel,promptLabel,reset);
-    provider.addEventListener('change',()=>{update('provider',provider.value);profiles();});
-    profile.addEventListener('focus',profiles);profile.addEventListener('change',()=>update('profile',profile.value));
-    translation.addEventListener('toggle',()=>{if(translation.open)profiles();});profiles();
-    for(const key of ['persona_show_notifications','persona_allow_multi_connections','persona_auto_lock']){
-        const power=c().powerUserSettings;
-        if(!power||!own(power,key))continue;
-        check(pbody,key,power[key],v=>{
-            const native=document.getElementById(key);
-            if(native instanceof HTMLInputElement){native.checked=v;native.dispatchEvent(new Event('change',{bubbles:true}));}
-            else{power[key]=v;c().saveSettingsDebounced?.();}
-        });
+    function sync(){
+        const cfg=settings();
+        for(const [key,control]of fields){
+            if(control.type==='checkbox')control.checked=!!cfg[key];
+            else if(key!=='profile'&&document.activeElement!==control)control.value=String(cfg[key]??'');
+        }
+        profiles();
     }
-    common.append(translation,persona);
+    provider.addEventListener('change',profiles);
+    profile.addEventListener('focus',profiles);
+    translation.addEventListener('toggle',()=>{if(translation.open)sync();});
+    peopleSettingsSync.set(container,sync);
+    common.insertBefore(translation,common.querySelector('.folio-settings-actions'));
+    sync();
 }
 export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,corner='round',debug=()=>{}}){
     if(current&&!current.close(false))return false;
@@ -167,7 +200,35 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     status.setAttribute('role','status');
     let closed=false,busy=false,initial=null,translationFile=null,mode=core.translationSettings().show?'translated':'original';
     let controller=new AbortController(),editors=new Map(),nameInput=null,nameDisplay=null,nameEditor=null,tagSelection=[],dirtyTags=false,sub=null,menu=null;
-    let explicitTranslationMode=false;
+    let explicitTranslationMode=false,translationJob=null,toastNode=null,toastTimer=null;
+    function clearToast(){
+        if(toastTimer!==null){clearTimeout(toastTimer);toastTimer=null;}
+        toastNode?.remove();toastNode=null;
+    }
+    function toast(message,type='info',persistent=false){
+        if(closed)return;
+        clearToast();
+        // Native dialog top-layer: a body-level toastr can be hidden behind
+        // this modal. Keep a local toast in the currently visible dialog.
+        const node=el('div','folio-people-toast is-'+type);
+        node.setAttribute('role',type==='error'?'alert':'status');
+        node.append(icon(type==='info'?'spinner':type==='success'?'circle-check':'circle-exclamation'),el('span','',message));
+        (sub?.dialog??overlay).append(node);toastNode=node;
+        if(!persistent)toastTimer=setTimeout(clearToast,type==='error'?4500:2300);
+    }
+    function beginTranslation(type='translate'){
+        if(translationJob)return;
+        translationJob=type;
+        const message=pt(type==='reflect'?'reflecting':'translating');
+        setStatus(message);toast(message,'info',true);
+    }
+    function finishTranslation(ok,error){
+        if(!translationJob)return;
+        const type=translationJob;translationJob=null;
+        if(closed){clearToast();return;}
+        const key=type==='reflect'?(ok?'reflectionDone':'reflectionFailed'):(ok?'translationDone':'translationFailed');
+        toast(pt(key)+(ok||!error?'':': '+safeError(error)),ok?'success':'error');
+    }
     const focused=document.activeElement;
     const setStatus=(message,error=false)=>{if(closed)return;for(const node of [status,sub?.status].filter(Boolean)){node.textContent=message;node.classList.toggle('is-error',error);}};
     const markError=error=>{setStatus(safeError(error),true);debug('people.operation.failed',{kind},'warning');};
@@ -175,7 +236,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     const close=force=>{
         if(closed)return true;
         if(!force&&(busy||(isDirty()&&!window.confirm(pt('discard')))))return false;
-        closed=true;controller.abort();closeSub(true);removeViewportListeners();if(overlay.open)overlay.close();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
+        closed=true;controller.abort();clearToast();closeSub(true);removeViewportListeners();if(overlay.open)overlay.close();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
         return true;
     };
     const closeButton=iconButton(pt('close'),'xmark',()=>close(false),'folio-people-close folio-people-icon');
@@ -218,8 +279,8 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         // overwrite text typed after the transaction started.
         const controls=[...panel.querySelectorAll('button,input,textarea,select'),...(sub?[...sub.panel.querySelectorAll('button,input,textarea,select')]:[])].filter(x=>x!==closeButton);
         const states=controls.map(x=>x.disabled);controls.forEach(x=>x.disabled=true);
-        try{await core.withPersonLock(kind,id,async()=>{if(closed)throw new Error('error.cancelled');await work();});if(!closed)setStatus(pt('saved'));return true;}
-        catch(error){markError(error);return false;}
+        try{await core.withPersonLock(kind,id,async()=>{if(closed)throw new Error('error.cancelled');await work();});if(!closed)setStatus(pt('saved'));finishTranslation(true);return true;}
+        catch(error){markError(error);finishTranslation(false,error);return false;}
         finally{busy=false;if(!closed){panel.removeAttribute('aria-busy');controls.forEach((x,i)=>{if(x.isConnected)x.disabled=states[i];});}}
     }
     async function commitSource(key,text){
@@ -231,6 +292,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(cfg.forward&&record&&record.source===previous&&!record.pending&&record.sourceLanguage===cfg.source&&record.targetLanguage===cfg.target){
             try{
                 if(closed)throw new Error('error.cancelled');
+                beginTranslation();
                 const translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal);
                 await recordField(key,{...record,source:text,text:translated,baseline:translated,pending:false});
             }catch(error){setStatus(pt('syncFailed'),true);debug('people.translation.sync.failed',{kind},'warning');throw error;}
@@ -240,7 +302,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const source=currentSource(key),cfg=core.translationSettings();
         const before=await records(),existing=before.fields[key];
         if(existing?.pending&&!window.confirm(pt('replaceTranslation')))return;
-        setStatus(pt('translating'));
+        if(source.trim())beginTranslation();
         const text=source.trim()?await core.translateText(source,cfg.target,cfg,controller.signal):source;
         if(closed)throw new Error('error.cancelled');
         if(!same(await core.readPerson(kind,id),initial))throw new Error('error.conflict');
@@ -254,7 +316,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         // never destroys either the original or the edited translation.
         await recordField(key,pending);
         if(!pending.pending||(!force&&!cfg.sync))return;
-        setStatus(pt('translating'));
+        beginTranslation('reflect');
         const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true});
         if(closed)throw new Error('error.cancelled');
         initial=await core.savePerson(kind,id,initial,patchFor(key,source));
@@ -268,7 +330,8 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         field.baseline=field.input.value;
         field.hint.textContent=mode==='translated'?(record?(record.pending?pt('pending'):''):stale?pt('stale'):pt('missing')):'';
         field.translate.hidden=mode!=='translated';
-        field.translate.title=pt('translate');
+        field.translate.title=pt(record?'retranslate':'translate');
+        field.translate.setAttribute('aria-label',field.translate.title);
         field.reflect.hidden=!(field.translated&&record?.pending);
         field.input.readOnly=mode==='translated'&&!record;
     }
@@ -316,13 +379,16 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(mode==='translated')await autoTranslate();
     }
     async function autoTranslate(){
-        for(const field of editors.values()){
-            if(closed||mode!=='translated')break;
-            if((sub?sub.dialog:overlay).contains(field.input)&&field.input.getClientRects().length&&currentSource(field.key).trim()&&!validRecord(field.key)&&!translationFile?.fields?.[field.key]?.pending){
-                if(!await run(()=>translateField(field.key)))break;
-                paintField(field);
+        const fields=[...editors.values()].filter(field=>(sub?sub.dialog:overlay).contains(field.input)&&field.input.getClientRects().length&&currentSource(field.key).trim()&&!validRecord(field.key)&&!translationFile?.fields?.[field.key]?.pending);
+        if(!fields.length||closed||mode!=='translated')return;
+        // A single transaction and toast for all visible fields; cached
+        // entries do not create a translation job or an unnecessary toast.
+        await run(async()=>{
+            for(const field of fields){
+                if(closed||mode!=='translated')throw new Error('error.cancelled');
+                await translateField(field.key);paintField(field);
             }
-        }
+        });
     }
     let modeButton,portrait;
     function updateModeButton(){
@@ -336,6 +402,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(!sub)return true;
         if(!force&&busy)return false;
         const state=sub;sub=null;
+        if(toastNode&&state.dialog.contains(toastNode))overlay.append(toastNode);
         if(state.dialog.open)state.dialog.close();
         state.restore?.();
         state.dialog.remove();
@@ -454,6 +521,15 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(!existing.length)linkedRows.append(el('p','folio-people-hint',pt(isPersona?'noConnections':'none')));
         linkedSection.append(linkedRows);parent.append(linkedSection);
         const addSection=el('section','folio-people-link-section');
+        if(typeof power?.persona_allow_multi_connections==='boolean'){
+            const multi=el('input');multi.type='checkbox';multi.checked=power.persona_allow_multi_connections;
+            const line=el('label','checkbox_label folio-people-multi-connection');line.append(multi,el('span','',pt('persona_allow_multi_connections')));
+            multi.addEventListener('change',async()=>{
+                const next=multi.checked;
+                if(!await run(()=>core.saveMultiPersonaConnection(next)))multi.checked=!!c().powerUserSettings?.persona_allow_multi_connections;
+            });
+            parent.append(line);
+        }
         addSection.append(sectionHeader(pt(isPersona?'chooseCharacter':'choosePersona'),'user-plus'));
         const candidates=(isPersona?chars.map(ch=>({id:ch.avatar,name:String(ch.name??ch.avatar),type:'character'})):people.map(p=>({...p,type:'persona'})))
             .filter(p=>p.id&&!existing.some(x=>x.type===p.type&&x.id===p.id)).sort((a,b)=>a.name.localeCompare(b.name));
@@ -487,15 +563,47 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     function buildTags(){
         const d=el('section','folio-people-inline-section'),tagBody=el('div','folio-people-inline-body');
         d.append(sectionHeader(pt('tags'),'tags'),tagBody);
-        const tags=c().tags??[];tagSelection=[...(c().tagMap?.[id]??[])].map(String);
+        const tags=c().tags??[];tagSelection=kind==='persona'?core.getPersonaTags(id):[...(c().tagMap?.[id]??[])].map(String);
         const row=el('div','folio-people-tags');
         function paint(){
-            row.replaceChildren();for(const key of tagSelection){const name=tags.find(t=>String(t.id)===key)?.name??key;row.append(button(name+' ×',()=>void changeTags(tagSelection.filter(k=>k!==key)),'folio-people-chip'));}
-            const s=select([['',pt('add')],...tags.filter(t=>!tagSelection.includes(String(t.id))).map(t=>[String(t.id),t.name])],'');
-            s.addEventListener('change',()=>{if(s.value)void changeTags([...tagSelection,s.value]);});row.append(s);
+            row.replaceChildren();
+            const chips=el('div','folio-people-tag-chips');
+            for(const key of tagSelection){
+                const name=kind==='persona'?key:tags.find(t=>String(t.id)===key)?.name??key;
+                const chip=el('span','folio-people-tag-chip');
+                chip.append(el('span','',name),iconButton(pt('remove')+': '+name,'xmark',()=>void changeTags(tagSelection.filter(k=>k!==key)),'folio-people-icon'));
+                chips.append(chip);
+            }
+            if(chips.childElementCount)row.append(chips);
+            if(kind==='persona'){
+                const picker=el('div','folio-people-tag-picker');
+                const input=el('input','text_pole');input.type='text';input.maxLength=80;input.placeholder=pt('tagPlaceholder');input.setAttribute('aria-label',pt('addTag'));input.autocomplete='off';
+                const options=el('datalist');options.id='folio-persona-tag-options';
+                for(const tag of core.getAvailablePersonaTags(c(),true).filter(t=>!tagSelection.some(x=>core.personaTagKey(x)===t.id))){
+                    const option=el('option');option.value=tag.name;options.append(option);
+                }
+                input.setAttribute('list',options.id);
+                const add=async()=>{
+                    const name=input.value.trim();
+                    if(!name||tagSelection.some(x=>core.personaTagKey(x)===core.personaTagKey(name)))return;
+                    await changeTags([...tagSelection,name]);
+                };
+                input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();void add();}});
+                picker.append(input,options,iconButton(pt('addTag'),'plus',()=>void add(),'folio-people-icon'));
+                row.append(picker);
+            }else{
+                const s=select([['',pt('add')],...tags.filter(t=>!tagSelection.includes(String(t.id))).map(t=>[String(t.id),t.name])],'');
+                s.addEventListener('change',()=>{if(s.value)void changeTags([...tagSelection,s.value]);});row.append(s);
+            }
         }
-        async function changeTags(next){dirtyTags=true;if(await run(()=>core.saveTags(id,tagSelection,next))){tagSelection=next;dirtyTags=false;refresh();paint();}else dirtyTags=false;}
-        paint();tagBody.append(row);return d;
+        async function changeTags(next){
+            dirtyTags=true;
+            const clean=kind==='persona'?core.normalizePersonaTags(next):next;
+            if(await run(()=>kind==='persona'?core.savePersonaTags(id,tagSelection,clean):core.saveTags(id,tagSelection,clean))){
+                tagSelection=clean;dirtyTags=false;refresh();paint();
+            }else dirtyTags=false;
+        }
+        paint();tagBody.append(row);if(kind==='persona')d.querySelector('.folio-people-section-heading').append(settingHelp(pt('tags'),[pt('tagHelp')]));return d;
     }
     function buildGreetings(){
         const d=el('div','folio-people-greeting-line'),g=el('div');
@@ -516,7 +624,14 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     }
     try{
         initial=await core.readPerson(kind,id);
-        if(mode==='translated')try{await records();}catch(error){mode='original';markError(error);}
+        let startupError=null;
+        if(mode==='translated')try{
+            await records();
+            // Default translated view must never start a paid request unless
+            // auto-on-open is enabled. With no usable cache keep the original
+            // editable and show the explicit Translation action.
+            if(!core.translationSettings().auto&&!['description',...(kind==='char'?['first_mes']:[])].some(key=>validRecord(key)))mode='original';
+        }catch(error){mode='original';startupError=error;}
         if(closed)return false;
         const top=el('div','folio-people-top'),photoWrap=el('div','folio-people-photo'),file=el('input');
         file.type='file';file.accept='image/*';file.hidden=true;
@@ -547,15 +662,15 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const active=kind==='persona'?await core.activePersona():'';
         if(closed)return false;
         if(kind==='persona'&&active===id){
-            const inUse=el('span','folio-people-active');inUse.append(icon('circle-check'),el('span','',pt('active')));identity.append(inUse);
+            const inUse=el('span','folio-people-active');inUse.append(icon('circle-check'),el('span','',pt('active')));identity.append(inUse);inUse.classList.add('folio-people-active-label');
         }
         // The welcome shelf is not a chat editor. Explicit persona activation
         // stays in the shelf card's context menu, not in the profile header.
         toolbar.append(menu);identity.append(toolbar);top.append(photoWrap,identity);body.append(top);
         actions.append(...commonItems);
         const openLore=()=>openSub(pt('world'),content=>loreControl(content,kind==='char'?'world':'lorebook'));
+        body.append(buildTags());
         if(kind==='char'){
-            body.append(buildTags());
             actions.append(
                 menuItem('advanced','sliders',()=>openSub(pt('advanced'),content=>{
                     for(const k of core.CHAR_FIELDS.filter(k=>!['description','first_mes','creator_notes'].includes(k)))content.append(textField(k,pt(k),5));
@@ -601,24 +716,26 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             const line=el('div','folio-people-connection-actions'),linked=el('div','folio-people-connected-preview');
             const def=iconButton(pt('default'),'crown',async()=>{if(await saveSimple('default',!initial.default))paintConnections();},'folio-people-secondary',true);
             const character=iconButton(pt('characterLink'),'user-group',()=>void openSub(pt('connections'),renderConnections,{restore:paintConnections}),'folio-people-secondary',true);
+            const count=el('span','folio-people-link-count');character.append(count,icon('chevron-right'));
+            character.classList.add('folio-people-link-open');def.classList.add('folio-people-default-toggle');
             function paintConnections(){
                 def.setAttribute('aria-pressed',String(initial.default));
-                character.setAttribute('aria-pressed',String(initial.connections.length>0));
+                count.textContent=String(initial.connections.length);
                 linked.replaceChildren();
                 for(const item of initial.connections){
                     const person=item.type==='character'?(c().characters??[]).find(x=>x.avatar===item.id):null;
                     const group=item.type==='group'?(c().groups??[]).find(x=>x.id===item.id):null;
-                    const chip=el('span','folio-people-linked-chip');
+                    const chip=el('button','folio-people-linked-chip');chip.type='button';chip.addEventListener('click',()=>void openSub(pt('connections'),renderConnections,{restore:paintConnections}));
                     if(person){const image=el('img');image.src=c().getThumbnailUrl?.('avatar',person.avatar)??'/thumbnail?type=avatar&file='+encodeURIComponent(person.avatar);image.alt='';chip.append(image);}
                     else chip.append(icon('user-group'));
                     chip.append(el('span','',person?.name??group?.name??item.id));linked.append(chip);
                 }
-                if(!initial.connections.length)linked.append(el('span','folio-people-hint',pt('noConnections')));
+                linked.hidden=initial.connections.length===0;
             }
             line.append(def,character);connect.append(line,linked);paintConnections();body.append(pos,connect);
         }
         const bottom=el('footer','folio-people-bottom');bottom.append(status,iconButton(pt('save'),'check',()=>void flush(),'folio-people-secondary',true));panel.append(bottom);
-        body.scrollTop=0;setStatus(pt('saved'));if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();
+        body.scrollTop=0;if(startupError)markError(startupError);else setStatus(pt('saved'));if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();
         return true;
     }catch(error){markError(error);return false;}
 }

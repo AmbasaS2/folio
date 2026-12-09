@@ -1,6 +1,6 @@
 import { slothDebug, mountSlothDebugPanel, copySlothDebugText } from './slothDebug.mjs';
-import { openPeopleEditor, closePeopleEditor, installPeopleSettings, pt } from './people-ui.mjs';
-import { personaList, personaPortrait, activePersona, applyPersona } from './people-core.mjs';
+import { openPeopleEditor, closePeopleEditor, installPeopleSettings, syncPeopleSettings, pt } from './people-ui.mjs';
+import { personaList, personaPortrait, activePersona, applyPersona, getPersonaTags, getAvailablePersonaTags, personaTagKey } from './people-core.mjs';
 import {
     default_avatar,
     deleteCharacterChatByName,
@@ -130,7 +130,7 @@ let activeDrawerAvatar = '';
 let currentSearch = '';
 let shelfMode = 'char';
 let characterScroll = 0;
-const personaShelf = {search:'',page:1,sort:'name-asc',scroll:0,active:'',random:new Map()};
+const personaShelf = {search:'',page:1,sort:'name-asc',scroll:0,active:'',random:new Map(),tags:new Set()};
 const currentTagIds = new Set();
 let currentCharacterPage = 1;
 let currentChatPage = 1;
@@ -495,10 +495,10 @@ function characterMatchesSelectedTags(character, selectedTagIds = currentTagIds,
     return Array.from(selectedTagIds).every(tagId => assignedTagIds.has(String(tagId)));
 }
 
-function updateTagFilterControl(availableTags) {
+function updateTagFilterControl(availableTags, selectedIds = currentTagIds) {
     const { tagButton: button, tagLabel: label } = shelf;
     const selectedNames = availableTags
-        .filter(tag => currentTagIds.has(tag.id))
+        .filter(tag => selectedIds.has(tag.id))
         .map(tag => tag.name);
     const selectedCount = selectedNames.length;
     const selection = selectedNames.join(', ');
@@ -1509,12 +1509,14 @@ function updateModeControls() {
     if(!shelf)return;
     const isPersona=shelfMode==='persona';
     rootElement.dataset.shelfMode=shelfMode;
-    const b=shelf.modeButton;b.textContent=isPersona?'USER':'CHAR';
-    b.setAttribute('aria-label',isPersona?'USER → CHAR':'CHAR → USER');b.title=b.getAttribute('aria-label');
+    const b=shelf.modeButton;
+    b.replaceChildren(createIcon(isPersona?'chess-knight':'chess-pawn'));
+    b.setAttribute('aria-label',pt(isPersona?'switchToCharacters':'switchToPersonas'));
+    b.title=b.getAttribute('aria-label');
     shelf.search.value=isPersona?personaShelf.search:currentSearch;
     shelf.search.placeholder=isPersona?pt('searchPersona'):tr('sort.searchPlaceholder');
     shelf.search.setAttribute('aria-label',isPersona?pt('searchPersona'):tr('sort.searchLabel'));
-    shelf.tagButton.hidden=isPersona;shelf.recent.hidden=isPersona;
+    shelf.tagButton.hidden=false;shelf.recent.hidden=isPersona;shelf.tagSelection=null;
     const sort=isPersona?personaShelf.sort:currentSortMode;
     shelf.sortControl.title=uiSortLabel(sort);shelf.sortLabel.textContent=shelf.sortControl.title;
 }
@@ -1537,17 +1539,22 @@ async function switchShelfMode() {
 }
 function renderPersonaGrid(expectedRoot) {
     const ctx=safeContext(),settings=getFolioSettings(ctx),appearance=getDeviceAppearance(getActiveDevice(),ctx);
-    const {style,view,columns,showMemo}=appearance;
+    const {style,view,columns,showMemo,showTags}=appearance;
     const {grid,pager,cards,gridView,listView}=shelf;
     expectedRoot.dataset.cardStyle=style;expectedRoot.dataset.view=view;expectedRoot.style.setProperty('--folio-columns',String(columns));
     gridView.setAttribute('aria-pressed',String(view==='grid'));listView.setAttribute('aria-pressed',String(view==='list'));
     shelf.layoutKey=style+'/'+view+'/'+columns;shelf.recent.hidden=true;
     const search=personaShelf.search.trim().toLocaleLowerCase(),pins=personaPins(ctx),pinRanks=new Map(pins.map((id,i)=>[id,i]));
     let all=personaList(ctx);
+    const availableTags=getAvailablePersonaTags(ctx);
+    const availableIds=new Set(availableTags.map(tag=>tag.id));
+    for(const id of personaShelf.tags)if(!availableIds.has(id))personaShelf.tags.delete(id);
+    updateTagFilterControl(availableTags,personaShelf.tags);
+    const assigned=new Map(all.map(person=>[person.id,new Set(getPersonaTags(person.id,ctx).map(personaTagKey))]));
     if(personaShelf.sort==='random'){
         for(const x of all)if(!personaShelf.random.has(x.id))personaShelf.random.set(x.id,Math.random());
     }
-    all=all.filter(x=>!search||x.name.toLocaleLowerCase().includes(search)).sort((a,b)=>{
+    all=all.filter(x=>(!search||x.name.toLocaleLowerCase().includes(search))&&[...personaShelf.tags].every(tag=>assigned.get(x.id).has(tag))).sort((a,b)=>{
         const rank=(pinRanks.get(a.id)??Infinity)-(pinRanks.get(b.id)??Infinity);
         if(rank)return rank;
         if(personaShelf.sort==='random')return personaShelf.random.get(a.id)-personaShelf.random.get(b.id);
@@ -1557,7 +1564,8 @@ function renderPersonaGrid(expectedRoot) {
     const visible=all.slice((personaShelf.page-1)*size,personaShelf.page*size),seen=new Set(),ordered=[];
     for(const person of visible){
         const {id,name}=person;seen.add(id);
-        const tags=[...(id===personaShelf.active?[{id:'active',name:pt('active')}]:[]),...(person.default?[{id:'default',name:pt('default')}]:[])];
+        const tags=[...(id===personaShelf.active?[{id:'state:active',name:pt('active')}]:[]),...(person.default?[{id:'state:default',name:pt('default')}]:[]),
+            ...(showTags?availableTags.filter(tag=>assigned.get(id).has(tag.id)).map(tag=>({...tag,id:'tag:'+tag.id})):[])];
         const url=personaPortrait(id,ctx,settings.imageQuality),pinned=pins.includes(id),note=getPersonaMemo(id),sig=JSON.stringify([name,tags,url,pinned,note,showMemo]);
         let entry=cards.get(id);
         if(!entry||entry.signature!==sig){if(entry){portraitObserver?.unobserve(entry.portrait);entry.card.remove();}
@@ -1567,7 +1575,7 @@ function renderPersonaGrid(expectedRoot) {
     }
     for(const [id,entry] of cards)if(!seen.has(id)){portraitObserver?.unobserve(entry.portrait);entry.card.remove();cards.delete(id);}
     if(ordered.length){shelf.empty.remove();let cursor=grid.firstElementChild;for(const card of ordered){if(card===cursor)cursor=cursor.nextElementSibling;else grid.insertBefore(card,cursor);}}
-    else{shelf.empty.textContent=pt(search?'emptyPersonaSearch':'emptyPersona');if(!shelf.empty.parentNode)grid.append(shelf.empty);}
+    else{shelf.empty.textContent=pt(search||personaShelf.tags.size?'emptyPersonaSearch':'emptyPersona');if(!shelf.empty.parentNode)grid.append(shelf.empty);}
     const key='persona/'+personaShelf.page+'/'+total;
     if(shelf.pageKey!==key){shelf.pageKey=key;renderPager(pager,personaShelf.page,total,page=>{personaShelf.page=page;renderCharacterGrid();scrollFolioToTopInsideChat(expectedRoot);},'USER');}
 }
@@ -1844,10 +1852,13 @@ function buildRoot() {
     const tagLabel = createElement('span', 'folio-tag-filter-label', tr('filter.tags'));
     tagButton.append(createIcon('tag'), tagLabel, createChevron('folio-tag-filter-caret'));
     tagButton.addEventListener('click', () => {
-        const tags = getAvailableTags();
+        const isPersona=shelfMode==='persona';
+        const tags = isPersona ? getAvailablePersonaTags(context()) : getAvailableTags();
+        const selectedIds=isPersona?personaShelf.tags:currentTagIds;
+        const resetPage=()=>{if(isPersona)personaShelf.page=1;else currentCharacterPage=1;};
         const availableTagIds = new Set(tags.map(tag => tag.id));
-        for (const tagId of currentTagIds) {
-            if (!availableTagIds.has(tagId)) currentTagIds.delete(tagId);
+        for (const tagId of selectedIds) {
+            if (!availableTagIds.has(tagId)) selectedIds.delete(tagId);
         }
         openMenu({
             anchor: tagButton,
@@ -1858,21 +1869,21 @@ function buildRoot() {
                 {
                     label: tr('filter.all'),
                     role: 'menuitemcheckbox',
-                    selected: () => currentTagIds.size === 0,
+                    selected: () => selectedIds.size === 0,
                     action: () => {
-                        currentTagIds.clear();
-                        currentCharacterPage = 1;
+                        selectedIds.clear();
+                        resetPage();
                         renderCharacterGrid();
                     },
                 },
                 ...tags.map(tag => ({
                     label: tag.name,
                     role: 'menuitemcheckbox',
-                    selected: () => currentTagIds.has(tag.id),
+                    selected: () => selectedIds.has(tag.id),
                     action: () => {
-                        if (currentTagIds.has(tag.id)) currentTagIds.delete(tag.id);
-                        else currentTagIds.add(tag.id);
-                        currentCharacterPage = 1;
+                        if (selectedIds.has(tag.id)) selectedIds.delete(tag.id);
+                        else selectedIds.add(tag.id);
+                        resetPage();
                         renderCharacterGrid();
                     },
                 })),
@@ -1970,6 +1981,7 @@ function syncSettingsControls(container, settings = getFolioSettings()) {
     if (!(container instanceof HTMLElement)) return;
     translateSettingsText(container);
     syncAppearanceControls(container);
+    syncPeopleSettings(container);
 
     const enabledControl = container.querySelector('#folio-enabled');
     if (enabledControl instanceof HTMLInputElement && enabledControl.type === 'checkbox') {
@@ -2072,7 +2084,7 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
 
         currentSortMode = DEFAULT_SORT_MODE;
         currentChatSortMode = DEFAULT_CHAT_SORT_MODE;
-        personaShelf.sort = 'name-asc'; personaShelf.page = 1; personaShelf.search = ''; personaShelf.random.clear();
+        personaShelf.sort = 'name-asc'; personaShelf.page = 1; personaShelf.search = ''; personaShelf.random.clear(); personaShelf.tags.clear();
         currentCharacterPage = 1;
         currentChatPage = 1;
         sessionRecentByAvatar.clear();
@@ -3303,7 +3315,7 @@ function clearDetachedRootReferences() {
 function stopFolioRuntime() {
     closePeopleEditor(true);
     shelfMode = 'char';
-    personaShelf.search = ''; personaShelf.page = 1; personaShelf.scroll = 0; personaShelf.random.clear(); characterScroll = 0;
+    personaShelf.search = ''; personaShelf.page = 1; personaShelf.scroll = 0; personaShelf.random.clear(); personaShelf.tags.clear(); characterScroll = 0;
     folioRuntimeActive = false;
     runtimeRevision += 1;
     activeListSequence += 1;
@@ -3524,6 +3536,14 @@ function bindHostEvents() {
     bindEvent(types.EXTENSION_SETTINGS_LOADED, handleExtensionSettingsLoaded, hostEventBindings);
     bindEvent(types.CHARACTER_RENAMED, handleCharacterRenamed, hostEventBindings);
     bindEvent(types.CHARACTER_DELETED, handleCharacterDeleted, hostEventBindings);
+    bindEvent(types.PERSONA_DELETED, ({avatarId}={})=>{
+        const ctx=safeContext(),stored=ctx?.extensionSettings?.[MODULE_NAME];
+        if(!avatarId||Object.hasOwn(ctx?.powerUserSettings?.personas??{},avatarId)||!Object.hasOwn(stored?.personaTags??{},avatarId))return;
+        delete stored.personaTags[avatarId];
+        if(!Object.keys(stored.personaTags).length)delete stored.personaTags;
+        cleanEmptySettings(ctx);
+        ctx.saveSettingsDebounced?.();
+    },hostEventBindings);
     bindEvent(types.CHAT_RENAMED, handleNativeChatRenamed, hostEventBindings);
     bindEvent(types.CHAT_DELETED, handleNativeChatDeleted, hostEventBindings);
 }
