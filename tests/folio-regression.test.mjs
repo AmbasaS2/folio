@@ -1831,7 +1831,7 @@ test('the name, tags and note occupy a single compact bubble with no photo actio
     const f = await fixture({ width: 320, settings: { notesByAvatar: { 'char1.png': 'Keep this note' } } });
     const { page } = f;
     try {
-        assert.equal(await page.locator('#character-folio-root h2.folio-title').textContent(), 'Folio');
+        assert.equal(await page.locator('#character-folio-root h2.folio-title').textContent(), 'CHAR');
         const card = page.locator('.folio-card[data-avatar="char1.png"]');
         assert.equal(await card.locator('.folio-portrait-wrap .folio-resume, .folio-card-open .folio-resume').count(),0);
         assert.equal(await card.locator('.folio-card-body .folio-name-line .folio-resume').count(),1);
