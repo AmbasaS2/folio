@@ -212,8 +212,8 @@ function restoreLoreAnchors(response,plan){
     const anchors=plan?.anchors||[];
     if(!anchors.length)return {text,duplicate:false};
     // Some models use alternate brackets, case or spaces around an otherwise
-    // identifiable anchor. Recover only an exact known ID and unchanged value
-    // (or an ID with no payload). Unknown or changed payloads remain invalid.
+    // identifiable anchor. Recover only an exact known ID; restore its
+    // original payload. Unknown IDs and duplicate anchors remain invalid.
     const byId=new Map();
     for(const anchor of anchors){
         const match=anchor.token.match(/^⟦(SLB_[a-z0-9_]+)(?::([\s\S]*))?⟧$/i);
@@ -224,7 +224,10 @@ function restoreLoreAnchors(response,plan){
         const match=inner.match(/^[ \t]*(S[ \t]*L[ \t]*B[ \t]*_[a-z0-9_ \t]+?)(?:[ \t]*[:：][ \t]*([\s\S]*?))?[ \t]*$/i);
         if(!match)return wrapped;
         const known=byId.get(match[1].replace(/[ \t]/g,'').toLowerCase());
-        if(!known||(match[2]!==undefined&&match[2].trim()!==known.payload))return wrapped;
+        // The exact generated anchor ID is authoritative. A translated,
+        // normalized or altered payload is not: restore its original value
+        // from the source map. Unknown IDs and duplicate anchors stay invalid.
+        if(!known)return wrapped;
         return known.token;
     });
     const occurrences=anchors.map(anchor=>text.split(anchor.token).length-1);
@@ -522,3 +525,14 @@ export async function translateLoreWithValidation({
 }
 
 export const immutableCardTokens = immutableTokens;
+// Reading results may have harmless line/punctuation changes. Only point out
+// concrete differences in literal values or numeric inventory to the reader.
+// The stricter per-line validation remains available for reverse reflection.
+export function readingContentDifferences(source,output){
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    const differences=[];
+    if(!same(immutableTokens(source).sort(),immutableTokens(output).sort()))differences.push('protected-tokens');
+    if(!same(numericLines(source).flat().sort(),numericLines(output).flat().sort()))differences.push('numbers');
+    if(/[\p{L}]/u.test(outsideLiterals(source))&&!/[\p{L}]/u.test(outsideLiterals(output)))differences.push('missing-text');
+    return differences;
+}

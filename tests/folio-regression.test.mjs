@@ -2303,7 +2303,7 @@ test('translation toggle translates missing persona text, reuses verified disk c
     }finally{await f.close();}
 });
 
-test('AI translation profile receives card fidelity prompt, selected token budget, and refuses damaged output',async()=>{
+test('AI translation profile receives card fidelity prompt and selected token budget',async()=>{
     const f=await fixture({settings:{peopleTranslation:{provider:'profile',profile:'test-profile',tokens:4096,auto:false,prompt:'Keep distinctive character voice.'}}});
     try{
         const {page}=f;
@@ -2667,4 +2667,42 @@ test('settings info disclosure preserves control coordinates and prompt is reada
         assert.deepEqual(await promptInfo.boundingBox(),b1);
         assert.deepEqual(await reset.boundingBox(),b2);
     }finally{await f.close();}
+});
+
+
+test('reading translation with cosmetic differences completes normally, without a review warning',async()=>{
+    const f=await fixture({settings:{peopleTranslation:{provider:'profile',profile:'test-profile',auto:false}}});
+    try{
+        const {page}=f;
+        await page.evaluate(()=>{
+            host.toastCalls=[];
+            const toast=(type,message)=>{host.toastCalls.push({type,message});const n=document.createElement('div');document.body.append(n);return n;};
+            window.toastr={info:m=>toast('info',m),success:m=>toast('success',m),warning:m=>toast('warning',m),error:m=>toast('error',m),clear:n=>n.remove()};
+            host.ctx.powerUserSettings.persona_descriptions['persona-b.png'].description='Bob is **kind**.';
+            host.persistedPower=structuredClone(host.ctx.powerUserSettings);
+            host.ctx.ConnectionManagerRequestService={sendRequest:async()=>({content:'Bob is kind.'})};
+        });
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        await page.getByRole('button',{name:'Translation',exact:true}).click();
+        await page.waitForFunction(()=>host.toastCalls.some(t=>t.type==='success'&&t.message==='Persona sheet translation complete'));
+        assert.ok(await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description.review.includes('punctuation')));
+        assert.equal(await page.locator('.folio-people-field .folio-people-hint').innerText(),'');
+        assert.deepEqual(await page.evaluate(()=>host.toastCalls.filter(t=>t.type==='warning'||t.type==='error')),[]);
+        assert.equal(await page.getByRole('textbox',{name:'Persona description',exact:true}).inputValue(),'Bob is kind.');
+    }finally{await f.close();}
+});
+test('reading content differences distinguish numeric inventory and cosmetic layout',async()=>{
+    const {prepareLoreTranslation,finalizeLoreTranslation,readingContentDifferences}=await import('../people-translation.mjs');
+    const original='Age: 21\nName: {{user}}';
+    const plan=prepareLoreTranslation(original);
+    const numeric=plan.anchors.find(a=>a.type==='number');
+    assert.ok(numeric);
+    const changed=plan.promptSource.replace(numeric.token,numeric.token.replace(':21',':99'));
+    assert.notEqual(changed,plan.promptSource);
+    const repaired=finalizeLoreTranslation(original,changed,'content',plan);
+    assert.equal(repaired.text,original);
+    assert.deepEqual(readingContentDifferences('Age: 21\n**Bob**','Bob\nAge: 21'),[]);
+    assert.deepEqual(readingContentDifferences('Age: 21','Age: 99'),['numbers']);
+    assert.deepEqual(readingContentDifferences('{{user}} knows Bob','Bob knows me'),['protected-tokens']);
 });

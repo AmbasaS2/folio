@@ -1,6 +1,6 @@
 import * as core from './people-core.mjs';
 import { multiAvatarTarget, readAvatarLibrary, representativeImage } from './multi-avatar.mjs';
-import { buildLoreTranslationPrompt } from './people-translation.mjs';
+import { buildLoreTranslationPrompt, readingContentDifferences } from './people-translation.mjs';
 const words={
  'switchToCharacters':['캐릭터 목록으로 전환','Switch to characters'],'switchToPersonas':['페르소나 목록으로 전환','Switch to personas'],
  'searchPersona':['페르소나 검색','Search personas'],'emptyPersona':['등록된 페르소나가 없습니다.','No personas.'],'emptyPersonaSearch':['검색 결과가 없습니다.','No matching personas.'],'manage':['관리','Manage'],'char':['캐릭터 관리','Character management'],'persona':['페르소나 관리','Persona management'],
@@ -36,8 +36,11 @@ const words={
  'translating':['번역 중…','translation in progress…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
  'stale':['원문이 변경됐어. 다시 번역해 주세요.','Original changed. Translate again.'],
  'pending':['원문에 미반영된 번역문','Translation not yet applied to original'],
- 'translationReview':['검토 필요 · 원문 형식 또는 내용 확인','Review required · check original format or content'],
- 'translationReviewDone':['번역 완료 (일부 검토 필요)','translation complete (review needed)'],
+ 'translationNumericDifference':['원문과 숫자 차이 있음','Numbers differ from the original'],
+ 'translationTokenDifference':['원문과 매크로 또는 태그 차이 있음','Macros or tags differ from the original'],
+ 'translationMissingText':['번역문에 읽을 수 있는 텍스트가 없습니다.','No readable translated text was found.'],
+ 'translationPartial':['일부 항목 번역 실패','some fields could not be translated'],
+ 'reflectionBlocked':['번역문만 저장됨 · 원문과 문서 구조가 달라 자동 반영하지 않았습니다.','Translation saved only. Original not updated because the documents do not align.'],
  'translationUnsaved':['번역문은 표시했지만 저장하지 못했습니다. 저장 버튼으로 다시 시도할 수 있습니다.','Translation is displayed but could not be saved. Use Save to retry.'],
  'translationSaveWarning':['번역 완료 (저장 확인 필요)','translation complete (save needed)'],
  'error.review':['원문 반영 전 번역문을 재번역하거나 원문과 비교해 주세요.','Retranslate or compare with the original before applying changes.'],
@@ -264,7 +267,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     status.setAttribute('role','status');
     let closed=false,busy=false,initial=null,translationFile=null,mode=core.translationSettings().show?'translated':'original';
     let controller=new AbortController(),editors=new Map(),nameInput=null,nameDisplay=null,nameEditor=null,tagSelection=[],dirtyTags=false,sub=null,menu=null;
-    let explicitTranslationMode=false,translationJob=null,progressToast=null,translationNeedsReview=false,translationUnsaved=false,persistedTranslationFile=null;
+    let explicitTranslationMode=false,translationJob=null,progressToast=null,translationPartial=false,translationUnsaved=false,persistedTranslationFile=null;
     let avatarTarget=null,avatarState=null,avatarButton=null,avatarContent=null,avatarRevision=0,avatarInvalidated=false,avatarPending=false,avatarLoadError=false,originalBust='';
     const nativeOriginal=()=>kind==='char'?'/characters/'+encodeURIComponent(id):core.personaPortrait(id);
     const bustOriginal=url=>url+originalBust;
@@ -396,7 +399,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     }
     function beginTranslation(type='translate'){
         if(translationJob)return;
-        translationJob=type;translationNeedsReview=false;
+        translationJob=type;translationPartial=false;
         const message=sheet()+' '+pt(type==='reflect'?'reflecting':'translating');
         setStatus(message);syncNativeToasts();
         try{progressToast=globalThis.toastr?.info?.(message,'Folio',{timeOut:0,extendedTimeOut:0,tapToDismiss:false,closeOnHover:false,progressBar:false,hideDuration:0,preventDuplicates:false});syncNativeToasts();}catch{}
@@ -405,8 +408,11 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(!translationJob)return;
         const type=translationJob;translationJob=null;clearProgressToast();
         if(closed)return;
-        const warning=ok&&(translationNeedsReview||translationUnsaved);
-        const key=type==='reflect'?(ok?'reflectionDone':'reflectionFailed'):(ok?(translationUnsaved?'translationSaveWarning':translationNeedsReview?'translationReviewDone':'translationDone'):'translationFailed');
+        // A usable, saved reading translation is a completed job. Formatting
+        // diagnostics are not a failed job. Only actual failures to translate
+        // a field or save the result warrant a warning toast.
+        const warning=ok&&(translationPartial||translationUnsaved);
+        const key=type==='reflect'?(ok?'reflectionDone':'reflectionFailed'):(ok?(translationUnsaved?'translationSaveWarning':translationPartial?'translationPartial':'translationDone'):'translationFailed');
         const message=sheet()+' '+pt(key)+(ok||!error?'':': '+safeError(error));
         syncNativeToasts();
         try{globalThis.toastr?.[ok?(warning?'warning':'success'):'error']?.(message,'Folio',{timeOut:ok&&!warning?2200:5000,escapeHtml:true});syncNativeToasts();}catch{}
@@ -501,7 +507,6 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
                     translated=await core.translateText(text,cfg.target,cfg,controller.signal,{onReview:issues=>review.push(...issues)});
                 }
                 const issues=[...new Set([...review,...core.reviewTranslation(text,translated)])];
-                if(issues.length)translationNeedsReview=true;
                 await recordField(key,{...record,source:text,text:translated,baseline:translated,pending:false,review:issues});
             }catch(error){setStatus(pt('syncFailed'),true);debug('people.translation.sync.failed',{kind},'warning');throw error;}
         }
@@ -515,7 +520,6 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const text=source.trim()?await core.translateText(source,cfg.target,cfg,controller.signal,{onReview:issues=>review.push(...issues)}):source;
         if(closed)throw new Error('error.cancelled');
         const issues=[...new Set([...review,...core.reviewTranslation(source,text)])];
-        if(issues.length)translationNeedsReview=true;
         // Read-only translations do not write the character or persona.
         // The source snapshot is retained; no full-card server read per field.
         await recordField(key,{source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues},{defer});
@@ -528,9 +532,11 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         // never destroys either the original or the edited translation.
         if(!await recordField(key,pending))return;
         if(!pending.pending||(!force&&!cfg.sync))return;
-        if(rec.review?.length||core.reviewTranslation(rec.source,rec.baseline).length){
-            if(force)throw new Error('error.review');
-            setStatus(pt('translationReview'));return;
+        // Only block an actual original write when the source/translation
+        // pair cannot safely be mapped; cosmetic punctuation changes alone
+        // are not a reason to reject an otherwise aligned edit.
+        if(reflectionBlocked(rec)){
+            throw new Error('reflectionBlocked');
         }
         beginTranslation('reflect');
         const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true});
@@ -539,18 +545,28 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         await recordField(key,{...pending,source,baseline:text,pending:false,review:[]});
         refresh();
     }
+    function reflectionBlocked(record){
+        if(!record)return false;
+        const issues=core.reviewTranslation(record.source,record.baseline);
+        return issues.some(issue=>['protected-tokens','numbers','missing-text','empty','line-alignment','line-structure'].includes(issue));
+    }
     function paintField(field){
         const record=validRecord(field.key),stale=translationFile?.fields?.[field.key];
         field.translated=mode==='translated'&&!!record;
         field.input.value=field.translated?record.text:currentSource(field.key);
         field.baseline=field.input.value;
-        const review=!!(record?.review?.length);
-        field.hint.textContent=mode==='translated'?(record?([...(review?[pt('translationReview')]:[]),...(record.pending?[pt('pending')]:[])].join(' / ')):stale?pt('stale'):pt('missing')):'';
-        field.hint.classList.toggle('is-review',mode==='translated'&&review);
+        const blocked=!!(record?.pending&&reflectionBlocked(record));
+        // Don't turn harmless layout diagnostics into a recurring warning.
+        // A concrete difference remains visible on the affected field only.
+        const contentIssues=record?readingContentDifferences(record.source,record.text):[];
+        const labels=contentIssues.map(issue=>pt({'numbers':'translationNumericDifference','protected-tokens':'translationTokenDifference','missing-text':'translationMissingText'}[issue]));
+        if(record?.pending)labels.push(pt(blocked?'reflectionBlocked':'pending'));
+        field.hint.textContent=mode==='translated'?(record?labels.join(' / '):stale?pt('stale'):pt('missing')):'';
+        field.hint.classList.toggle('is-review',mode==='translated'&&contentIssues.length>0);
         field.translate.hidden=mode!=='translated';
         field.translate.title=pt(record?'retranslate':'translate');
         field.translate.setAttribute('aria-label',field.translate.title);
-        field.reflect.hidden=!(field.translated&&record?.pending&&!review);
+        field.reflect.hidden=!(field.translated&&record?.pending&&!blocked);
         field.input.readOnly=mode==='translated'&&!record;
     }
     async function saveField(field){
@@ -614,7 +630,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             }finally{if(!closed&&translationUnsaved)await persistTranslation();}
             if(failure){
                 if(!completed)throw failure;
-                translationNeedsReview=true;
+                translationPartial=true;
             }
         });
     }
