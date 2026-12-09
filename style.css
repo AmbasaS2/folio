@@ -2622,3 +2622,12 @@ dialog.folio-people-overlay .folio-people-photo img{
     .folio-avatar-grid{gap:7px 5px}
     .folio-avatar-tile-foot>span{font-size:.8em}
 }
+
+/* A close control should use the full theme foreground, including in the search header. */
+.folio-drawer-header-with-search .folio-close,
+.folio-close {
+    color: var(--SmartThemeBodyColor, inherit) !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+}
+.folio-close > i { color: inherit !important; }
