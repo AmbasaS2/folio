@@ -34,7 +34,7 @@ const words={
  'inPrompt':['기본 프롬프트','Default prompt'],'topAN':['작가 노트 위','Top of author note'],
  'bottomAN':['작가 노트 아래','Bottom of author note'],'atDepth':['지정한 깊이','At depth'],'notInPrompt':['삽입 안 함','Do not insert'],
  'system':['시스템','System'],'user':['사용자','User'],'assistant':['어시스턴트','Assistant'],
- 'translationSettings':['캐릭터 및 페르소나 번역','Character and persona translation'],
+ 'translationSettings':['번역 설정','Translation settings'],
  'show':['번역문 기본 표시','Show translation by default'],'auto':['관리창 열 때 자동 번역','Translate missing text on open'],
  'forward':['원문 변경 시 재번역','Retranslate when original changes'],
  'sync':['번역 수정 시 원문 자동 반영','Apply translation edits to original automatically'],
@@ -128,7 +128,7 @@ export function installPeopleSettings(container){
     translation.dataset.folioPeopleSettings='true';
     translation.classList.add('folio-people-translation-settings');
     const heading=translation.querySelector('summary');
-    heading.className='folio-settings-callout-heading';
+    heading.className='folio-common-translation-row';
     heading.replaceChildren(icon('language'),el('strong','',pt('translationSettings')),el('span','folio-settings-chevron'));
     const settings=()=>core.translationSettings();
     const update=(key,value)=>{

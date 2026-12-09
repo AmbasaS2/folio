@@ -2471,3 +2471,33 @@ test('translation uses native toastr, identifies the sheet and returns the conta
         assert.equal(await page.evaluate(()=>host.toastCalls.filter(x=>x.type==='info'&&x.message.startsWith('Character sheet')).length),1);
     }finally{await f.close();}
 });
+
+
+test('common settings form three aligned flat rows and expand without nested borders',async()=>{
+    for(const width of [320,493,1000]){
+        const f=await fixture({width});
+        try{
+            const {page}=f;
+            const common=page.locator('[aria-labelledby="folio-settings-common-title"]');
+            const geometry=await common.evaluate(root=>{
+                const enabled=root.querySelector('.folio-enabled-setting'),translation=root.querySelector('.folio-common-translation-row'),cleanup=root.querySelector('.folio-data-cleanup-button');
+                const icons=[enabled,translation,cleanup].map(node=>node.querySelector('i').getBoundingClientRect());
+                const rows=[enabled,translation,cleanup].map(node=>node.getBoundingClientRect());
+                const fonts=[enabled,translation,cleanup].map(node=>getComputedStyle(node).fontSize);
+                const detail=getComputedStyle(translation.parentElement);
+                const checkbox=enabled.querySelector('input').getBoundingClientRect();
+                return {rows:rows.map(r=>({height:r.height,right:r.right})),lefts:icons.map(r=>r.left),fonts,border:[detail.borderLeftWidth,detail.borderRightWidth,detail.borderBottomWidth],rightInset:rows[0].right-checkbox.right};
+            });
+            assert.ok(Math.max(...geometry.lefts)-Math.min(...geometry.lefts)<=1,JSON.stringify(geometry));
+            assert.ok(geometry.rows.every(r=>r.height>=34&&r.height<=38),JSON.stringify(geometry));
+            assert.equal(new Set(geometry.fonts).size,1,JSON.stringify(geometry));
+            assert.deepEqual(geometry.border,['0px','0px','0px']);
+            assert.ok(geometry.rightInset<8,JSON.stringify(geometry));
+            await common.locator('.folio-common-translation-row').click();
+            assert.equal(await common.locator('.folio-people-section-body').isVisible(),true);
+            await common.locator('.folio-common-translation-row').click();
+            assert.equal(await common.locator('.folio-people-section-body').isVisible(),false);
+            assert.deepEqual(await f.requests(),[]);
+        }finally{await f.close();}
+    }
+});
