@@ -5,6 +5,8 @@ import { chromium } from 'playwright-core';
 
 const source = await readFile(new URL('../index.js', import.meta.url), 'utf8');
 const debugSource = await readFile(new URL('../slothDebug.mjs', import.meta.url), 'utf8');
+const peopleCore = await readFile(new URL('../people-core.mjs', import.meta.url), 'utf8');
+const peopleUi = await readFile(new URL('../people-ui.mjs', import.meta.url), 'utf8');
 const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
 const settingsHtml = await readFile(new URL('../settings.html', import.meta.url), 'utf8');
 const base = 'http://folio.test';
@@ -13,6 +15,7 @@ const stub = [
     "export const default_avatar = '/avatar/default.png';",
     "export const formatCharacterAvatar = name => '/avatar/' + encodeURIComponent(name);",
     "export const saveSettings = async () => window.host.saveSettings();",
+    "export const setUserName = () => {};",
     "export const setActiveCharacter = avatar => window.host.stats.active.push(avatar);",
     "export const deleteCharacterChatByName = async (...args) => window.host.deleteChat(...args);",
     "export const renameGroupOrCharacterChat = async (...args) => window.host.renameChat(...args);",
@@ -55,6 +58,10 @@ async function fixture({
             [modulePath]: ['text/javascript', source],
             [modulePath.replace('index.js','slothDebug.mjs')]: ['text/javascript', debugSource],
             '/script.js': ['text/javascript', stub],
+            [modulePath.replace('index.js','people-core.mjs')]: ['text/javascript', peopleCore],
+            [modulePath.replace('index.js','people-ui.mjs')]: ['text/javascript', peopleUi],
+            '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){}'],
+            '/scripts/world-info.js': ['text/javascript', 'export const world_names = ["World A","World B"];'],
         };
         if (files[url.pathname]) {
             const [contentType, body] = files[url.pathname];
@@ -68,7 +75,7 @@ async function fixture({
     await page.goto(base);
     await page.evaluate(({ count, settings, defer, settingsHtml, files }) => {
         const stats = { requests: [], saves: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], remoteRenames: [], observers: [], notices: [] };
-        const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED'];
+        const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED','CHARACTER_EDITED','PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED'];
         const bindings = new Map(eventNames.map(name => [name, new Set()]));
         const characters = Array.from({ length: count }, (_, i) => ({
             avatar: 'char' + i + '.png', name: 'Character ' + i, date_last_chat: 1700000000 + i, chat: 'char' + i + ' Chat 1',
@@ -81,11 +88,14 @@ async function fixture({
         let chatId = 'Initial';
         const ctx = {
             characters, tags, tagMap, characterId: 0,
+            powerUserSettings: {personas:{'persona-a.png':'Alice','persona-b.png':'Bob'},persona_descriptions:{'persona-a.png':{description:'Alice original',connections:[]},'persona-b.png':{description:'Bob original',connections:[]}},default_persona:'persona-a.png',persona_allow_multi_connections:false,persona_auto_lock:false,persona_show_notifications:true},
+            getOneCharacter: async id => {const i=characters.findIndex(ch=>ch.avatar===id);if(i>=0)Object.assign(characters[i],host.peopleCards[id]);},
             extensionSettings: { characterFolio: { sortMode: 'name-asc', desktopColumns: 4, mobileColumns: 2, portraitRows: 3, ...settings }, unrelated: { keep: true } },
             eventTypes: Object.fromEntries(eventNames.map(name => [name, name])),
             eventSource: {
                 on(name, handler) { bindings.get(name)?.add(handler); },
                 off(name, handler) { bindings.get(name)?.delete(handler); },
+                async emit(name,...args){host.emit(name,...args);},
             },
             renderExtensionTemplateAsync: async () => settingsHtml,
             getRequestHeaders: () => ({'Content-Type':'application/json'}),
@@ -107,6 +117,13 @@ async function fixture({
             ctx, stats, bindings, defer, refuseSelection: false,
             files: structuredClone(files), nextName: null, confirm: true, failRename: false, failDelete: false, failSave: false,
             persisted: structuredClone(ctx.extensionSettings),
+            persistedPower: structuredClone(ctx.powerUserSettings),
+            activePersona:'persona-a.png',
+            peopleCards:Object.fromEntries(characters.map(ch=>[ch.avatar,{...ch,data:{name:ch.name,description:'Original description '+ch.avatar,first_mes:'Hello '+ch.avatar,alternate_greetings:[],extensions:{}}}])),
+            translationFiles:{},
+            failPeopleSave:false,
+            failTranslation:false,
+            transformTranslation:(text,lang)=>text.replace(/Original description|Hello|Bob original|Edited translation/g,word=>lang==='ko'?('KO '+word):('EN '+word)),
             setChatId(id) { chatId = id; },
             emit(name, ...args) { for (const fn of [...bindings.get(name) || []]) fn(...args); },
             listenerCount() { return [...bindings.values()].reduce((n, group) => n + group.size, 0); },
@@ -125,7 +142,7 @@ async function fixture({
             },
             saveSettings() {
                 stats.saves++;
-                if (!this.failSave) this.persisted = structuredClone(ctx.extensionSettings);
+                if (!this.failSave) {this.persisted = structuredClone(ctx.extensionSettings);this.persistedPower=structuredClone(ctx.powerUserSettings);}
             },
             deleteChat(characterId, fileId) {
                 stats.deletes.push([characterId, fileId]);
@@ -192,7 +209,24 @@ async function fixture({
                 return Promise.resolve({ok:true,json:async()=>({fileName:host.sanitize(body.fileName)})});
             }
             if (path === '/api/settings/get' && options.method === 'POST') {
-                return Promise.resolve({ok:true,json:async()=>({settings:JSON.stringify({extension_settings:host.persisted})})});
+                return Promise.resolve({ok:true,json:async()=>({settings:JSON.stringify({extension_settings:host.persisted,power_user:host.persistedPower,tag_map:ctx.tagMap})})});
+            }
+            const json = value => Promise.resolve({ok:true,json:async()=>structuredClone(value)});
+            if(path==='/api/characters/get')return json(host.peopleCards[body.avatar_url]);
+            if(path==='/api/characters/merge-attributes'){
+                if(host.failPeopleSave)return Promise.resolve({ok:false,status:500});
+                const target=host.peopleCards[body.avatar];if(!target)throw Error('wrong character');
+                const merge=(a,b)=>{for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v)){a[k]??={};merge(a[k],v);}else a[k]=v;}};
+                merge(target,body);return json({});
+            }
+            if(path==='/api/files/verify')return json(Object.fromEntries(body.urls.map(url=>[url,Object.hasOwn(host.translationFiles,url)])));
+            if(path==='/api/files/upload'){
+                const url='/user/files/'+body.name;host.translationFiles[url]=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body.data),x=>x.charCodeAt(0))));return json({path:url});
+            }
+            if(String(path).startsWith('/user/files/folio-people-'))return json(host.translationFiles[path]);
+            if(path==='/api/translate/google'){
+                if(host.failTranslation)return Promise.resolve({ok:false,status:500});
+                return Promise.resolve({ok:true,text:async()=>host.transformTranslation(body.text,body.lang)});
             }
             if (path !== '/api/characters/chats' || options.method !== 'POST' || body.simple !== true) {
                 throw new Error('Unexpected request: ' + path);
@@ -643,7 +677,7 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
     const { page } = f;
     try {
         const header = page.locator('.folio-header');
-        assert.equal(await header.getByRole('heading', { name: 'Folio', exact: true }).count(), 1);
+        assert.equal(await header.locator('.folio-mode-button').innerText(), 'CHAR');
         const layout = await header.evaluate(node => {
             const search = node.querySelector('.folio-search-wrap');
             const shell = node.querySelector('.folio-filter-controls');
@@ -669,7 +703,8 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
         const common = settings.locator('[aria-labelledby="folio-settings-common-title"]');
         assert.equal(await common.locator('#folio-enabled').count(), 1);
         assert.equal(await common.locator('#folio-data-cleanup').count(), 1);
-        assert.equal(await common.locator('select').count(), 0);
+        assert.equal(await common.locator('select').count(), 4);
+        await common.locator('.folio-people-section summary').first().click();
         assert.equal(await settings.locator('input[type="range"]').count(), 2);
         for (const device of ['desktop','mobile']) {
             const group = settings.locator(`details[data-folio-device="${device}"]`);
@@ -682,7 +717,7 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
         for (const fieldset of await settings.locator('.folio-settings-callout').all()) {
             const fits = await fieldset.evaluate(node => {
                 const parent = node.getBoundingClientRect();
-                return [...node.querySelectorAll('select')].every(select => {
+                return [...node.querySelectorAll('select')].filter(select => select.getClientRects().length).every(select => {
                     const bounds = select.getBoundingClientRect();
                     return bounds.left >= parent.left && bounds.right <= parent.right && bounds.width > 60;
                 });
@@ -1796,7 +1831,7 @@ test('the name, tags and note occupy a single compact bubble with no photo actio
     const f = await fixture({ width: 320, settings: { notesByAvatar: { 'char1.png': 'Keep this note' } } });
     const { page } = f;
     try {
-        assert.equal(await page.locator('#character-folio-root h2.folio-title').textContent(), 'Folio');
+        assert.equal(await page.locator('#character-folio-root h2.folio-title').textContent(), 'CHAR');
         const card = page.locator('.folio-card[data-avatar="char1.png"]');
         assert.equal(await card.locator('.folio-portrait-wrap .folio-resume, .folio-card-open .folio-resume').count(),0);
         assert.equal(await card.locator('.folio-card-body .folio-name-line .folio-resume').count(),1);
@@ -2031,4 +2066,69 @@ test('recent character shortcuts are compact and still use the exact resume flow
             assert.equal((await f.requests()).filter(r => r.path === '/api/characters/chats').length, 1);
         } finally { await f.close(); }
     }
+});
+
+test('people shelf switches independently and reads only selected character',async()=>{
+    const f=await fixture({count:30});
+    try{
+        const {page}=f;
+        await page.locator('.folio-search').fill('Character 1');
+        await page.locator('.folio-mode-button').click();
+        await page.waitForFunction(()=>document.querySelector('#character-folio-root').dataset.shelfMode==='persona');
+        assert.deepEqual(await f.cards(),['persona-a.png','persona-b.png']);
+        assert.deepEqual(await f.requests(),[]);
+        await page.locator('.folio-search').fill('Bob');
+        assert.deepEqual(await f.cards(),['persona-b.png']);
+        await page.locator('.folio-mode-button').click();
+        assert.equal(await page.locator('.folio-search').inputValue(),'Character 1');
+        await page.locator('.folio-search').fill('');
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        await page.getByRole('dialog',{name:'Character management'}).getByRole('textbox',{name:'Character description',exact:true}).waitFor();
+        assert.equal(await page.getByRole('textbox',{name:'Character description',exact:true}).inputValue(),'Original description char1.png');
+        assert.deepEqual((await f.requests()).filter(x=>x.path==='/api/characters/get').map(x=>x.body.avatar_url),['char1.png']);
+        assert.deepEqual(await page.evaluate(()=>host.stats.selections),[]);
+        await page.getByRole('textbox',{name:'Character description',exact:true}).fill('New description');
+        await page.getByRole('textbox',{name:'First message',exact:true}).focus();
+        await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='New description'&&document.querySelector('.folio-people-status').textContent==='Saved');
+        assert.equal(await page.evaluate(()=>host.peopleCards['char0.png'].data.description),'Original description char0.png');
+        assert.deepEqual(await page.evaluate(()=>host.stats.selections),[]);
+    }finally{await f.close();}
+});
+test('people persona edit does not activate inactive persona',async()=>{
+    const f=await fixture();
+    try{
+        const {page}=f;
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        const input=page.getByRole('textbox',{name:'Persona description',exact:true});
+        await input.fill('Bob revised');
+        await page.locator('.folio-people-view-toggle').click();
+        await page.waitForFunction(()=>host.persistedPower.persona_descriptions['persona-b.png'].description==='Bob revised');
+        assert.equal(await page.evaluate(()=>host.activePersona),'persona-a.png');
+        assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-a.png'].description),'Alice original');
+    }finally{await f.close();}
+});
+test('people translation edits preserve original on failure and persist pending translation',async()=>{
+    const f=await fixture();
+    try{
+        const {page}=f;
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        await page.getByRole('button',{name:'Translation',exact:true}).click();
+        const input=page.getByRole('textbox',{name:'Character description',exact:true});
+        const field=page.locator('.folio-people-field').filter({has:input});
+        await field.getByRole('button',{name:'Translate',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Character description"]').value.startsWith('KO '));
+        await page.evaluate(()=>host.failTranslation=true);
+        await input.fill('Edited translation');
+        await page.getByRole('textbox',{name:'First message',exact:true}).focus();
+        await page.waitForFunction(()=>Object.values(host.translationFiles).some(x=>x.fields.description?.pending));
+        await page.waitForFunction(()=>document.querySelector('.folio-people-status').classList.contains('is-error'));
+        assert.equal(await page.evaluate(()=>host.peopleCards['char1.png'].data.description),'Original description char1.png');
+        assert.equal(await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description.text),'Edited translation');
+        await page.evaluate(()=>host.failTranslation=false);
+        await field.getByRole('button',{name:'Apply to original',exact:true}).click();
+        await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='EN Edited translation'&&!Object.values(host.translationFiles)[0].fields.description.pending);
+    }finally{await f.close();}
 });
