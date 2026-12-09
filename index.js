@@ -1510,7 +1510,7 @@ function updateModeControls() {
     const isPersona=shelfMode==='persona';
     rootElement.dataset.shelfMode=shelfMode;
     const b=shelf.modeButton;
-    b.replaceChildren(createIcon(isPersona?'chess-knight':'chess-pawn'));
+    b.replaceChildren(createIcon(isPersona?'chess-rook':'chess-knight'));
     b.setAttribute('aria-label',pt(isPersona?'switchToCharacters':'switchToPersonas'));
     b.title=b.getAttribute('aria-label');
     shelf.search.value=isPersona?personaShelf.search:currentSearch;

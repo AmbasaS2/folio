@@ -19,9 +19,9 @@ const words={
  'advanced':['고급 정의','Advanced definition'],'world':['로어북 연결','Lorebook connection'],'none':['없음','None'],
  'connected':['연결된 페르소나','Connected personas'],'connections':['연결 설정','Connections'],'connect':['연결','Connect'],
  'tags':['태그','Tags'],'addTag':['태그 추가','Add tag'],'tagPlaceholder':['태그 입력 또는 선택','Enter or choose a tag'],'tagHelp':['페르소나 태그는 폴리오에만 저장되며 실리태번 캐릭터 태그와 별도로 관리됩니다.','Persona tag assignments are stored in Folio, separately from native character tags.'],'original':['원문','Original'],'translated':['번역','Translation'],'translate':['번역하기','Translate'],
- 'retranslate':['다시 번역','Retranslate'],'translationDone':['번역 완료','Translation complete'],'translationFailed':['번역 실패','Translation failed'],'reflecting':['원문 반영 중…','Applying edits to original…'],'reflectionDone':['원문 반영 완료','Original updated'],'reflectionFailed':['원문 반영 실패','Could not update original'],'reflect':['원문에 반영','Apply to original'],'expand':['크게 편집','Expand editor'],'save':['저장','Save'],'close':['닫기','Close'],
+ 'retranslate':['재번역','Retranslate'],'characterSheet':['캐릭터 시트','Character sheet'],'personaSheet':['페르소나 시트','Persona sheet'],'translationDone':['번역 완료','translation complete'],'translationFailed':['번역 실패','translation failed'],'reflecting':['원문 반영 중…','original update in progress…'],'reflectionDone':['원문 반영 완료','original updated'],'reflectionFailed':['원문 반영 실패','original update failed'],'reflect':['원문에 반영','Apply to original'],'expand':['크게 편집','Expand editor'],'save':['저장','Save'],'close':['닫기','Close'],
  'loading':['불러오는 중…','Loading…'],'saving':['저장 중…','Saving…'],'saved':['저장됨','Saved'],
- 'translating':['번역 중…','Translating…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
+ 'translating':['번역 중…','translation in progress…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
  'stale':['원문이 변경됐어. 다시 번역해 주세요.','Original changed. Translate again.'],
  'pending':['원문에 미반영된 번역문','Translation not yet applied to original'],
  'syncFailed':['원문은 저장됐지만 번역 동기화에 실패했습니다.','Original saved; translation sync failed.'],
@@ -70,6 +70,21 @@ const words={
  'error.unknown':['작업에 실패했습니다.','The operation failed.'],
 };
 const c=()=>SillyTavern.getContext();
+let nativeToastLayer=null;
+async function prepareNativeToasts(){
+    if(!nativeToastLayer)try{nativeToastLayer=(await import('../../../popup.js')).fixToastrForDialogs;}catch{}
+}
+function syncNativeToasts(){
+    // ST owns the container, its styling, position, and toast lifetime.
+    // No local toast DOM, duplicate container or settings mutation.
+    if(!globalThis.toastr)return;
+    try{
+        if(typeof nativeToastLayer==='function'){nativeToastLayer();return;}
+        const container=document.getElementById('toast-container');
+        const target=[...document.querySelectorAll('dialog[open]:not([closing])')].at(-1)??document.body;
+        if(container&&container.parentElement!==target)target.append(container);
+    }catch{}
+}
 export function pt(key){
     const pair=words[key];if(!pair)return key;
     const locale=String(c().getCurrentLocale?.()??document.documentElement.lang??navigator.language??'en').toLowerCase();
@@ -200,34 +215,27 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     status.setAttribute('role','status');
     let closed=false,busy=false,initial=null,translationFile=null,mode=core.translationSettings().show?'translated':'original';
     let controller=new AbortController(),editors=new Map(),nameInput=null,nameDisplay=null,nameEditor=null,tagSelection=[],dirtyTags=false,sub=null,menu=null;
-    let explicitTranslationMode=false,translationJob=null,toastNode=null,toastTimer=null;
-    function clearToast(){
-        if(toastTimer!==null){clearTimeout(toastTimer);toastTimer=null;}
-        toastNode?.remove();toastNode=null;
-    }
-    function toast(message,type='info',persistent=false){
-        if(closed)return;
-        clearToast();
-        // Native dialog top-layer: a body-level toastr can be hidden behind
-        // this modal. Keep a local toast in the currently visible dialog.
-        const node=el('div','folio-people-toast is-'+type);
-        node.setAttribute('role',type==='error'?'alert':'status');
-        node.append(icon(type==='info'?'spinner':type==='success'?'circle-check':'circle-exclamation'),el('span','',message));
-        (sub?.dialog??overlay).append(node);toastNode=node;
-        if(!persistent)toastTimer=setTimeout(clearToast,type==='error'?4500:2300);
+    let explicitTranslationMode=false,translationJob=null,progressToast=null;
+    const sheet=()=>pt(kind==='char'?'characterSheet':'personaSheet');
+    function clearProgressToast(){
+        if(progressToast)try{globalThis.toastr?.remove?.(progressToast);}catch{}
+        progressToast=null;
     }
     function beginTranslation(type='translate'){
         if(translationJob)return;
         translationJob=type;
-        const message=pt(type==='reflect'?'reflecting':'translating');
-        setStatus(message);toast(message,'info',true);
+        const message=sheet()+' '+pt(type==='reflect'?'reflecting':'translating');
+        setStatus(message);syncNativeToasts();
+        try{progressToast=globalThis.toastr?.info?.(message,'Folio',{timeOut:0,extendedTimeOut:0,tapToDismiss:false});syncNativeToasts();}catch{}
     }
     function finishTranslation(ok,error){
         if(!translationJob)return;
-        const type=translationJob;translationJob=null;
-        if(closed){clearToast();return;}
+        const type=translationJob;translationJob=null;clearProgressToast();
+        if(closed)return;
         const key=type==='reflect'?(ok?'reflectionDone':'reflectionFailed'):(ok?'translationDone':'translationFailed');
-        toast(pt(key)+(ok||!error?'':': '+safeError(error)),ok?'success':'error');
+        const message=sheet()+' '+pt(key)+(ok||!error?'':': '+safeError(error));
+        syncNativeToasts();
+        try{globalThis.toastr?.[ok?'success':'error']?.(message,'Folio',{timeOut:ok?2200:5000});syncNativeToasts();}catch{}
     }
     const focused=document.activeElement;
     const setStatus=(message,error=false)=>{if(closed)return;for(const node of [status,sub?.status].filter(Boolean)){node.textContent=message;node.classList.toggle('is-error',error);}};
@@ -236,7 +244,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     const close=force=>{
         if(closed)return true;
         if(!force&&(busy||(isDirty()&&!window.confirm(pt('discard')))))return false;
-        closed=true;controller.abort();clearToast();closeSub(true);removeViewportListeners();if(overlay.open)overlay.close();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
+        closed=true;controller.abort();clearProgressToast();closeSub(true);removeViewportListeners();if(overlay.open)overlay.close();syncNativeToasts();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
         return true;
     };
     const closeButton=iconButton(pt('close'),'xmark',()=>close(false),'folio-people-close folio-people-icon');
@@ -249,7 +257,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     viewport?.addEventListener('resize',syncViewport);
     viewport?.addEventListener('scroll',syncViewport);
     overlay.addEventListener('cancel',event=>{event.preventDefault();close(false);});
-    try{overlay.showModal();}catch(error){close(true);debug('people.modal.failed',{kind},'warning');return false;}
+    try{overlay.showModal();await prepareNativeToasts();if(closed)return false;syncNativeToasts();}catch(error){close(true);debug('people.modal.failed',{kind},'warning');return false;}
     overlay.addEventListener('click',e=>{if(e.target===overlay)close(false);});
     overlay.addEventListener('keydown',e=>{
         if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(menu?.open){menu.open=false;return;}close(false);}
@@ -352,7 +360,8 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         return result;
     }
     function textField(key,title,rows=7){
-        const section=el('section','folio-people-field'),bar=el('div','folio-people-field-bar'),h=el('strong','',title),hint=el('span','folio-people-hint');
+        const section=el('section','folio-people-field'),bar=el('div','folio-people-field-bar'),h=el('strong','folio-people-field-title'),hint=el('span','folio-people-hint');
+        h.append(icon(key==='first_mes'||key.startsWith('greeting:')?'comment-dots':'align-left'),el('span','',title));
         const input=el('textarea','text_pole');input.rows=rows;input.setAttribute('aria-label',title);input.spellcheck=false;
         const field={key,input,hint,baseline:'',translated:false};
         field.translate=iconButton(pt('translate'),'arrows-rotate',async()=>{if(await run(()=>translateField(key)))paintField(field);},'folio-people-icon');
@@ -402,8 +411,8 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(!sub)return true;
         if(!force&&busy)return false;
         const state=sub;sub=null;
-        if(toastNode&&state.dialog.contains(toastNode))overlay.append(toastNode);
         if(state.dialog.open)state.dialog.close();
+        syncNativeToasts();
         state.restore?.();
         state.dialog.remove();
         for(const [key,field] of editors)if(!field.input.isConnected)editors.delete(key);
@@ -434,7 +443,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         dialog.addEventListener('cancel',e=>{e.preventDefault();void requestCloseSub();});
         dialog.addEventListener('click',e=>{if(e.target===dialog)void requestCloseSub();});
         document.body.append(dialog);
-        try{dialog.showModal();await build(content);if(sub?.dialog!==dialog)return false;dismiss.focus({preventScroll:true});content.scrollTop=0;if(mode==='translated'&&(explicitTranslationMode||core.translationSettings().auto))void autoTranslate();return true;}
+        try{dialog.showModal();syncNativeToasts();await build(content);if(sub?.dialog!==dialog)return false;dismiss.focus({preventScroll:true});content.scrollTop=0;if(mode==='translated'&&(explicitTranslationMode||core.translationSettings().auto))void autoTranslate();return true;}
         catch(error){markError(error);closeSub(true);return false;}
     }
     async function expandField(field,section,title){
@@ -561,12 +570,15 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const line=el('div','folio-people-link-picker');line.append(picker,add);addSection.append(search,line);parent.append(addSection);
     }
     function buildTags(){
-        const d=el('section','folio-people-inline-section'),tagBody=el('div','folio-people-inline-body');
-        d.append(sectionHeader(pt('tags'),'tags'),tagBody);
+        const d=el('section','folio-people-inline-section folio-people-tag-section'),tagBody=el('div','folio-people-inline-body');
+        const head=sectionHeader(pt('tags'),'tags');
+        const toggle=iconButton(pt('addTag'),'plus',()=>{pickerOpen=!pickerOpen;paint();if(pickerOpen)row.querySelector('input,select')?.focus({preventScroll:true});},'folio-people-icon folio-people-tag-toggle');
+        head.append(toggle);d.append(head,tagBody);
+        let pickerOpen=false;
         const tags=c().tags??[];tagSelection=kind==='persona'?core.getPersonaTags(id):[...(c().tagMap?.[id]??[])].map(String);
         const row=el('div','folio-people-tags');
         function paint(){
-            row.replaceChildren();
+            row.replaceChildren();toggle.setAttribute('aria-expanded',String(pickerOpen));toggle.firstChild.className='fa-solid fa-'+(pickerOpen?'minus':'plus');
             const chips=el('div','folio-people-tag-chips');
             for(const key of tagSelection){
                 const name=kind==='persona'?key:tags.find(t=>String(t.id)===key)?.name??key;
@@ -575,6 +587,8 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
                 chips.append(chip);
             }
             if(chips.childElementCount)row.append(chips);
+            tagBody.hidden=!chips.childElementCount&&!pickerOpen;
+            if(!pickerOpen)return;
             if(kind==='persona'){
                 const picker=el('div','folio-people-tag-picker');
                 const input=el('input','text_pole');input.type='text';input.maxLength=80;input.placeholder=pt('tagPlaceholder');input.setAttribute('aria-label',pt('addTag'));input.autocomplete='off';
@@ -589,7 +603,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
                     await changeTags([...tagSelection,name]);
                 };
                 input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();void add();}});
-                picker.append(input,options,iconButton(pt('addTag'),'plus',()=>void add(),'folio-people-icon'));
+                picker.append(input,options,iconButton(pt('addTag'),'check',()=>void add(),'folio-people-icon'));
                 row.append(picker);
             }else{
                 const s=select([['',pt('add')],...tags.filter(t=>!tagSelection.includes(String(t.id))).map(t=>[String(t.id),t.name])],'');
@@ -603,7 +617,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
                 tagSelection=clean;dirtyTags=false;refresh();paint();
             }else dirtyTags=false;
         }
-        paint();tagBody.append(row);if(kind==='persona')d.querySelector('.folio-people-section-heading').append(settingHelp(pt('tags'),[pt('tagHelp')]));return d;
+        paint();tagBody.append(row);if(kind==='persona')head.insertBefore(settingHelp(pt('tags'),[pt('tagHelp')]),toggle);return d;
     }
     function buildGreetings(){
         const d=el('div','folio-people-greeting-line'),g=el('div');
@@ -651,7 +665,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         nameEditor.append(nameInput,nameSave);identity.append(nameDisplay,nameEditor);
         const toolbar=el('div','folio-people-person-toolbar');
         menu=el('details','folio-people-menu');
-        const menuToggle=el('summary','folio-people-menu-toggle');menuToggle.append(icon('gear'),el('span','',pt('additional')),icon('chevron-down'));menuToggle.setAttribute('aria-haspopup','menu');menuToggle.setAttribute('aria-expanded','false');
+        const menuToggle=el('summary','folio-people-menu-toggle');menuToggle.append(icon('gear'));menuToggle.title=pt('additional');menuToggle.setAttribute('aria-label',pt('additional'));menuToggle.setAttribute('aria-haspopup','menu');menuToggle.setAttribute('aria-expanded','false');
         const actions=el('div','folio-people-menu-list');actions.setAttribute('role','menu');menu.append(menuToggle,actions);menu.addEventListener('toggle',()=>menuToggle.setAttribute('aria-expanded',String(menu.open)));
         overlay.addEventListener('pointerdown',event=>{if(menu.open&&!menu.contains(event.target))menu.open=false;});
         overlay.addEventListener('keydown',event=>{if(!menu.open||!menu.contains(event.target))return;const items=[...actions.querySelectorAll('button:not(:disabled)')];if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&items.length){event.preventDefault();let i=items.indexOf(document.activeElement);if(event.key==='Home')i=0;else if(event.key==='End')i=items.length-1;else if(event.key==='ArrowDown')i=(i+1)%items.length;else i=i<=0?items.length-1:i-1;items[i].focus();}});
@@ -710,16 +724,16 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             s.addEventListener('change',async()=>{if(!await saveSimple('position',Number(s.value)))s.value=String(initial.position===1?0:initial.position);updateDepth();});
             const depth=el('div','folio-people-depth');const depthInput=simpleInput(depth,'depth',pt('depth'),'number');depthInput.min='0';depthInput.max='9999';depthInput.step='1';simpleSelect(depth,'role',pt('role'),[[0,pt('system')],[1,pt('user')],[2,pt('assistant')]],Number);
             const updateDepth=()=>depth.hidden=Number(s.value)!==4;
-            pos.append(posHeader,s,depth);updateDepth();
+            posHeader.prepend(icon('sliders'));pos.append(posHeader,s,depth);updateDepth();
             const connect=el('section','folio-people-inline-section folio-people-connection-section');
-            connect.append(sectionHeader(pt('connections'),'link'));
+            const connectHead=sectionHeader(pt('connections'),'link');connect.append(connectHead);
             const line=el('div','folio-people-connection-actions'),linked=el('div','folio-people-connected-preview');
-            const def=iconButton(pt('default'),'crown',async()=>{if(await saveSimple('default',!initial.default))paintConnections();},'folio-people-secondary',true);
+            const def=iconButton(pt('default'),'crown',async()=>{if(await saveSimple('default',!initial.default))paintConnections();},'folio-people-icon');
             const character=iconButton(pt('characterLink'),'user-group',()=>void openSub(pt('connections'),renderConnections,{restore:paintConnections}),'folio-people-secondary',true);
             const count=el('span','folio-people-link-count');character.append(count,icon('chevron-right'));
             character.classList.add('folio-people-link-open');def.classList.add('folio-people-default-toggle');
             function paintConnections(){
-                def.setAttribute('aria-pressed',String(initial.default));
+                def.setAttribute('aria-pressed',String(initial.default));def.title=pt('default')+(initial.default?' ✓':'');
                 count.textContent=String(initial.connections.length);
                 linked.replaceChildren();
                 for(const item of initial.connections){
@@ -732,7 +746,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
                 }
                 linked.hidden=initial.connections.length===0;
             }
-            line.append(def,character);connect.append(line,linked);paintConnections();body.append(pos,connect);
+            line.append(def,character);connectHead.append(line);connect.append(linked);paintConnections();body.append(pos,connect);
         }
         const bottom=el('footer','folio-people-bottom');bottom.append(status,iconButton(pt('save'),'check',()=>void flush(),'folio-people-secondary',true));panel.append(bottom);
         body.scrollTop=0;if(startupError)markError(startupError);else setStatus(pt('saved'));if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();

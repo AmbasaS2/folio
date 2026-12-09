@@ -64,6 +64,7 @@ async function fixture({
             [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
             '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){}'],
             '/scripts/world-info.js': ['text/javascript', 'export const world_names = ["World A","World B"];'],
+            '/scripts/popup.js': ['text/javascript', 'export function fixToastrForDialogs(){const t=document.getElementById("toast-container");if(t)(Array.from(document.querySelectorAll("dialog[open]:not([closing])")).at(-1)??document.body).append(t);}'],
         };
         if (files[url.pathname]) {
             const [contentType, body] = files[url.pathname];
@@ -679,7 +680,7 @@ test('the 320px toolbar and settings fit without covering the shelf search', asy
     const { page } = f;
     try {
         const header = page.locator('.folio-header');
-        assert.equal(await header.locator('.folio-mode-button .fa-chess-pawn').count(), 1);
+        assert.equal(await header.locator('.folio-mode-button .fa-chess-knight').count(), 1);
         const layout = await header.evaluate(node => {
             const search = node.querySelector('.folio-search-wrap');
             const shell = node.querySelector('.folio-filter-controls');
@@ -1833,7 +1834,7 @@ test('the name, tags and note occupy a single compact bubble with no photo actio
     const f = await fixture({ width: 320, settings: { notesByAvatar: { 'char1.png': 'Keep this note' } } });
     const { page } = f;
     try {
-        assert.equal(await page.locator('#character-folio-root h2.folio-title .fa-chess-pawn').count(), 1);
+        assert.equal(await page.locator('#character-folio-root h2.folio-title .fa-chess-knight').count(), 1);
         const card = page.locator('.folio-card[data-avatar="char1.png"]');
         assert.equal(await card.locator('.folio-portrait-wrap .folio-resume, .folio-card-open .folio-resume').count(),0);
         assert.equal(await card.locator('.folio-card-body .folio-name-line .folio-resume').count(),1);
@@ -2135,18 +2136,18 @@ test('people translation edits preserve original on failure and persist pending 
     }finally{await f.close();}
 });
 
-test('USER portraits obey device image quality and mode uses chess pawn and knight',async()=>{
+test('USER portraits obey device image quality and mode uses chess knight and rook',async()=>{
     const f=await fixture({width:393});
     try{
         const {page}=f;
         const mode=page.locator('.folio-mode-button');
         assert.equal(await mode.innerText(),'');
-        assert.equal(await mode.locator('.fa-chess-pawn').count(),1);
+        assert.equal(await mode.locator('.fa-chess-knight').count(),1);
         assert.equal(await mode.getAttribute('aria-label'),'Switch to personas');
         await mode.click();
         await page.waitForFunction(()=>document.querySelector('#character-folio-root').dataset.shelfMode==='persona');
         assert.equal(await mode.innerText(),'');
-        assert.equal(await mode.locator('.fa-chess-knight').count(),1);
+        assert.equal(await mode.locator('.fa-chess-rook').count(),1);
         assert.equal(await mode.getAttribute('aria-label'),'Switch to characters');
         const image=page.locator('.folio-card[data-avatar="persona-a.png"] img.folio-portrait');
         assert.equal(await image.getAttribute('data-src'),'/User%20Avatars/persona-a.png');
@@ -2208,6 +2209,8 @@ test('people management compact portrait header, single translation toggle, icon
         assert.equal(await dialog.locator('.folio-people-field .fa-expand').count(),2);
         assert.equal(await dialog.locator('.folio-people-section').count(),0);
         assert.equal(await dialog.locator('button').filter({hasText:'Change portrait'}).count(),1);
+        assert.equal(await dialog.locator('.folio-people-menu-toggle').innerText(),'');
+        assert.equal(await dialog.locator('.folio-people-menu-toggle .fa-gear').count(),1);
         await dialog.locator('.folio-people-menu-toggle').click();
         const menu=dialog.locator('.folio-people-menu-list');
         await menu.waitFor({state:'visible'});
@@ -2365,6 +2368,8 @@ test('persona tags persist by avatar, deduplicate and filter independently of na
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
         const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
         const input=dialog.locator('input[aria-label="Add tag"]');
+        assert.equal(await input.count(),0);
+        await dialog.locator('.folio-people-tag-toggle').click();
         await input.fill('Fantasy');
         await input.press('Enter');
         await page.waitForFunction(()=>host.persisted.characterFolio.personaTags?.['persona-b.png']?.includes('Fantasy'));
@@ -2416,11 +2421,19 @@ test('AI repair is bounded; invalid output is never written to a card or transla
     }finally{await f.close();}
 });
 
-test('translation shows a visible modal toast once per job, then completion or failure',async()=>{
+test('translation uses native toastr, identifies the sheet and returns the container to the host',async()=>{
     const f=await fixture();
     try{
         const {page}=f;
         await page.evaluate(()=>{
+            host.toastCalls=[];
+            function add(type,message,title,options){
+                host.toastCalls.push({type,message,title,options});
+                let container=document.getElementById('toast-container');
+                if(!container){container=document.createElement('div');container.id='toast-container';document.body.append(container);}
+                const node=document.createElement('div');node.className='toast toast-'+type;node.textContent=message;container.append(node);return node;
+            }
+            window.toastr={info:(...a)=>add('info',...a),success:(...a)=>add('success',...a),error:(...a)=>add('error',...a),remove:node=>node.remove()};
             host.ctx.ConnectionManagerRequestService={
                 sendRequest:async(id,prompt)=>{
                     await new Promise(resolve=>setTimeout(resolve,250));
@@ -2433,15 +2446,28 @@ test('translation shows a visible modal toast once per job, then completion or f
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
         const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
         await dialog.getByRole('button',{name:'Translation',exact:true}).click();
-        await dialog.locator('.folio-people-toast.is-info').waitFor();
-        assert.equal(await dialog.locator('.folio-people-toast').innerText(),'Translating…');
-        await dialog.locator('.folio-people-toast.is-success').waitFor();
-        assert.equal(await dialog.locator('.folio-people-toast').innerText(),'Translation complete');
+        await dialog.locator('#toast-container .toast-info').waitFor();
+        assert.equal(await dialog.locator('.toast-info').innerText(),'Persona sheet translation in progress…');
+        await dialog.locator('#toast-container .toast-success').waitFor();
+        assert.equal(await dialog.locator('.toast-success').innerText(),'Persona sheet translation complete');
+        assert.equal(await dialog.locator('.toast-info').count(),0);
         assert.equal(await dialog.getByRole('button',{name:'Retranslate',exact:true}).count(),1);
         await page.evaluate(()=>host.ctx.ConnectionManagerRequestService.sendRequest=async()=>{throw new Error('error.request');});
         await dialog.getByRole('button',{name:'Retranslate',exact:true}).click();
-        await dialog.locator('.folio-people-toast.is-error').waitFor();
-        assert.match(await dialog.locator('.folio-people-toast').innerText(),/Translation failed/);
+        await dialog.locator('#toast-container .toast-error').waitFor();
+        assert.match(await dialog.locator('.toast-error').innerText(),/Persona sheet translation failed/);
         assert.equal(await dialog.getByRole('textbox',{name:'Persona description',exact:true}).inputValue(),'KO Bob original');
+        assert.equal(await dialog.locator('.folio-people-toast').count(),0);
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        assert.equal(await page.locator('body > #toast-container').count(),1);
+        assert.equal(await page.evaluate(()=>host.toastCalls.filter(x=>x.type==='info').length),2);
+        await page.evaluate(()=>{host.ctx.extensionSettings.characterFolio.peopleTranslation={provider:'google',auto:false};});
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const char=page.getByRole('dialog',{name:'Character management',exact:true});
+        await char.getByRole('button',{name:'Translation',exact:true}).click();
+        await page.waitForFunction(()=>host.toastCalls.some(x=>x.type==='success'&&x.message==='Character sheet translation complete'));
+        assert.equal(await page.evaluate(()=>host.toastCalls.filter(x=>x.type==='info'&&x.message.startsWith('Character sheet')).length),1);
     }finally{await f.close();}
 });
