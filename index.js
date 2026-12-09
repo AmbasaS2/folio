@@ -1,4 +1,6 @@
 import { slothDebug, mountSlothDebugPanel, copySlothDebugText } from './slothDebug.mjs';
+import { openPeopleEditor, closePeopleEditor, installPeopleSettings, pt } from './people-ui.mjs';
+import { personaList, personaPortrait, activePersona, applyPersona } from './people-core.mjs';
 import {
     default_avatar,
     deleteCharacterChatByName,
@@ -126,6 +128,9 @@ let activeListSequence = 0;
 let drawerCloseRevision = 0;
 let activeDrawerAvatar = '';
 let currentSearch = '';
+let shelfMode = 'char';
+let characterScroll = 0;
+const personaShelf = {search:'',page:1,sort:'name-asc',scroll:0,active:'',random:new Map()};
 const currentTagIds = new Set();
 let currentCharacterPage = 1;
 let currentChatPage = 1;
@@ -1303,9 +1308,10 @@ function renderPager(container, currentPage, totalPages, onChange, label) {
     container.append(previous, status, next);
 }
 
-function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, canResume, showMemo }) {
+function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, canResume, showMemo, kind = 'char' }) {
     const card = createElement('article', 'folio-card');
     card.dataset.avatar = avatar;
+    card.dataset.kind = kind;
     card.dataset.pinned = pinned ? 'true' : 'false';
     card.dataset.hasTags = characterTags.length ? 'true' : 'false';
     card.setAttribute('role', 'listitem');
@@ -1332,7 +1338,7 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
         portraitPlaceholder.hidden = false;
     }, { once: true });
     portraitWrap.append(portrait, portraitPlaceholder);
-    const openLabel = pinned ? `${tr('card.openChats', name)} · ${tr('card.pinned')}` : tr('card.openChats', name);
+    const openLabel = kind === 'persona' ? pt('persona') + ': ' + name : pinned ? `${tr('card.openChats', name)} · ${tr('card.pinned')}` : tr('card.openChats', name);
     portraitButton.setAttribute('aria-label', openLabel);
     portraitWrap.appendChild(createElement('span', 'folio-portrait-name', name));
     portraitButton.appendChild(portraitWrap);
@@ -1346,8 +1352,15 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
             items: [{
                 label: pinned ? tr('card.unpin') : tr('card.pin'),
                 selected: pinned,
-                action: () => togglePinnedAvatar(avatar),
-            }],
+                action: () => kind === 'persona' ? togglePersonaPin(avatar) : togglePinnedAvatar(avatar),
+            },{
+                label: pt(kind === 'persona' ? 'persona' : 'char'),
+                role: 'menuitem',
+                action: () => void managePerson(kind, avatar),
+            },...(kind === 'persona' ? [{
+                label: pt('apply'), role: 'menuitem',
+                action: () => void applyPersonaFromShelf(avatar),
+            }] : [])],
         });
     };
     const consumeLongPress = attachLongPress(portraitButton, showPinMenu);
@@ -1360,6 +1373,7 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
             event.preventDefault();
             return;
         }
+        if (kind === 'persona') { void managePerson(kind, avatar); return; }
         const character = findCharacterByAvatar(avatar);
         if (character) void openCharacterDrawer(character);
     });
@@ -1430,11 +1444,132 @@ function buildCard({ avatar, name, note, pinned, characterTags, portraitUrl, can
 function handleShelfCardAction(event) {
     const button = event.target.closest?.('.folio-character-name, .folio-memo-edit, .folio-resume');
     if (!button) return;
-    const character = findCharacterByAvatar(button.closest('.folio-card')?.dataset.avatar);
+    const card = button.closest('.folio-card');
+    if (card?.dataset.kind === 'persona') {
+        if (button.classList.contains('folio-memo-edit')) openPersonaMemo(card.dataset.avatar);
+        else void managePerson('persona', card.dataset.avatar);
+        return;
+    }
+    const character = findCharacterByAvatar(card?.dataset.avatar);
     if (!character) return;
     if (button.classList.contains('folio-memo-edit')) openMemoEditor(character);
     else if (button.classList.contains('folio-resume')) void resumeCharacterChat(character, button);
     else void openCharacterDrawer(character);
+}
+
+
+function personaSettings(ctx=safeContext()) {
+    return ctx?.extensionSettings?.[MODULE_NAME] || {};
+}
+function personaPins(ctx=safeContext()) {
+    return Array.isArray(personaSettings(ctx).personaPins) ? personaSettings(ctx).personaPins : [];
+}
+function togglePersonaPin(id) {
+    const pins=personaPins(), next=pins.includes(id)?pins.filter(x=>x!==id):[...pins,id];
+    ensureModuleSettings(context()).personaPins=next;
+    context().saveSettingsDebounced?.();
+    personaShelf.page=1;
+    renderCharacterGrid();
+}
+function getPersonaMemo(id) {
+    const notes=personaSettings().personaNotes;
+    return Object.hasOwn(notes || {},id)?String(notes[id]||''):'';
+}
+function openPersonaMemo(id) {
+    const person=personaList().find(x=>x.id===id);
+    if (!person || !drawerElement) return;
+    closeDrawer({restoreFocus:false});
+    const fake={avatar:id,name:person.name};
+    const header=buildDrawerHeader(fake,tr('memo.title',person.name));
+    const img=header.querySelector('img'); if(img)img.src=personaPortrait(id);
+    const body=createElement('div','folio-drawer-body folio-memo-body'),form=createElement('form','folio-memo-editor');
+    const input=createElement('textarea','folio-memo-input');input.maxLength=NOTE_LIMIT;input.rows=3;input.value=getPersonaMemo(id);input.setAttribute('aria-label',tr('memo.label',person.name,NOTE_LIMIT));
+    const actions=createElement('div','folio-memo-actions'),cancel=createElement('button','folio-button',tr('action.cancel')),save=createElement('button','folio-button primary',tr('action.save'));
+    cancel.type='button';save.type='submit';cancel.addEventListener('click',()=>closeDrawer());actions.append(cancel,save);form.append(input,actions);
+    form.addEventListener('submit',e=>{e.preventDefault();const notes=ensureModuleSettings(context()).personaNotes??={};const next=trimNote(input.value);if(next)notes[id]=next;else delete notes[id];context().saveSettingsDebounced?.();closeDrawer();renderCharacterGrid();});
+    body.append(form);drawerElement.replaceChildren(header,body);showDrawer();input.focus();
+}
+async function managePerson(kind,id) {
+    if (!folioRuntimeActive || cleaningFolioData || !id) return;
+    closeMenu();closeDrawer({restoreFocus:false});
+    const settings=getFolioSettings();
+    await openPeopleEditor({kind,id,fontScale:settings.fontScale,corner:settings.cornerStyle,refresh:()=>{if(rootElement?.isConnected)renderCharacterGrid();},debug:(...args)=>slothDebug.record(...args)});
+}
+async function applyPersonaFromShelf(id) {
+    if (!folioRuntimeActive || cleaningFolioData || !id) return;
+    try { await applyPersona(id); await refreshPersonaShelf(); }
+    catch(error){slothDebug.record('people.apply.failed',null,'warning');globalThis.toastr?.error?.(pt('error.unknown'));}
+}
+async function refreshPersonaShelf() {
+    if(shelfMode!=='persona'||!rootElement?.isConnected)return;
+    try { personaShelf.active=await activePersona(); } catch {personaShelf.active='';}
+    if(shelfMode==='persona'&&rootElement?.isConnected)renderCharacterGrid();
+}
+function updateModeControls() {
+    if(!shelf)return;
+    const isPersona=shelfMode==='persona';
+    rootElement.dataset.shelfMode=shelfMode;
+    const b=shelf.modeButton;b.replaceChildren(createIcon(isPersona?'user':'users'),document.createTextNode(isPersona?'USER':'CHAR'),createIcon('right-left','folio-mode-switch-icon'));
+    b.setAttribute('aria-label',isPersona?'USER → CHAR':'CHAR → USER');b.title=b.getAttribute('aria-label');
+    shelf.search.value=isPersona?personaShelf.search:currentSearch;
+    shelf.search.placeholder=isPersona?pt('searchPersona'):tr('sort.searchPlaceholder');
+    shelf.search.setAttribute('aria-label',isPersona?pt('searchPersona'):tr('sort.searchLabel'));
+    shelf.tagButton.hidden=isPersona;shelf.recent.hidden=isPersona;
+    const sort=isPersona?personaShelf.sort:currentSortMode;
+    shelf.sortControl.title=uiSortLabel(sort);shelf.sortLabel.textContent=shelf.sortControl.title;
+}
+async function switchShelfMode() {
+    if(!shelf||!closePeopleEditor(false))return;
+    closeMenu();closeDrawer();
+    const chat=rootElement.parentElement;
+    if(shelfMode==='char'){
+        characterScroll=chat.scrollTop;
+        const stored=personaSettings().personaSort;
+        if(['name-asc','name-desc','random'].includes(stored))personaShelf.sort=stored;
+        shelfMode='persona';
+        try { personaShelf.active=await activePersona(); }catch {personaShelf.active='';}
+    }else{personaShelf.scroll=chat.scrollTop;shelfMode='char';}
+    if(!rootElement?.isConnected||!shelf)return;
+    for(const entry of shelf.cards.values())portraitObserver?.unobserve(entry.portrait);
+    shelf.cards.clear();shelf.grid.replaceChildren();shelf.pageKey='';shelf.recentSignature='';
+    updateModeControls();renderCharacterGrid();
+    chat.scrollTop=shelfMode==='persona'?personaShelf.scroll:characterScroll;
+}
+function renderPersonaGrid(expectedRoot) {
+    const ctx=safeContext(),settings=getFolioSettings(ctx),appearance=getDeviceAppearance(getActiveDevice(),ctx);
+    const {style,view,columns,showMemo}=appearance;
+    const {grid,pager,cards,gridView,listView}=shelf;
+    expectedRoot.dataset.cardStyle=style;expectedRoot.dataset.view=view;expectedRoot.style.setProperty('--folio-columns',String(columns));
+    gridView.setAttribute('aria-pressed',String(view==='grid'));listView.setAttribute('aria-pressed',String(view==='list'));
+    shelf.layoutKey=style+'/'+view+'/'+columns;shelf.recent.hidden=true;
+    const search=personaShelf.search.trim().toLocaleLowerCase(),pins=personaPins(ctx),pinRanks=new Map(pins.map((id,i)=>[id,i]));
+    let all=personaList(ctx);
+    if(personaShelf.sort==='random'){
+        for(const x of all)if(!personaShelf.random.has(x.id))personaShelf.random.set(x.id,Math.random());
+    }
+    all=all.filter(x=>!search||x.name.toLocaleLowerCase().includes(search)).sort((a,b)=>{
+        const rank=(pinRanks.get(a.id)??Infinity)-(pinRanks.get(b.id)??Infinity);
+        if(rank)return rank;
+        if(personaShelf.sort==='random')return personaShelf.random.get(a.id)-personaShelf.random.get(b.id);
+        return collator.compare(a.name,b.name)*(personaShelf.sort==='name-desc'?-1:1);
+    });
+    const size=columns*settings.portraitRows,total=Math.max(1,Math.ceil(all.length/size));personaShelf.page=Math.min(Math.max(1,personaShelf.page),total);
+    const visible=all.slice((personaShelf.page-1)*size,personaShelf.page*size),seen=new Set(),ordered=[];
+    for(const person of visible){
+        const {id,name}=person;seen.add(id);
+        const tags=[...(id===personaShelf.active?[{id:'active',name:pt('active')}]:[]),...(person.default?[{id:'default',name:pt('default')}]:[])];
+        const url=personaPortrait(id,ctx),pinned=pins.includes(id),note=getPersonaMemo(id),sig=JSON.stringify([name,tags,url,pinned,note,showMemo]);
+        let entry=cards.get(id);
+        if(!entry||entry.signature!==sig){if(entry){portraitObserver?.unobserve(entry.portrait);entry.card.remove();}
+            entry={...buildCard({avatar:id,name,note,pinned,characterTags:tags,portraitUrl:url,canResume:false,showMemo,kind:'persona'}),signature:sig,note};
+            cards.set(id,entry);observePortrait(entry.portrait);
+        }ordered.push(entry.card);
+    }
+    for(const [id,entry] of cards)if(!seen.has(id)){portraitObserver?.unobserve(entry.portrait);entry.card.remove();cards.delete(id);}
+    if(ordered.length){shelf.empty.remove();let cursor=grid.firstElementChild;for(const card of ordered){if(card===cursor)cursor=cursor.nextElementSibling;else grid.insertBefore(card,cursor);}}
+    else{shelf.empty.textContent=pt(search?'emptyPersonaSearch':'emptyPersona');if(!shelf.empty.parentNode)grid.append(shelf.empty);}
+    const key='persona/'+personaShelf.page+'/'+total;
+    if(shelf.pageKey!==key){shelf.pageKey=key;renderPager(pager,personaShelf.page,total,page=>{personaShelf.page=page;renderCharacterGrid();scrollFolioToTopInsideChat(expectedRoot);},'USER');}
 }
 
 function renderRecentCharacters(ctx, characters, showRecent) {
@@ -1469,6 +1604,7 @@ function renderRecentCharacters(ctx, characters, showRecent) {
 
 function renderCharacterGrid(expectedRoot = rootElement) {
     if (!expectedRoot || rootElement !== expectedRoot || !shelf) return;
+    if (shelfMode === 'persona') { renderPersonaGrid(expectedRoot); return; }
     const { grid, pager, cards, gridView, listView } = shelf;
     const ctx = safeContext();
     const settings = getFolioSettings(ctx);
@@ -1645,7 +1781,11 @@ function buildRoot() {
     currentSortMode = getStoredSortMode();
 
     const header = createElement('header', 'folio-header');
-    const title = createElement('h2', 'folio-title', 'Folio');
+    const title = createElement('h2', 'folio-title');
+    const modeButton = createElement('button', 'folio-mode-button');
+    modeButton.type = 'button';
+    modeButton.addEventListener('click', () => void switchShelfMode());
+    title.append(modeButton);
     const sortControl = createElement('button', 'folio-sort-control');
     sortControl.type = 'button';
     sortControl.setAttribute('aria-haspopup', 'menu');
@@ -1657,12 +1797,19 @@ function buildRoot() {
             anchor: sortControl,
             filterMenu: true,
             label: tr('sort.characterLabel'),
-            items: SORT_OPTIONS.map(option => ({
+            items: (shelfMode === 'persona' ? SORT_OPTIONS.filter(o=>['name-asc','name-desc','random'].includes(o.value)) : SORT_OPTIONS).map(option => ({
                 label: uiSortLabel(option.value),
-                selected: option.value === currentSortMode,
+                selected: option.value === (shelfMode === 'persona' ? personaShelf.sort : currentSortMode),
                 action: () => {
-                    saveSortMode(option.value);
-                    sortControl.title = uiSortLabel(option.value);
+                    if (shelfMode === 'persona') {
+                        personaShelf.sort = option.value;
+                        ensureModuleSettings(context()).personaSort = option.value;
+                        if (option.value === 'random') personaShelf.random.clear();
+                        context().saveSettingsDebounced?.();
+                        personaShelf.page = 1;
+                        renderCharacterGrid();
+                    } else saveSortMode(option.value);
+                    sortControl.title = uiSortLabel(shelfMode === 'persona' ? personaShelf.sort : currentSortMode);
                     sortLabel.textContent = sortControl.title;
                 },
             })),
@@ -1679,6 +1826,9 @@ function buildRoot() {
     search.setAttribute('aria-label', tr('sort.searchLabel'));
     search.value = currentSearch;
     search.addEventListener('input', () => {
+        if (shelfMode === 'persona') {
+            personaShelf.search = search.value; personaShelf.page = 1; renderCharacterGrid(); return;
+        }
         const previous = currentSearch.trim().toLocaleLowerCase();
         currentSearch = search.value;
         if (previous === currentSearch.trim().toLocaleLowerCase()) return;
@@ -1767,10 +1917,12 @@ function buildRoot() {
     rootElement = root;
     shelf = {
         grid, pager, recent, recentTrack, tagLabel, tagButton, sortLabel, gridView, listView,
+        modeButton, search, sortControl,
         cards: new Map(), empty: createElement('p', 'folio-state is-empty'),
     };
     createOverlay();
     applyVisualSettings();
+    updateModeControls();
     renderCharacterGrid(root);
     return root;
 }
@@ -1907,6 +2059,7 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
         const confirmed = await confirmFolioDataCleanup();
         if (!confirmed || !lifecycleEnabled || operationRevision !== lifecycleRevision || !container?.isConnected) return;
 
+        if (!closePeopleEditor(false)) return;
         closeMenu();
         closeDrawer({ restoreFocus: false });
         const cleared = await clearStoredFolioData(context(), () => (
@@ -1919,6 +2072,7 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
 
         currentSortMode = DEFAULT_SORT_MODE;
         currentChatSortMode = DEFAULT_CHAT_SORT_MODE;
+        personaShelf.sort = 'name-asc'; personaShelf.page = 1; personaShelf.search = ''; personaShelf.random.clear();
         currentCharacterPage = 1;
         currentChatPage = 1;
         sessionRecentByAvatar.clear();
@@ -1958,6 +2112,7 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
 function bindSettingsControls(container) {
     const settings = getFolioSettings();
     syncSettingsControls(container, settings);
+    installPeopleSettings(container);
     if (container.dataset.folioBound === 'true') return;
     container.dataset.folioBound = 'true';
     typeof mountSlothDebugPanel !== "undefined" && mountSlothDebugPanel(container.querySelector('.folio-settings-grid') || container, slothDebug, {getPopup:()=>safeContext()});
@@ -3125,6 +3280,7 @@ function recordCurrentCharacterAsRecent() {
 
 function clearDetachedRootReferences() {
     if (!rootElement || rootElement.isConnected) return;
+    closePeopleEditor(true);
     activeListSequence += 1;
     activeListController?.abort();
     activeListController = null;
@@ -3145,6 +3301,9 @@ function clearDetachedRootReferences() {
 }
 
 function stopFolioRuntime() {
+    closePeopleEditor(true);
+    shelfMode = 'char';
+    personaShelf.search = ''; personaShelf.page = 1; personaShelf.scroll = 0; personaShelf.random.clear(); characterScroll = 0;
     folioRuntimeActive = false;
     runtimeRevision += 1;
     activeListSequence += 1;
@@ -3374,6 +3533,10 @@ function bindRuntimeEvents() {
     const ctx = safeContext();
     const types = ctx?.eventTypes || ctx?.event_types || {};
     bindEvent(types.CHAT_CHANGED, handleChatChanged, runtimeEventBindings);
+    for (const name of ['PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED']) {
+        bindEvent(types[name], refreshPersonaShelf, runtimeEventBindings);
+    }
+    bindEvent(types.CHARACTER_EDITED, () => { if (shelfMode === 'char' && rootElement?.isConnected) renderCharacterGrid(); }, runtimeEventBindings);
 }
 
 function unbindEventGroup(bindings) {

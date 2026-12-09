@@ -1984,3 +1984,83 @@
         padding-inline: 8px;
     }
 }
+
+/* People management: host theme, independently scrollable, no hidden card DOM. */
+#character-folio-root .folio-mode-button {
+    display:flex;align-items:center;gap:4px;background:none;color:inherit;border:0;padding:3px 0;font:inherit;cursor:pointer;
+}
+#character-folio-root .folio-mode-switch-icon {font-size:.57em;opacity:.65}
+#character-folio-root .folio-mode-button>i:first-child{font-size:.75em}
+#character-folio-root[data-shelf-mode="persona"] .folio-tag-filter{display:none!important}
+.folio-people-overlay {
+    --folio-people-radius:11px;
+    --folio-people-line:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 18%,transparent);
+    --folio-people-fill:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 6%,transparent);
+    --folio-people-surface:var(--SmartThemeBlurTintColor,#242424);
+    position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;
+    padding:12px;background:rgba(0,0,0,.45);color:var(--SmartThemeBodyColor,#eee);
+    font-family:inherit;overscroll-behavior:contain;
+}
+.folio-people-overlay[data-corner-style="sharp"]{--folio-people-radius:3px}
+.folio-people-overlay *,.folio-people-overlay *::before,.folio-people-overlay *::after{box-sizing:border-box}
+.folio-people-panel{
+    width:min(600px,100%);max-height:min(92dvh,900px);display:flex;flex-direction:column;min-width:0;
+    border:1px solid var(--folio-people-line);border-radius:var(--folio-people-radius);
+    background:var(--folio-people-surface);background:rgb(from var(--folio-people-surface) r g b / 1);
+    box-shadow:0 10px 36px #0005;overflow:hidden;outline:none
+}
+.folio-people-header{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--folio-people-line)}
+.folio-people-header h2{font-size:1.12em;line-height:1.4;margin:0;flex:1}
+.folio-people-body{padding:14px 16px;display:flex;flex-direction:column;gap:13px;overflow:auto;overscroll-behavior:contain;min-height:0}
+.folio-people-top{display:flex;align-items:flex-start;gap:14px;min-width:0}
+.folio-people-photo{flex:0 0 86px;display:flex;flex-direction:column;gap:5px}
+.folio-people-photo img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:var(--folio-people-radius);background:var(--folio-people-fill)}
+.folio-people-identity{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.folio-people-label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.91em}
+.folio-people-label>span{opacity:.85}
+.folio-people-button{font:inherit;color:inherit;min-height:28px;border:1px solid var(--folio-people-line,var(--SmartThemeBorderColor,#7775));background:var(--folio-people-fill,var(--SmartThemeBlurTintColor,#3335));border-radius:calc(var(--folio-people-radius,8px)*.65);cursor:pointer;padding:5px 9px;text-align:center;line-height:1.25;max-width:100%;white-space:normal}
+.folio-people-button:hover,.folio-people-button[aria-pressed="true"]{background:color-mix(in srgb,var(--SmartThemeBodyColor,#eee) 15%,transparent)}
+.folio-people-button:disabled{opacity:.5;cursor:wait}
+.folio-people-close{width:30px;height:30px;font-size:1.25em;padding:2px}
+.folio-people-photo .folio-people-button{font-size:.78em}
+.folio-people-panel input:not([type="checkbox"]):not([type="file"]),.folio-people-panel select,.folio-people-panel textarea{width:100%;min-width:0;color:inherit;font:inherit;border:1px solid var(--folio-people-line);border-radius:calc(var(--folio-people-radius)*.65);padding:7px 9px;background:var(--folio-people-fill)}
+.folio-people-panel input[type="file"][hidden],.folio-people-panel [hidden]{display:none!important}
+.folio-people-panel select option{background:var(--folio-people-surface);color:inherit}
+.folio-people-section{border:1px solid var(--folio-people-line,var(--SmartThemeBorderColor,#7775));border-radius:var(--folio-people-radius,8px);min-width:0}
+.folio-people-section>summary{cursor:pointer;padding:9px 11px;font-weight:600;font-size:.92em;line-height:1.4}
+.folio-people-section[open]>summary{border-bottom:1px solid var(--folio-people-line,var(--SmartThemeBorderColor,#7775))}
+.folio-people-section-body{display:flex;flex-direction:column;gap:9px;padding:10px;min-width:0}
+.folio-people-section-body .folio-people-section{margin:0}
+.folio-people-tags,.folio-people-connections{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.folio-people-tags select,.folio-people-connections select{width:auto;max-width:100%;flex:1 1 100px}
+.folio-people-view-toggle{display:flex;justify-content:flex-end;gap:3px;align-items:center}
+.folio-people-view-toggle .folio-people-button{min-width:65px}
+.folio-people-view-toggle .folio-people-button[aria-pressed="true"]{font-weight:700;border-color:var(--SmartThemeBodyColor,#ddd)}
+.folio-people-field{min-width:0;display:flex;flex-direction:column;gap:6px}
+.folio-people-field-bar{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.folio-people-field-bar>strong{flex:1 1 120px;font-size:.95em}
+.folio-people-field-bar button{font-size:.78em}
+.folio-people-panel textarea{line-height:1.6;resize:vertical;min-height:100px;white-space:pre-wrap;overflow-wrap:anywhere}
+.folio-people-field.is-expanded textarea{height:60dvh;min-height:220px}
+.folio-people-hint{font-size:.8em;opacity:.8}
+.folio-people-hint:empty{display:none}
+.folio-people-active{font-size:.8em;opacity:.8}
+.folio-people-status{padding:9px 16px;border-top:1px solid var(--folio-people-line);font-size:.84em;opacity:.9;min-height:34px}
+.folio-people-status.is-error{color:var(--SmartThemeQuoteColor,#e8ab7d);opacity:1}
+.folio-people-footer{display:flex;justify-content:flex-end;gap:6px}
+.folio-settings .folio-people-section{margin-top:8px}
+.folio-settings .folio-people-section-body{gap:8px}
+.folio-settings .folio-people-label select{width:100%}
+@media(max-width:608px){
+    .folio-people-overlay{padding:6px}
+    .folio-people-panel{max-height:calc(100dvh - 12px);width:100%}
+    .folio-people-header{padding:10px 12px}
+    .folio-people-body{padding:10px 12px;gap:10px}
+    .folio-people-photo{flex-basis:70px}
+    .folio-people-top{gap:10px}
+    .folio-people-button{min-height:34px}
+    #character-folio-root .folio-mode-button>i:first-child{display:none}
+    #character-folio-root .folio-mode-button{gap:2px}
+    #character-folio-root .folio-mode-switch-icon{font-size:.5em}
+}
+
