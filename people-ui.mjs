@@ -1,6 +1,14 @@
 import * as core from './people-core.mjs';
 const words={
  'searchPersona':['페르소나 검색','Search personas'],'emptyPersona':['등록된 페르소나가 없습니다.','No personas.'],'emptyPersonaSearch':['검색 결과가 없습니다.','No matching personas.'],'manage':['관리','Manage'],'char':['캐릭터 관리','Character management'],'persona':['페르소나 관리','Persona management'],
+ 'rename':['이름 변경','Rename'],'syncName':['채팅 메시지 이름 동기화','Sync names in current chat'],
+ 'deleteConfirm':['선택한 인물을 삭제할까요? 이 작업은 되돌릴 수 없습니다.','Delete this person? This cannot be undone.'],
+ 'deleteCharacterConfirm':['캐릭터 카드를 삭제할까요? 기존 채팅 파일은 보존합니다.','Delete this character card? Existing chat files will be retained.'],
+ 'chatLock':['채팅 고정','Chat lock'],'characterLink':['캐릭터 연결','Character connections'],'defaultShort':['기본값','Default'],
+ 'noConnections':['연결된 캐릭터 없음','No connected characters'],'back':['돌아가기','Back'],
+ 'error.activeChat':['사용 중인 페르소나와 열린 채팅이 필요합니다.','Requires the active persona and an open chat.'],
+ 'error.closeChat':['채팅을 닫은 뒤 삭제해 주세요.','Close the active chat before deleting.'],
+ 'error.unavailable':['현재 실리태번 버전에서 지원하지 않는 기능입니다.','Unavailable in this SillyTavern version.'],
  'name':['이름','Name'],'title':['제목','Title'],'photo':['사진 변경','Change portrait'],'additional':['추가 설정','More settings'],
  'description':['캐릭터 설명','Character description'],'personaDescription':['페르소나 설명','Persona description'],
  'first_mes':['첫 번째 메시지','First message'],'alternate_greetings':['대체 첫 번째 메시지','Alternate greetings'],
@@ -60,6 +68,11 @@ export function pt(key){
 }
 const el=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e;};
 const button=(label,action,cls='')=>{const b=el('button','folio-people-button '+cls,label);b.type='button';b.addEventListener('click',action);return b;};
+const icon=(name)=>{const i=el('i','fa-solid fa-'+name);i.setAttribute('aria-hidden','true');return i;};
+const iconButton=(name,glyph,action,cls='',showText=false)=>{
+    const b=button('',action,cls);b.append(icon(glyph));if(showText)b.append(el('span','',name));
+    b.setAttribute('aria-label',name);b.title=name;return b;
+};
 const label=(name,control)=>{const l=el('label','folio-people-label');l.append(el('span','',name),control);return l;};
 const disclosure=(name)=>{const d=el('details','folio-people-section'),s=el('summary','',name),body=el('div','folio-people-section-body');d.append(s,body);return [d,body];};
 const select=(options,value)=>{const s=el('select','text_pole');for(const [v,n]of options){const o=el('option','',n);o.value=String(v);s.append(o);}s.value=String(value);return s;};
@@ -127,6 +140,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         overlay.style.setProperty('--folio-vleft',(viewport?.offsetLeft??0)+'px');
         overlay.style.setProperty('--folio-vwidth',(viewport?.width??window.innerWidth)+'px');
         overlay.style.setProperty('--folio-vheight',(viewport?.height??window.innerHeight)+'px');
+        if(sub?.dialog)for(const name of ['--folio-vtop','--folio-vleft','--folio-vwidth','--folio-vheight'])sub.dialog.style.setProperty(name,overlay.style.getPropertyValue(name));
     };
     const removeViewportListeners=()=>{
         window.removeEventListener('resize',syncViewport);
@@ -136,18 +150,18 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     const header=el('header','folio-people-header'),heading=el('h2','',pt(kind==='char'?'char':'persona')),body=el('div','folio-people-body'),status=el('div','folio-people-status',pt('loading'));
     status.setAttribute('role','status');
     let closed=false,busy=false,initial=null,translationFile=null,mode=core.translationSettings().show?'translated':'original';
-    let controller=new AbortController(),editors=new Map(),nameInput=null,tagSelection=[],dirtyTags=false;
+    let controller=new AbortController(),editors=new Map(),nameInput=null,tagSelection=[],dirtyTags=false,sub=null,menu=null;
     const focused=document.activeElement;
-    const setStatus=(message,error=false)=>{if(closed)return;status.textContent=message;status.classList.toggle('is-error',error);};
+    const setStatus=(message,error=false)=>{if(closed)return;for(const node of [status,sub?.status].filter(Boolean)){node.textContent=message;node.classList.toggle('is-error',error);}};
     const markError=error=>{setStatus(safeError(error),true);debug('people.operation.failed',{kind},'warning');};
     const isDirty=()=>[...editors.values()].some(f=>f.input.value!==f.baseline)||!!(nameInput&&initial&&nameInput.value!==initial.name)||dirtyTags;
     const close=force=>{
         if(closed)return true;
         if(!force&&(busy||(isDirty()&&!window.confirm(pt('discard')))))return false;
-        closed=true;controller.abort();removeViewportListeners();if(overlay.open)overlay.close();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
+        closed=true;controller.abort();closeSub(true);removeViewportListeners();if(overlay.open)overlay.close();overlay.remove();if(current?.close===close)current=null;if(focused?.isConnected)focused.focus({preventScroll:true});
         return true;
     };
-    const closeButton=button('×',()=>close(false),'folio-people-close');closeButton.setAttribute('aria-label',pt('close'));
+    const closeButton=iconButton(pt('close'),'xmark',()=>close(false),'folio-people-close folio-people-icon');
     header.append(heading,closeButton);panel.append(header,body,status);overlay.append(panel);document.body.append(overlay);
     current={close};
     // Native modal top layer, like ST's own Popup. Independent of transformed
@@ -160,7 +174,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     try{overlay.showModal();}catch(error){close(true);debug('people.modal.failed',{kind},'warning');return false;}
     overlay.addEventListener('click',e=>{if(e.target===overlay)close(false);});
     overlay.addEventListener('keydown',e=>{
-        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false);}
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(menu?.open){menu.open=false;return;}close(false);}
         if(e.key==='Tab'){
             const items=[...panel.querySelectorAll('button,input,textarea,select,summary,[tabindex="0"]')].filter(x=>!x.disabled&&x.getClientRects().length);
             if(!items.length)return;
@@ -185,7 +199,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         busy=true;panel.setAttribute('aria-busy','true');setStatus(pt('saving'));
         // Lock user inputs during a transaction. Do not let an in-flight result
         // overwrite text typed after the transaction started.
-        const controls=[...panel.querySelectorAll('button,input,textarea,select')].filter(x=>x!==closeButton);
+        const controls=[...panel.querySelectorAll('button,input,textarea,select'),...(sub?[...sub.panel.querySelectorAll('button,input,textarea,select')]:[])].filter(x=>x!==closeButton);
         const states=controls.map(x=>x.disabled);controls.forEach(x=>x.disabled=true);
         try{await core.withPersonLock(kind,id,async()=>{if(closed)throw new Error('error.cancelled');await work();});if(!closed)setStatus(pt('saved'));return true;}
         catch(error){markError(error);return false;}
@@ -237,7 +251,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         field.baseline=field.input.value;
         field.hint.textContent=mode==='translated'?(record?(record.pending?pt('pending'):''):stale?pt('stale'):pt('missing')):'';
         field.translate.hidden=mode!=='translated';
-        field.translate.textContent=pt('translate');
+        field.translate.title=pt('translate');
         field.reflect.hidden=!(field.translated&&record?.pending);
         field.input.readOnly=mode==='translated'&&!record;
     }
@@ -261,9 +275,10 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const section=el('section','folio-people-field'),bar=el('div','folio-people-field-bar'),h=el('strong','',title),hint=el('span','folio-people-hint');
         const input=el('textarea','text_pole');input.rows=rows;input.setAttribute('aria-label',title);input.spellcheck=false;
         const field={key,input,hint,baseline:'',translated:false};
-        field.translate=button(pt('translate'),async()=>{if(await run(()=>translateField(key)))paintField(field);});
-        field.reflect=button(pt('reflect'),async()=>{if(await run(()=>commitTranslation(key,input.value,true)))paintField(field);});
-        const expand=button('↗',()=>{section.classList.toggle('is-expanded');input.focus();});expand.setAttribute('aria-label',pt('expand'));
+        field.translate=iconButton(pt('translate'),'arrows-rotate',async()=>{if(await run(()=>translateField(key)))paintField(field);},'folio-people-icon');
+        field.reflect=iconButton(pt('reflect'),'check',async()=>{if(await run(()=>commitTranslation(key,input.value,true)))paintField(field);},'folio-people-icon');
+        const expand=iconButton(pt('expand'),'expand',()=>void expandField(field,section,title),'folio-people-icon');
+        field.bar=bar;field.expand=expand;field.section=section;
         bar.append(h,field.translate,field.reflect,expand);section.append(bar,hint,input);editors.set(key,field);paintField(field);
         input.addEventListener('change',()=>void saveField(field));
         return section;
@@ -276,20 +291,81 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         if(next===mode||busy)return;
         if(!await flush())return;
         if(next==='translated'&&!await run(records))return;
-        mode=next;originalButton.setAttribute('aria-pressed',String(mode==='original'));translatedButton.setAttribute('aria-pressed',String(mode==='translated'));
+        mode=next;updateModeButton();
         for(const field of editors.values())paintField(field);
         if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();
     }
     async function autoTranslate(){
         for(const field of editors.values()){
             if(closed||mode!=='translated')break;
-            if(field.input.getClientRects().length&&currentSource(field.key).trim()&&!validRecord(field.key)&&!translationFile?.fields?.[field.key]?.pending){
+            if((sub?sub.dialog:overlay).contains(field.input)&&field.input.getClientRects().length&&currentSource(field.key).trim()&&!validRecord(field.key)&&!translationFile?.fields?.[field.key]?.pending){
                 if(!await run(()=>translateField(field.key)))break;
                 paintField(field);
             }
         }
     }
-    let originalButton,translatedButton,portrait;
+    let modeButton,portrait;
+    function updateModeButton(){
+        const next=mode==='original'?'translated':'original';
+        modeButton.replaceChildren(icon('language'),el('span','',pt(next)));
+        modeButton.setAttribute('aria-label',pt(next));modeButton.title=pt(next);
+        modeButton.dataset.mode=mode;
+    }
+    function closeSub(force=false){
+        if(!sub)return true;
+        if(!force&&busy)return false;
+        const state=sub;sub=null;
+        if(state.dialog.open)state.dialog.close();
+        state.restore?.();
+        state.dialog.remove();
+        for(const [key,field] of editors)if(!field.input.isConnected)editors.delete(key);
+        if(!closed){const focus=state.focus?.isConnected&&state.focus.getClientRects().length?state.focus:menu?.querySelector('summary');focus?.focus({preventScroll:true});}
+        return true;
+    }
+    async function requestCloseSub(){
+        if(busy)return;
+        if(await flush())closeSub();
+    }
+    async function openSub(title,build,{wide=false,restore=null}={}){
+        if(closed||busy||sub)return false;
+        if(!await flush())return false;
+        const dialog=el('dialog','folio-people-overlay folio-people-sub-overlay');
+        dialog.setAttribute('aria-label',title);dialog.dataset.cornerStyle=corner;dialog.style.fontSize=fontScale+'%';
+        const popup=el('section','folio-people-panel folio-people-sub-panel'+(wide?' is-wide':''));
+        const top=el('header','folio-people-header'),h=el('h2','',title),dismiss=iconButton(pt('close'),'xmark',()=>void requestCloseSub(),'folio-people-close folio-people-icon');
+        const content=el('div','folio-people-body'),message=el('div','folio-people-status',status.textContent);
+        message.setAttribute('role','status');
+        top.append(h,dismiss);popup.append(top,content,message);dialog.append(popup);
+        const focus=document.activeElement;
+        sub={dialog,panel:popup,status:message,restore,focus};
+        syncViewport();
+        dialog.addEventListener('cancel',e=>{e.preventDefault();void requestCloseSub();});
+        dialog.addEventListener('click',e=>{if(e.target===dialog)void requestCloseSub();});
+        document.body.append(dialog);
+        try{dialog.showModal();await build(content);if(sub?.dialog!==dialog)return false;dismiss.focus({preventScroll:true});content.scrollTop=0;if(mode==='translated'&&core.translationSettings().auto)void autoTranslate();return true;}
+        catch(error){markError(error);closeSub(true);return false;}
+    }
+    async function expandField(field,section,title){
+        if(sub){ // The dedicated popup already provides a large editor.
+            section.classList.toggle('is-expanded');field.input.focus({preventScroll:true});return;
+        }
+        const placeholder=el('div','folio-people-editor-placeholder');
+        await openSub(title,async content=>{
+            section.before(placeholder);content.append(section);section.classList.add('is-expanded');field.expand.hidden=true;
+        },{wide:true,restore:()=>{section.classList.remove('is-expanded');field.expand.hidden=false;if(placeholder.isConnected)placeholder.replaceWith(section);}});
+    }
+    function menuItem(key,glyph,action,{opens=false,danger=false}={}){
+        const b=iconButton(pt(key),glyph,()=>{
+            if(menu)menu.open=false;
+            void action();
+        },'folio-people-menu-item'+(danger?' is-danger':''),true);
+        b.setAttribute('role','menuitem');
+        if(opens)b.append(icon('chevron-right'));
+        return b;
+    }
+    function sectionHeader(title,glyph){
+        const head=el('div','folio-people-section-heading');head.append(icon(glyph),el('strong','',title));return head;
+    }
     const saveSimple=(key,value,after)=>run(async()=>{initial=await core.savePerson(kind,id,initial,{[key]:value});refresh();after?.();});
     function simpleSelect(parent,key,title,options,coerce=String){
         const s=select(options,initial[key]);parent.append(label(title,s));
@@ -305,7 +381,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const books=await core.getLorebooks();
         if(closed)return;
         const values=[...new Set([...(initial[key]?[initial[key]]:[]),...books])];
-        simpleSelect(parent,key,pt('world'),[['',pt('none')],...values.map(x=>[x,x])]);
+        const s=simpleSelect(parent,key,pt('world'),[['',pt('none')],...values.map(x=>[x,x])]);s.parentElement.querySelector('span').hidden=true;
     }
     function renderConnections(parent){
         const list=el('div','folio-people-connections');
@@ -345,11 +421,12 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         parent.append(list);
     }
     function buildTags(){
-        const [d,tagBody]=disclosure(pt('tags'));d.open=true;
+        const d=el('section','folio-people-inline-section'),tagBody=el('div','folio-people-inline-body');
+        d.append(sectionHeader(pt('tags'),'tags'),tagBody);
         const tags=c().tags??[];tagSelection=[...(c().tagMap?.[id]??[])].map(String);
         const row=el('div','folio-people-tags');
         function paint(){
-            row.replaceChildren();for(const key of tagSelection){const name=tags.find(t=>String(t.id)===key)?.name??key;row.append(button(name+' ×',()=>void changeTags(tagSelection.filter(k=>k!==key))));}
+            row.replaceChildren();for(const key of tagSelection){const name=tags.find(t=>String(t.id)===key)?.name??key;row.append(button(name+' ×',()=>void changeTags(tagSelection.filter(k=>k!==key)),'folio-people-chip'));}
             const s=select([['',pt('add')],...tags.filter(t=>!tagSelection.includes(String(t.id))).map(t=>[String(t.id),t.name])],'');
             s.addEventListener('change',()=>{if(s.value)void changeTags([...tagSelection,s.value]);});row.append(s);
         }
@@ -357,7 +434,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         paint();tagBody.append(row);return d;
     }
     function buildGreetings(){
-        const [d,g]=disclosure(pt('alternate_greetings'));
+        const d=el('div','folio-people-greeting-line'),g=el('div');
         function paint(){
             for(const key of [...editors.keys()])if(key.startsWith('greeting:'))editors.delete(key);
             g.replaceChildren();
@@ -370,7 +447,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             });
             g.append(button('+ '+pt('add'),async()=>{if(await flush()&&await saveSimple('alternate_greetings',[...initial.alternate_greetings,'']))paint();}));
         }
-        d.addEventListener('toggle',()=>{if(d.open&&!g.childElementCount){paint();if(mode==='translated'&&core.translationSettings().auto)void autoTranslate();}});
+        d.append(iconButton(pt('alternate_greetings')+' ('+initial.alternate_greetings.length+')','comments',()=>void openSub(pt('alternate_greetings'),content=>{content.append(g);paint();},{restore:()=>{g.replaceChildren();d.querySelector('span').textContent=pt('alternate_greetings')+' ('+initial.alternate_greetings.length+')';}}),'folio-people-secondary',true));
         return d;
     }
     try{
@@ -380,48 +457,67 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const top=el('div','folio-people-top'),photoWrap=el('div','folio-people-photo'),file=el('input');
         file.type='file';file.accept='image/*';file.hidden=true;
         portrait=el('img');portrait.alt='';portrait.decoding='async';
-        const img=()=>kind==='char'?c().getThumbnailUrl?.('avatar',id)??'/thumbnail?type=avatar&file='+encodeURIComponent(id):core.personaPortrait(id);
-        portrait.src=img();photoWrap.append(portrait,button(pt('photo'),()=>file.click()),file);
-        file.addEventListener('change',async()=>{const selected=file.files?.[0];if(selected&&await run(()=>core.replaceAvatar(kind,id,selected))){portrait.src=img()+(img().includes('?')?'&':'?')+'folio='+Date.now();refresh();}file.value='';});
+        const img=()=>kind==='char'?'/characters/'+encodeURIComponent(id):core.personaPortrait(id);
+        portrait.src=img();photoWrap.append(portrait,file);
+        file.addEventListener('change',async()=>{const selected=file.files?.[0];if(selected&&await run(()=>core.replaceAvatar(kind,id,selected))){portrait.src=img()+'?folio='+Date.now();refresh();}file.value='';});
         const identity=el('div','folio-people-identity');
-        nameInput=el('input','text_pole');nameInput.value=initial.name;
-        nameInput.addEventListener('change',async()=>{const name=nameInput.value.trim();if(!name){markError(new Error('error.name'));return;}if(await saveSimple('name',name)){nameInput.value=initial.name;heading.textContent=pt(kind==='char'?'char':'persona');}});
-        identity.append(label(pt('name'),nameInput));
-        const [more,actions]=disclosure(pt('additional'));
-        top.append(photoWrap,identity);body.append(top,more);
+        nameInput=el('input','text_pole folio-people-name');nameInput.value=initial.name;nameInput.setAttribute('aria-label',pt('name'));
+        nameInput.addEventListener('change',async()=>{const name=nameInput.value.trim();if(!name){markError(new Error('error.name'));return;}if(await saveSimple('name',name))nameInput.value=initial.name;});
+        identity.append(nameInput);
+        const toolbar=el('div','folio-people-person-toolbar');
+        menu=el('details','folio-people-menu');
+        const menuToggle=el('summary','folio-people-menu-toggle');menuToggle.append(icon('gear'),el('span','',pt('additional')),icon('chevron-down'));menuToggle.setAttribute('aria-haspopup','menu');menuToggle.setAttribute('aria-expanded','false');
+        const actions=el('div','folio-people-menu-list');actions.setAttribute('role','menu');menu.append(menuToggle,actions);menu.addEventListener('toggle',()=>menuToggle.setAttribute('aria-expanded',String(menu.open)));
+        overlay.addEventListener('pointerdown',event=>{if(menu.open&&!menu.contains(event.target))menu.open=false;});
+        overlay.addEventListener('keydown',event=>{if(!menu.open||!menu.contains(event.target))return;const items=[...actions.querySelectorAll('button:not(:disabled)')];if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&items.length){event.preventDefault();let i=items.indexOf(document.activeElement);if(event.key==='Home')i=0;else if(event.key==='End')i=items.length-1;else if(event.key==='ArrowDown')i=(i+1)%items.length;else i=i<=0?items.length-1:i-1;items[i].focus();}});
+        const commonItems=[
+            menuItem('rename','pen',()=>{nameInput.focus();nameInput.select();}),
+            menuItem('photo','image',()=>file.click())
+        ];
+        const active=kind==='persona'?await core.activePersona():'';
+        if(closed)return false;
+        if(kind==='persona'){
+            if(active===id){const inUse=el('span','folio-people-active');inUse.append(icon('circle-check'),el('span','',pt('active')));toolbar.append(inUse);}
+            else toolbar.append(iconButton(pt('apply'),'user-check',async()=>{if(await flush()&&await run(()=>core.applyPersona(id))){refresh();close(true);}},'folio-people-secondary',true));
+        }
+        toolbar.append(menu);identity.append(toolbar);top.append(photoWrap,identity);body.append(top);
+        actions.append(...commonItems);
+        const openLore=()=>openSub(pt('world'),content=>loreControl(content,kind==='char'?'world':'lorebook'));
         if(kind==='char'){
             body.append(buildTags());
-            const [adv,advanced]=disclosure(pt('advanced'));
-            const [lore,loreBody]=disclosure(pt('world'));
-            const [links,linksBody]=disclosure(pt('connected'));
-            actions.append(adv,lore,links);
-            adv.addEventListener('toggle',()=>{if(adv.open&&!advanced.childElementCount){
-                for(const k of core.CHAR_FIELDS.filter(k=>!['description','first_mes'].includes(k)))advanced.append(textField(k,pt(k),5));
-                advanced.append(textField('depth_prompt',pt('depth_prompt'),4));simpleInput(advanced,'depth',pt('depth'),'number');simpleSelect(advanced,'role',pt('role'),[['system',pt('system')],['user',pt('user')],['assistant',pt('assistant')]]);
-                if(mode==='translated'&&core.translationSettings().auto)void autoTranslate();
-            }});
-            lore.addEventListener('toggle',()=>{if(lore.open&&!loreBody.childElementCount)void loreControl(loreBody,'world').catch(markError);});
-            links.addEventListener('toggle',()=>{if(links.open&&!linksBody.childElementCount)renderConnections(linksBody);});
-            const [exp,expBody]=disclosure(pt('export'));expBody.append(button('PNG',()=>void run(()=>core.exportCharacter(id,'png'))),button('JSON',()=>void run(()=>core.exportCharacter(id,'json'))));
-            actions.append(exp,button(pt('duplicate'),async()=>{if(await flush()&&await run(()=>core.duplicateCharacter(id)))refresh();}),button(pt('convert'),async()=>{if(await flush()&&await run(()=>core.convertCharacter(id)))refresh();}));
+            actions.append(
+                menuItem('advanced','sliders',()=>openSub(pt('advanced'),content=>{
+                    for(const k of core.CHAR_FIELDS.filter(k=>!['description','first_mes','creator_notes'].includes(k)))content.append(textField(k,pt(k),5));
+                    content.append(textField('depth_prompt',pt('depth_prompt'),4));simpleInput(content,'depth',pt('depth'),'number');simpleSelect(content,'role',pt('role'),[['system',pt('system')],['user',pt('user')],['assistant',pt('assistant')]]);
+                }),{opens:true}),
+                menuItem('world','book-open',openLore,{opens:true}),
+                menuItem('connected','user-group',()=>openSub(pt('connected'),renderConnections),{opens:true}),
+                menuItem('export','file-export',()=>openSub(pt('export'),content=>{
+                    const choices=el('div','folio-people-export-options');for(const format of ['png','json'])choices.append(iconButton(format.toUpperCase(),format==='png'?'file-image':'file-code',()=>void run(()=>core.exportCharacter(id,format)),'folio-people-secondary',true));content.append(choices);
+                }),{opens:true}),
+                menuItem('duplicate','clone',async()=>{if(await flush()&&await run(()=>core.duplicateCharacter(id)))refresh();}),
+                menuItem('convert','user',async()=>{if(await flush()&&await run(()=>core.convertCharacter(id)))refresh();}),
+                menuItem('delete','trash-can',async()=>{if(!await flush()||!window.confirm(pt('deleteCharacterConfirm')))return;if(await run(async()=>{if(!await core.deleteCharacter(id))throw new Error('error.request');})){refresh();close(true);}},{danger:true})
+            );
         }else{
-            const active=await core.activePersona();
-            if(closed)return false;
-            identity.append(active===id?el('span','folio-people-active',pt('active')):button(pt('apply'),async()=>{if(await flush()&&await run(()=>core.applyPersona(id))){refresh();close(true);}}));
-            simpleInput(actions,'title',pt('title'));
-            const [lore,loreBody]=disclosure(pt('world'));actions.append(lore);
-            lore.addEventListener('toggle',()=>{if(lore.open&&!loreBody.childElementCount)void loreControl(loreBody,'lorebook').catch(markError);});
+            const sync=menuItem('syncName','arrows-rotate',async()=>{if(await flush())await run(()=>core.syncPersonaName(id));});
+            sync.disabled=active!==id||!c().getCurrentChatId?.()||!c().chat?.length;
+            if(sync.disabled)sync.title=pt('error.activeChat');
+            actions.append(sync,menuItem('world','book-open',openLore,{opens:true}),
+                menuItem('duplicate','clone',async()=>{if(await flush()&&await run(async()=>{if(!await core.duplicatePersona(id))throw new Error('error.request');}))refresh();}),
+                menuItem('delete','trash-can',async()=>{if(!await flush()||!window.confirm(pt('deleteConfirm')))return;if(await run(async()=>{if(String(await core.deletePersona(id))!=='true')throw new Error('error.request');})){refresh();close(true);}},{danger:true})
+            );
         }
-        const toggle=el('div','folio-people-view-toggle');
-        originalButton=button(pt('original'),()=>void changeMode('original'));translatedButton=button(pt('translated'),()=>void changeMode('translated'));
-        originalButton.setAttribute('aria-pressed',String(mode==='original'));translatedButton.setAttribute('aria-pressed',String(mode==='translated'));toggle.append(originalButton,translatedButton);body.append(toggle);
-        body.append(textField('description',pt(kind==='char'?'description':'personaDescription'),11));
+        const mainField=textField('description',pt(kind==='char'?'description':'personaDescription'),10);
+        modeButton=iconButton(pt('translated'),'language',()=>void changeMode(mode==='original'?'translated':'original'),'folio-people-mode-button',true);
+        updateModeButton();editors.get('description').bar.insertBefore(modeButton,editors.get('description').translate);
+        body.append(mainField);
         if(kind==='char')body.append(textField('first_mes',pt('first_mes'),7),buildGreetings());
         else{
             const pos=el('section','folio-people-position');
             const posHeader=el('div','folio-people-position-heading');
             const posTitle=el('strong','',pt('position'));
-            const help=el('details','folio-people-position-help'),helpToggle=el('summary','','ⓘ');
+            const help=el('details','folio-people-position-help'),helpToggle=el('summary');helpToggle.append(icon('circle-info'));
             helpToggle.setAttribute('aria-label',pt('positionHelpLabel'));
             const helpBody=el('div','folio-people-position-explanation');
             for(const key of ['positionHelp','positionHelpDefault','positionHelpNote','positionHelpDepth','positionHelpNone'])helpBody.append(el('p','',pt(key)));
@@ -431,13 +527,33 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             const depth=el('div','folio-people-depth');const depthInput=simpleInput(depth,'depth',pt('depth'),'number');depthInput.min='0';depthInput.max='9999';depthInput.step='1';simpleSelect(depth,'role',pt('role'),[[0,pt('system')],[1,pt('user')],[2,pt('assistant')]],Number);
             const updateDepth=()=>depth.hidden=Number(s.value)!==4;
             pos.append(posHeader,s,depth);updateDepth();
-            const [connect,connectBody]=disclosure(pt('connections'));connect.open=true;
-            const def=el('input');def.type='checkbox';def.checked=initial.default;
-            connectBody.append(label(pt('default'),def));def.addEventListener('change',async()=>{if(!await saveSimple('default',def.checked))def.checked=initial.default;});
-            const list=el('div');connectBody.append(list);renderConnections(list);body.append(pos,connect);
+            const connect=el('section','folio-people-inline-section folio-people-connection-section');
+            connect.append(sectionHeader(pt('connections'),'link'));
+            const line=el('div','folio-people-connection-actions'),linked=el('div','folio-people-connected-preview');
+            const def=iconButton(pt('defaultShort'),'crown',async()=>{if(await saveSimple('default',!initial.default))paintConnections();},'folio-people-secondary',true);
+            const character=iconButton(pt('characterLink'),'user-group',()=>void openSub(pt('connections'),renderConnections,{restore:paintConnections}),'folio-people-secondary',true);
+            const chat=iconButton(pt('chatLock'),'lock',async()=>{const value=c().chatMetadata?.persona!==id;if(await run(()=>core.setPersonaChatLock(id,value)))paintConnections();},'folio-people-secondary',true);
+            function paintConnections(){
+                def.setAttribute('aria-pressed',String(initial.default));
+                character.setAttribute('aria-pressed',String(initial.connections.length>0));
+                const locked=c().chatMetadata?.persona===id;chat.setAttribute('aria-pressed',String(locked));chat.firstChild.className='fa-solid fa-'+(locked?'lock':'lock-open');
+                chat.disabled=active!==id||!c().getCurrentChatId?.()||!c().chat?.length;
+                chat.title=chat.disabled?pt('error.activeChat'):pt('chatLock');
+                linked.replaceChildren();
+                for(const item of initial.connections){
+                    const person=item.type==='character'?(c().characters??[]).find(x=>x.avatar===item.id):null;
+                    const group=item.type==='group'?(c().groups??[]).find(x=>x.id===item.id):null;
+                    const chip=el('span','folio-people-linked-chip');
+                    if(person){const image=el('img');image.src=c().getThumbnailUrl?.('avatar',person.avatar)??'/thumbnail?type=avatar&file='+encodeURIComponent(person.avatar);image.alt='';chip.append(image);}
+                    else chip.append(icon('user-group'));
+                    chip.append(el('span','',person?.name??group?.name??item.id));linked.append(chip);
+                }
+                if(!initial.connections.length)linked.append(el('span','folio-people-hint',pt('noConnections')));
+            }
+            line.append(def,character,chat);connect.append(line,linked);paintConnections();body.append(pos,connect);
         }
-        const footer=el('div','folio-people-footer');footer.append(button(pt('save'),()=>void flush()),button(pt('close'),async()=>{if(await flush())close(false);}));
-        body.append(footer);body.scrollTop=0;setStatus(pt('saved'));if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();
+        const bottom=el('footer','folio-people-bottom');bottom.append(status,iconButton(pt('save'),'check',()=>void flush(),'folio-people-secondary',true));panel.append(bottom);
+        body.scrollTop=0;setStatus(pt('saved'));if(mode==='translated'&&core.translationSettings().auto)await autoTranslate();
         return true;
     }catch(error){markError(error);return false;}
 }

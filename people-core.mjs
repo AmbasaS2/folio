@@ -118,6 +118,43 @@ export async function applyPersona(id){
     if(!own(ctx().powerUserSettings?.personas,id))fail('error.missing');
     await(await personas()).setUserAvatar(id);
 }
+// Native persona commands resolve names as well as avatar IDs. Refuse an
+// ambiguous resolution rather than ever acting on the wrong persona.
+async function personaCommand(name,id,options={}){
+    const c=ctx();
+    if(!own(c.powerUserSettings?.personas,id))fail('error.missing');
+    const {findPersona}=await import('../../../utils.js');
+    if(findPersona({name:id,quiet:true})?.avatar!==id)fail('error.conflict');
+    const callback=c.SlashCommandParser?.commands?.[name]?.callback;
+    if(typeof callback!=='function')fail('error.unavailable');
+    return callback({persona:id,...options},'');
+}
+export async function duplicatePersona(id){
+    return personaCommand('persona-duplicate',id,{select:'false'});
+}
+export async function deletePersona(id){
+    return personaCommand('persona-delete',id,{silent:'true'});
+}
+export async function syncPersonaName(id){
+    const api=await personas(),c=ctx();
+    if(api.user_avatar!==id||!c.getCurrentChatId?.()||!c.chat?.length)fail('error.activeChat');
+    const button=document.getElementById('sync_name_button');
+    if(!button)fail('error.unavailable');
+    button.click(); // Native confirmation and message update remain in ST.
+}
+export async function deleteCharacter(id){
+    const c=ctx();
+    if(!c.characters?.some(ch=>ch.avatar===id))fail('error.missing');
+    if(c.getCurrentChatId?.()&&c.chat?.length)fail('error.closeChat');
+    // Never delete chat files implicitly.
+    return (await host()).deleteCharacter(id,{deleteChats:false});
+}
+export async function setPersonaChatLock(id,locked){
+    const api=await personas(),c=ctx();
+    if(api.user_avatar!==id||!c.getCurrentChatId?.()||!c.chat?.length)fail('error.activeChat');
+    await api.setPersonaLockState(locked,'chat');
+    if(Boolean(ctx().chatMetadata?.persona===id)!==locked)fail('error.verify');
+}
 export async function getLorebooks(){return [...((await import('../../../world-info.js')).world_names??[])];}
 export async function exportCharacter(id,format){
     if(!['png','json'].includes(format))fail('error.field');

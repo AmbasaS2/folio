@@ -67,7 +67,7 @@ async function fixture({
             const [contentType, body] = files[url.pathname];
             return route.fulfill({ contentType, body });
         }
-        if (url.pathname.startsWith('/avatar/') || url.pathname.startsWith('/thumbnail') || url.pathname.startsWith('/User%20Avatars/')) {
+        if (url.pathname.startsWith('/avatar/') || url.pathname.startsWith('/thumbnail') || url.pathname.startsWith('/User%20Avatars/') || url.pathname.startsWith('/characters/')) {
             return route.fulfill({ contentType: 'image/png', body: pixel });
         }
         return route.abort();
@@ -2103,7 +2103,7 @@ test('people persona edit does not activate inactive persona',async()=>{
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
         const input=page.getByRole('textbox',{name:'Persona description',exact:true});
         await input.fill('Bob revised');
-        await page.locator('.folio-people-view-toggle').click();
+        await page.locator('.folio-people-position-heading').click();
         await page.waitForFunction(()=>host.persistedPower.persona_descriptions['persona-b.png'].description==='Bob revised');
         assert.equal(await page.evaluate(()=>host.activePersona),'persona-a.png');
         assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-a.png'].description),'Alice original');
@@ -2179,5 +2179,73 @@ test('people dialog uses native modal top layer; header and close stay in visual
         assert.equal(await page.locator('.folio-people-position-heading>strong').innerText(),'Prompt position');
         await page.getByRole('button',{name:'Close',exact:true}).first().click();
         assert.equal(await page.locator('dialog.folio-people-overlay').count(),0);
+    }finally{await f.close();}
+});
+
+test('people management compact portrait header, single translation toggle, icon dropdown and native subdialog',async()=>{
+    const f=await fixture({width:493});
+    try{
+        const {page}=f;
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const dialog=page.locator('dialog.folio-people-overlay:not(.folio-people-sub-overlay)');
+        await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
+        const geometry=await dialog.evaluate(d=>{
+            const panel=d.querySelector('.folio-people-panel').getBoundingClientRect(),photo=d.querySelector('.folio-people-photo img').getBoundingClientRect(),name=d.querySelector('.folio-people-name').getBoundingClientRect(),mode=d.querySelector('.folio-people-mode-button').getBoundingClientRect();
+            return {width:panel.width,photoWidth:photo.width,photoBottom:photo.bottom,nameTop:name.top,modeWidth:mode.width};
+        });
+        assert.ok(geometry.width<=448&&geometry.photoWidth>=100&&geometry.nameTop>=geometry.photoBottom&&geometry.modeWidth<110);
+        assert.equal(await dialog.locator('.folio-people-mode-button').count(),1);
+        assert.equal(await dialog.locator('.folio-people-field .fa-expand').count(),2);
+        assert.equal(await dialog.locator('.folio-people-section').count(),0);
+        assert.equal(await dialog.locator('button').filter({hasText:'Change portrait'}).count(),1);
+        await dialog.locator('.folio-people-menu-toggle').click();
+        const menu=dialog.locator('.folio-people-menu-list');
+        await menu.waitFor({state:'visible'});
+        assert.equal(await menu.getByRole('menuitem').count(),9);
+        assert.equal(await menu.locator('.folio-people-menu-item>i:first-child').count(),9);
+        const fits=await menu.evaluate(el=>{const r=el.getBoundingClientRect();const p=el.closest('.folio-people-panel').getBoundingClientRect();return r.left>=p.left&&r.right<=p.right;});
+        assert.ok(fits);
+        await menu.getByRole('menuitem',{name:'Advanced definition',exact:true}).click();
+        const child=page.getByRole('dialog',{name:'Advanced definition',exact:true});
+        await child.getByRole('textbox',{name:'Personality',exact:true}).waitFor();
+        assert.equal(await child.evaluate(d=>d.matches(':modal')),true);
+        assert.equal(await page.locator('dialog.folio-people-overlay[open]').count(),2);
+        await child.getByRole('button',{name:'Close',exact:true}).click();
+        assert.equal(await page.locator('.folio-people-sub-overlay').count(),0);
+        await dialog.getByRole('button',{name:'Expand editor',exact:true}).first().click();
+        const expanded=page.getByRole('dialog',{name:'Character description',exact:true});
+        await expanded.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
+        await expanded.getByRole('button',{name:'Close',exact:true}).click();
+        assert.equal(await dialog.getByRole('textbox',{name:'Character description',exact:true}).count(),1);
+        await dialog.getByRole('button',{name:'Translation',exact:true}).click();
+        await dialog.getByRole('button',{name:'Original',exact:true}).waitFor();
+        assert.equal(await dialog.locator('.folio-people-mode-button').count(),1);
+    }finally{await f.close();}
+});
+test('persona toolbar restores management actions and flat connection controls',async()=>{
+    const f=await fixture({width:393});
+    try{
+        const {page}=f;
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
+        await dialog.getByRole('textbox',{name:'Persona description',exact:true}).waitFor();
+        assert.equal(await dialog.locator('.folio-people-position>select').count(),1);
+        assert.equal(await dialog.locator('.folio-people-connection-actions>button').count(),3);
+        assert.equal(await dialog.getByRole('button',{name:'Chat lock',exact:true}).isDisabled(),true);
+        await dialog.locator('.folio-people-menu-toggle').click();
+        for(const name of ['Rename','Change portrait','Sync names in current chat','Lorebook connection','Duplicate','Delete']){
+            assert.equal(await dialog.getByRole('menuitem',{name,exact:true}).count(),1);
+        }
+        assert.equal(await dialog.getByRole('textbox',{name:'Title',exact:true}).count(),0);
+        await dialog.getByRole('menuitem',{name:'Lorebook connection',exact:true}).click();
+        const child=page.getByRole('dialog',{name:'Lorebook connection',exact:true});
+        await child.locator('select').waitFor();
+        assert.equal(await child.locator('select').inputValue(),'');
+        await child.getByRole('button',{name:'Close',exact:true}).click();
+        await dialog.getByRole('button',{name:'Character connections',exact:true}).click();
+        await page.getByRole('dialog',{name:'Connections',exact:true}).locator('select').waitFor();
+        assert.equal(await page.evaluate(()=>host.activePersona),'persona-a.png');
     }finally{await f.close();}
 });

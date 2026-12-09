@@ -2081,3 +2081,120 @@ dialog.folio-people-overlay::backdrop{background:rgba(0,0,0,.45)}
 
 }
 
+
+/* People editor: a compact portrait card, flat sections, small contextual actions. */
+#character-folio-root .folio-mode-button {
+    border-radius:6px;padding:3px 5px;margin-inline-start:-5px;
+    transition:background-color .15s ease,color .15s ease;
+}
+#character-folio-root .folio-mode-button:hover,
+#character-folio-root .folio-mode-button:focus-visible{
+    text-decoration:none;background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 10%,transparent);
+}
+.folio-people-overlay{
+    --folio-people-radius:10px;
+    --folio-people-line:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 17%,transparent);
+    --folio-people-fill:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 5%,transparent);
+    --folio-people-accent:var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#777));
+    padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+}
+.folio-people-panel{width:min(448px,100%);max-height:min(100%,840px);border-radius:var(--folio-people-radius);font-size:1em}
+.folio-people-header{padding:10px 14px;gap:8px}
+.folio-people-header h2{font-size:1.04em;font-weight:650}
+.folio-people-body{padding:13px 15px 16px;gap:15px}
+.folio-people-top{flex-direction:column;align-items:center;gap:9px;position:relative;padding:1px 0 5px}
+.folio-people-photo{flex:0 0 auto;width:112px;gap:0}
+.folio-people-photo img{width:112px;aspect-ratio:2/3;border-radius:calc(var(--folio-people-radius)*.85);box-shadow:0 2px 10px #0002}
+.folio-people-identity{width:100%;flex:0 1 auto;align-items:center;gap:6px}
+.folio-people-panel input.folio-people-name{
+    text-align:center;font-weight:650;font-size:1.12em;
+    width:min(100%,290px);padding:5px 9px;background:transparent;border-color:transparent;
+    border-radius:5px;box-shadow:none;line-height:1.3;
+}
+.folio-people-panel input.folio-people-name:hover,.folio-people-panel input.folio-people-name:focus{border-color:var(--folio-people-line);background:var(--folio-people-fill)}
+.folio-people-person-toolbar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:100%;position:relative;z-index:2}
+.folio-people-button{
+    padding:4px 8px;min-height:26px;font-size:.87em;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.35;
+    border-radius:calc(var(--folio-people-radius)*.55);
+    background:var(--folio-people-fill);border-color:var(--folio-people-line);
+    transition:background-color .12s ease,border-color .12s ease;
+}
+.folio-people-icon{
+    width:26px;height:26px;min-height:26px;flex:0 0 26px;padding:0;
+    border-color:transparent;background:transparent;font-size:.88em
+}
+.folio-people-icon:hover,.folio-people-icon:focus-visible{background:var(--folio-people-fill);border-color:var(--folio-people-line)}
+.folio-people-close{font-size:.95em}
+.folio-people-active{display:inline-flex;align-items:center;gap:5px;font-size:.83em;font-weight:550;color:var(--folio-people-accent)}
+.folio-people-secondary{min-height:27px;font-size:.84em;padding:4px 9px;white-space:nowrap}
+.folio-people-menu{position:relative;min-width:0;font-size:.85em}
+.folio-people-menu-toggle{display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 9px;min-height:27px;border:1px solid var(--folio-people-line);border-radius:calc(var(--folio-people-radius)*.55);background:var(--folio-people-fill);cursor:pointer;list-style:none;white-space:nowrap}
+.folio-people-menu-toggle::-webkit-details-marker{display:none}
+.folio-people-menu-toggle>i:last-child{font-size:.74em;opacity:.65}
+.folio-people-menu[open] .folio-people-menu-toggle,.folio-people-menu-toggle:hover{background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 12%,transparent)}
+.folio-people-menu-list{position:absolute;z-index:4;top:calc(100% + 5px);right:0;min-width:184px;width:max-content;max-width:min(260px,calc(100vw - 55px));padding:4px;border-radius:calc(var(--folio-people-radius)*.8);border:1px solid var(--folio-people-line);background:var(--folio-people-surface);background:rgb(from var(--folio-people-surface) r g b / 1);box-shadow:0 5px 18px #0003;display:grid;gap:2px}
+.folio-people-menu-item{justify-content:flex-start;width:100%;gap:9px;min-height:32px;padding:6px 9px;background:transparent;border:0;text-align:left;font-size:1em;border-radius:5px;white-space:normal}
+.folio-people-menu-item>i:first-child{width:16px;text-align:center;opacity:.82}
+.folio-people-menu-item>span{flex:1;text-align:start}
+.folio-people-menu-item>i:last-child:not(:first-child){font-size:.75em;opacity:.65}
+.folio-people-menu-item.is-danger{color:var(--SmartThemeErrorColor,#bf5151);border-top:1px solid var(--folio-people-line);border-radius:0 0 5px 5px}
+.folio-people-menu-item:disabled{cursor:not-allowed}
+.folio-people-menu:not([open])>.folio-people-menu-list{display:none}
+.folio-people-menu:only-child .folio-people-menu-list{right:auto;left:50%;transform:translateX(-50%)}
+.folio-people-field{gap:6px}
+.folio-people-field-bar{flex-wrap:nowrap;gap:3px;min-height:28px}
+.folio-people-field-bar>strong{font-size:.94em;flex:1 1 auto;min-width:0}
+.folio-people-field-bar .folio-people-icon{font-size:.86em}
+.folio-people-field-bar .folio-people-mode-button{flex:0 0 auto;font-size:.82em;min-height:24px;padding:3px 7px;background:var(--folio-people-fill);border:1px solid var(--folio-people-line)}
+.folio-people-mode-button>i{font-size:.95em}
+.folio-people-field textarea{
+    background:color-mix(in srgb,var(--folio-people-surface) 96%,var(--SmartThemeBodyColor,#aaa) 4%);
+    border-radius:calc(var(--folio-people-radius)*.65);padding:10px 11px;line-height:1.62;min-height:88px;font-size:.91em;
+}
+.folio-people-inline-section,.folio-people-position{
+    display:flex;flex-direction:column;gap:8px;
+    border:0;border-top:1px solid var(--folio-people-line);padding-top:11px;
+}
+.folio-people-section-heading,.folio-people-position-heading{display:flex;align-items:center;gap:7px;min-height:22px;font-size:.92em}
+.folio-people-section-heading>i{font-size:.9em;opacity:.68}
+.folio-people-position-heading>strong{font-size:1em}
+.folio-people-inline-body{min-width:0}
+.folio-people-tags{gap:5px}
+.folio-people-tags .folio-people-chip{font-size:.82em;border-radius:5px;padding:3px 7px;min-height:24px;background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 8%,transparent)}
+.folio-people-tags select{min-height:27px;font-size:.84em;padding:4px 7px}
+.folio-people-position>select{font-size:.9em;padding:6px 8px;min-height:30px}
+.folio-people-position-help>summary{font-size:.9em}
+.folio-people-connection-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.folio-people-connection-actions>.folio-people-secondary{flex:0 1 auto;min-height:28px}
+.folio-people-connection-actions>[aria-pressed="true"]{background:color-mix(in srgb,var(--folio-people-accent) 15%,transparent);border-color:color-mix(in srgb,var(--folio-people-accent) 45%,transparent);font-weight:600}
+.folio-people-connected-preview{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:18px}
+.folio-people-linked-chip{display:inline-flex;align-items:center;gap:5px;font-size:.82em;padding:3px 7px 3px 3px;border-radius:6px;background:var(--folio-people-fill)}
+.folio-people-linked-chip img{width:24px;height:28px;object-fit:cover;border-radius:4px}
+.folio-people-greeting-line{display:flex;justify-content:flex-end;margin-top:-5px}
+.folio-people-bottom{display:flex;align-items:center;gap:8px;border-top:1px solid var(--folio-people-line);padding:7px 12px;flex:0 0 auto}
+.folio-people-bottom .folio-people-status{flex:1 1 auto;min-height:0;padding:0;border:0;font-size:.81em}
+.folio-people-bottom .folio-people-button{flex:0 0 auto}
+.folio-people-sub-overlay::backdrop{background:rgba(0,0,0,.32)}
+.folio-people-sub-panel{width:min(414px,100%)}
+.folio-people-sub-panel.is-wide{width:min(680px,100%);height:min(100%,850px)}
+.folio-people-sub-panel.is-wide .folio-people-body{display:flex}
+.folio-people-sub-panel.is-wide .folio-people-field{flex:1 1 auto;min-height:0}
+.folio-people-sub-panel.is-wide .folio-people-field textarea{flex:1 1 auto;min-height:100px;height:auto;resize:none}
+.folio-people-export-options{display:flex;gap:9px}
+.folio-people-export-options>*{flex:1}
+@media(max-width:608px){
+    .folio-people-overlay{padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+    .folio-people-panel{width:min(448px,100%);max-height:100%}
+    .folio-people-header{padding:9px 12px}
+    .folio-people-body{padding:12px 13px 14px;gap:13px}
+    .folio-people-photo{width:104px}
+    .folio-people-photo img{width:104px}
+    .folio-people-button{min-height:28px}
+    .folio-people-icon{width:28px;height:28px;min-height:28px;flex-basis:28px}
+    .folio-people-menu-item{min-height:34px}
+    .folio-people-sub-panel{width:min(414px,100%)}
+    .folio-people-sub-panel.is-wide{width:100%;height:100%}
+}
+
+.folio-people-menu-list{max-height:min(360px,45dvh);overflow-y:auto;overscroll-behavior:contain}
