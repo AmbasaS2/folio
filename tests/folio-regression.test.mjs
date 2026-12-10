@@ -2203,7 +2203,7 @@ test('people management compact portrait header, single translation toggle, icon
             const panel=d.querySelector('.folio-people-panel').getBoundingClientRect(),photo=d.querySelector('.folio-people-photo img').getBoundingClientRect(),name=d.querySelector('.folio-people-name-display').getBoundingClientRect(),mode=d.querySelector('.folio-people-mode-button').getBoundingClientRect();
             return {width:panel.width,height:panel.height,photoWidth:photo.width,photoHeight:photo.height,photoBottom:photo.bottom,nameTop:name.top,modeWidth:mode.width,viewport:innerHeight};
         });
-        assert.ok(geometry.width<=448&&geometry.height<=720&&geometry.height<=geometry.viewport*.85&&geometry.photoWidth<=144&&geometry.photoHeight<=216&&geometry.nameTop>=geometry.photoBottom&&geometry.modeWidth<110,JSON.stringify(geometry));
+        assert.ok(geometry.width<=448&&geometry.height<=720&&geometry.height<=geometry.viewport*.85&&geometry.photoWidth>=geometry.width*.75&&geometry.photoWidth<=370&&Math.abs(geometry.photoHeight-geometry.photoWidth*1.5)<2&&geometry.nameTop>=geometry.photoBottom&&geometry.modeWidth<110,JSON.stringify(geometry));
         assert.equal(await dialog.evaluate(d=>d.style.fontSize),'110%');
         assert.equal(await dialog.locator('.folio-people-name').isVisible(),false);
         await dialog.locator('.folio-people-name-display').click();
@@ -2353,7 +2353,7 @@ test('common translation settings compact order, safe defaults, and language pai
         assert.equal(await section.locator('[data-folio-translation="prompt"]').isVisible(),false);
         await section.locator('[data-folio-translation="provider"]').selectOption('profile');
         assert.equal(await section.locator('[data-folio-translation="prompt"]').isVisible(),true);
-        assert.equal(await section.getByRole('button',{name:'Restore default prompt',exact:true}).count(),1);
+        assert.equal(await section.getByRole('button',{name:'Clear additional instructions',exact:true}).count(),1);
         await page.locator('.folio-mode-button').click();
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
         const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
@@ -2659,10 +2659,12 @@ test('settings info disclosure preserves control coordinates and prompt is reada
         await info.click();
         await section.locator('[data-folio-translation="provider"]').selectOption('profile');
         const prompt=section.locator('[data-folio-translation="prompt"]');
-        assert.match(await prompt.inputValue(),/Greetings, narration and dialogue/);
-        assert.ok((await prompt.inputValue()).split('\n').length>15);
+        assert.equal(await prompt.inputValue(),'');
+        assert.ok(await prompt.getAttribute('placeholder'));
+        assert.equal(await section.locator('textarea').count(),1);
         const promptInfo=section.locator('.folio-people-prompt-setting .folio-people-setting-info');
-        const reset=section.getByRole('button',{name:'Restore default prompt',exact:true});
+        const reset=section.getByRole('button',{name:'Clear additional instructions',exact:true});
+        await promptInfo.scrollIntoViewIfNeeded();
         const b1=await promptInfo.boundingBox(),b2=await reset.boundingBox();
         await promptInfo.click();
         assert.deepEqual(await promptInfo.boundingBox(),b1);
@@ -2801,9 +2803,9 @@ test('management windows stay compact, character totals are distinct, and person
         assert.ok((await dialog.locator('.folio-people-field-tokens').first().innerText()).endsWith('t'));
         const dimensions=await dialog.evaluate(d=>{
             const panel=d.querySelector('.folio-people-panel'),body=d.querySelector('.folio-people-body'),image=d.querySelector('.folio-people-photo img');
-            return {height:panel.clientHeight,viewport:innerHeight,photo:image.clientHeight,scroll:body.scrollHeight>body.clientHeight};
+            return {height:panel.clientHeight,viewport:innerHeight,panelWidth:panel.clientWidth,photoWidth:image.clientWidth,photo:image.clientHeight,scroll:body.scrollHeight>body.clientHeight};
         });
-        assert.ok(dimensions.height<=720&&dimensions.height<=dimensions.viewport*.85&&dimensions.photo<=216&&dimensions.scroll,JSON.stringify(dimensions));
+        assert.ok(dimensions.height<=720&&dimensions.height<=dimensions.viewport*.85&&dimensions.photoWidth>=dimensions.panelWidth*.75&&dimensions.photoWidth<=370&&Math.abs(dimensions.photo-dimensions.photoWidth*1.5)<2&&dimensions.scroll,JSON.stringify(dimensions));
         await dialog.getByRole('button',{name:'Close',exact:true}).click();
         await page.locator('.folio-mode-button').click();
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
@@ -2853,5 +2855,68 @@ test('translation file writes reject a changed disk record, retain previous fiel
         assert.match(result.file,/^\/user\/files\/folio-people-[0-9a-f]{16}\.json$/);
         assert.equal(result.conflict,'error.conflict');assert.equal(result.before,result.after);
         assert.equal(result.kept,'second');assert.equal(result.previous,'first');assert.equal(result.verify,'error.verify');
+    }finally{await f.close();}
+});
+
+test('single optional prompt preserves custom instructions, migrates stock defaults and removes duplicate request rules',async()=>{
+    const core=await import('../people-core.mjs');
+    const tr=await import('../people-translation.mjs');
+    const legacyBlock=peopleCore.match(/const LEGACY_DETAILED_PEOPLE_STYLE = \[([\s\S]*?)\]\.join/);
+    assert.ok(legacyBlock);
+    const legacy=[...legacyBlock[1].matchAll(/^\s*'(.*)',?$/gm)].map(m=>m[1]).join('\n');
+    assert.match(legacy,/Greetings, narration and dialogue/);
+    assert.equal(core.normalizePeopleStyle(legacy),'');
+    assert.equal(core.normalizePeopleStyle(legacy.replaceAll('\n','\r\n')),'');
+    const custom=legacy+'\nUse my own character terminology.';
+    assert.equal(core.normalizePeopleStyle(custom),custom);
+    assert.equal(core.normalizePeopleStyle(undefined),'');
+    const plain=tr.buildLoreTranslationPrompt({source:'Hello',targetLanguage:'ko',additionalInstructions:core.normalizePeopleStyle(legacy)});
+    assert.match(plain,/banmal\/jondaetmal/);
+    assert.match(plain,/nested negation/);
+    assert.match(plain,/comic timing/);
+    assert.match(plain,/Preserve macros/);
+    assert.match(plain,/Return only one complete translation/);
+    assert.doesNotMatch(plain,/Optional style and terminology preferences/);
+    const batch=tr.buildLoreTranslationPrompt({source:'{"description":"Hello"}',targetLanguage:'ko',outputMode:'json',additionalInstructions:'Keep my custom names.'});
+    assert.match(batch,/Keep my custom names\./);
+    assert.match(batch,/Return ONLY one valid JSON object/);
+    assert.doesNotMatch(batch,/Return only one complete translation/);
+    const f=await fixture({width:393,settings:{peopleTranslation:{provider:'profile',prompt:'Keep my custom names.'}}});
+    try{
+        const {page}=f,section=page.locator('[data-folio-people-settings]');
+        await section.locator(':scope > summary').click();
+        const prompt=section.locator('[data-folio-translation="prompt"]');
+        assert.equal(await prompt.inputValue(),'Keep my custom names.');
+        assert.equal(await section.locator('textarea').count(),1);
+        await page.addStyleTag({content:'body.movingUI ::-webkit-scrollbar-thumb:vertical{border-top:20px solid transparent}'});
+        await page.evaluate(()=>document.body.classList.add('movingUI'));
+        await prompt.fill(Array.from({length:50},(_,i)=>'Line '+i).join('\n'));
+        await prompt.evaluate(n=>n.scrollTop=0);
+        const scroll=await prompt.evaluate(n=>({top:n.scrollTop,full:n.scrollHeight,visible:n.clientHeight,border:getComputedStyle(n,'::-webkit-scrollbar-thumb:vertical').borderTopWidth}));
+        assert.equal(scroll.top,0);assert.ok(scroll.full>scroll.visible);
+        const matchingRule=await page.evaluate(()=>Array.from(document.styleSheets).flatMap(s=>{try{return Array.from(s.cssRules)}catch{return []}}).find(r=>r.selectorText?.includes('body.movingUI .folio-settings textarea::-webkit-scrollbar-thumb:vertical'))?.style.borderTopWidth);
+        assert.equal(matchingRule,'2px');
+        await section.getByRole('button',{name:'Clear additional instructions',exact:true}).click();
+        assert.equal(await prompt.inputValue(),'');
+    }finally{await f.close();}
+});
+test('bulk settings buttons use native theme and keep the two icons horizontally aligned',async()=>{
+    const f=await fixture({width:493});
+    try{
+        const {page}=f;
+        await page.addStyleTag({content:'.menu_button{background-color:rgb(31, 42, 53);border:1px solid rgb(12, 23, 34);border-radius:5px;padding:3px 5px;width:min-content;margin:5px 0;display:flex;align-items:center;justify-content:center;text-align:center} .fa-solid{display:inline-block;width:1em;line-height:1}'});
+        const section=page.locator('[data-folio-people-settings]');
+        await section.locator(':scope > summary').click();
+        const buttons=section.locator('[data-folio-bulk-kind]');
+        const data=await buttons.evaluateAll(nodes=>nodes.map(n=>{
+            const box=n.getBoundingClientRect(),icon=n.querySelector('i'),i=icon.getBoundingClientRect(),t=n.querySelector('span').getBoundingClientRect(),s=getComputedStyle(n);
+            return {x:box.x,y:box.y,width:box.width,iconX:i.x,iconRight:i.right,iconY:i.y,iconHeight:i.height,textX:t.x,textY:t.y,textHeight:t.height,icon:icon.className,direction:s.flexDirection,background:s.backgroundColor,border:s.borderTopColor};
+        }));
+        assert.ok(data[0].width>142&&Math.abs(data[0].y-data[1].y)<1&&data[0].x<data[1].x,JSON.stringify(data));
+        for(const b of data){
+            assert.ok(b.iconRight<=b.textX+1&&Math.abs(b.iconY+b.iconHeight/2-b.textY-b.textHeight/2)<2,JSON.stringify(b));
+            assert.equal(b.direction,'row');assert.equal(b.background,'rgb(31, 42, 53)');assert.equal(b.border,'rgb(12, 23, 34)');
+        }
+        assert.match(data[0].icon,/fa-chess-knight/);assert.match(data[1].icon,/fa-chess-rook/);
     }finally{await f.close();}
 });

@@ -2250,7 +2250,7 @@ dialog.folio-people-management>.folio-people-panel{
     height:min(720px,84dvh);max-height:100%;
 }
 dialog.folio-people-management .folio-people-photo{
-    width:min(45%,144px,18dvh);flex:0 0 auto;max-width:100%;
+    width:min(92%,370px);flex:0 0 auto;max-width:100%;
 }
 dialog.folio-people-management .folio-people-photo img{
     width:100%;height:auto;aspect-ratio:2/3;object-fit:cover;
@@ -2361,7 +2361,18 @@ dialog.folio-people-management .folio-people-photo img{
 
 /* Shared bulk translation picker: compact, scrollable, theme-native. */
 .folio-people-bulk-settings{display:grid;gap:6px;min-width:0}
-.folio-people-bulk-buttons{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+.folio-people-bulk-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr));gap:6px;min-width:0}
+/* Layout only: keep the native menu_button's theme-owned appearance. */
+.folio-people-bulk-buttons>.menu_button,
+.folio-people-bulk-actions>.menu_button,
+.folio-people-bulk-tools>.menu_button{
+    display:inline-flex;flex-direction:row;align-items:center;justify-content:center;
+    gap:5px;min-width:0;max-width:100%;margin:0;white-space:normal;
+}
+.folio-people-bulk-buttons>.menu_button,.folio-people-bulk-actions>.menu_button{width:100%}
+.folio-people-bulk-tools>.menu_button{width:max-content;flex:0 1 auto}
+:is(.folio-people-bulk-buttons,.folio-people-bulk-actions)>.menu_button>i{flex:0 0 auto;align-self:center}
+:is(.folio-people-bulk-buttons,.folio-people-bulk-actions)>.menu_button>span{min-width:0;overflow-wrap:normal;word-break:keep-all}
 .folio-people-bulk-status{font-size:.88em;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
 .folio-people-bulk-body{gap:8px}
 .folio-people-bulk-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
@@ -2571,13 +2582,13 @@ dialog.folio-people-management .folio-people-photo img{
 .folio-settings .folio-people-prompt-setting .folio-people-setting-heading>.folio-people-icon{
     flex:0 0 24px;margin-inline-start:auto
 }
-.folio-settings .folio-people-prompt-input{font-size:.92em!important;line-height:1.5;min-height:95px}
-.folio-settings .folio-people-prompt-preview{
-    font-size:.9em;border:0;background:transparent;padding:0
+.folio-settings .folio-people-prompt-input{font-size:.92em!important;line-height:1.5;min-height:70px}
+/* MovingUI adds a transparent 20px top border to every scrollbar thumb.
+   Undo only that inset for Folio textareas; retain the theme's other styles. */
+body.movingUI .folio-settings textarea::-webkit-scrollbar-thumb:vertical,
+body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
+    border-top-width:2px;
 }
-.folio-settings .folio-people-prompt-preview>summary{padding:4px 0;cursor:pointer;font-weight:500;opacity:.85}
-.folio-settings .folio-people-prompt-preview>.folio-people-section-body{padding:5px 0;gap:5px}
-.folio-settings .folio-people-prompt-preview:not([open])>.folio-people-section-body{display:none}
 
 /* Multi Avatar uses the same native modal and theme, without a second image store. */
 .folio-people-identity>.folio-people-person-toolbar{flex-wrap:nowrap}

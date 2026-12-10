@@ -1,6 +1,6 @@
 import * as core from './people-core.mjs';
 import { multiAvatarTarget, readAvatarLibrary, representativeImage } from './multi-avatar.mjs';
-import { buildLoreTranslationPrompt, readingContentDifferences, readingNumberDifferences, untranslatedPeopleOutput } from './people-translation.mjs';
+import { readingContentDifferences, readingNumberDifferences, untranslatedPeopleOutput } from './people-translation.mjs';
 const words={
  'switchToCharacters':['캐릭터 목록으로 전환','Switch to characters'],'switchToPersonas':['페르소나 목록으로 전환','Switch to personas'],
  'searchPersona':['페르소나 검색','Search personas'],'emptyPersona':['등록된 페르소나가 없습니다.','No personas.'],'emptyPersonaSearch':['검색 결과가 없습니다.','No matching personas.'],'manage':['관리','Manage'],'char':['캐릭터 관리','Character management'],'persona':['페르소나 관리','Persona management'],
@@ -87,7 +87,7 @@ const words={
  'translationHelpAuto':['관리창 열 때 자동 번역: 번역문이 없는 항목도 자동으로 번역합니다. 꺼져 있어도 번역 버튼을 누르면 번역할 수 있습니다.','Translate missing text on open: automatically translate missing text. The Translation button always works manually.'],
  'translationHelpForward':['원문 변경 시 재번역: 기존 번역문이 있으면 원문에서 바뀐 부분만 다시 번역합니다.','Retranslate when original changes: update only the changed portions of existing translations.'],
  'translationHelpSync':['번역 수정 시 원문 자동 반영: 번역문의 변경 부분만 원문에 반영합니다. 해제하면 번역문만 저장하며 필요할 때 수동으로 반영할 수 있습니다.','Apply translation edits automatically: reflect only changed portions. When disabled, save translation edits separately until manually applied.'],
- 'prompt':['번역 프롬프트','Translation prompt'],'promptPreview':['전체 요청 규칙 보기','View full request rules'],'promptPreviewHelp':['실제 요청에는 아래 공통 규칙 외에 원문과 항목별 보호 토큰, 역번역 시 변경 문맥이 추가됩니다.','Actual requests also include the source, per-field protected tokens and reflection context when applicable.'],'promptHelp':['문체와 용어에 대한 추가 지침입니다. 기본 번역 및 형식 보호 규칙은 항상 적용됩니다.','Additional style and terminology instructions. Built-in translation and structure protection rules always apply.'],'resetPrompt':['기본 프롬프트 복원','Restore default prompt'],'tokens':['AI 출력 토큰','AI output tokens'],
+ 'prompt':['AI 번역 추가 지시 (선택)','Additional AI translation instructions (optional)'],'promptHelp':['원문 의미 보존, 자연스러운 문체, 캐릭터별 말투와 매크로·형식 보호 규칙은 기본 적용됩니다. 별도로 원하는 문체, 고유명사 표기, 용어 통일 규칙이 있을 때만 입력하세요.','Built-in rules already preserve meaning, natural style, character voice, macros and formatting. Enter only your own style, name spelling or terminology preferences.'],'promptPlaceholder':['문체, 고유명사 표기, 용어 통일 규칙 등','Style, name spelling, terminology…'],'resetPrompt':['추가 지시 초기화','Clear additional instructions'],'tokens':['AI 출력 토큰','AI output tokens'],
  'provider':['번역 방식','Translation provider'],'google':['구글 번역','Google Translate'],'profile':['AI 연결 프로필','AI connection profile'],
  'source':['원문 언어','Source language'],'target':['번역 언어','Translation language'],'chooseProfile':['연결 프로필 선택','Choose connection profile'],
  'personaSettings':['페르소나 설정','Persona settings'],'persona_show_notifications':['페르소나 전환 시 알림 표시','Notify on persona change'],
@@ -185,13 +185,14 @@ function settingTitle(title,helpName,paragraphs,trailing=null){
 
 let bulkJob=null,bulkPicker=null,bulkMessage='';
 const bulkLabel=kind=>pt(kind==='char'?'bulkCharacters':'bulkPersonas');
+const bulkIcon=kind=>kind==='char'?'chess-knight':'chess-rook';
 const bulkText=(key,...values)=>pt(key).replace(/\{(\d+)\}/g,(_,i)=>String(values[Number(i)]??''));
 function renderBulkTranslation(){
     for(const b of document.querySelectorAll('[data-folio-bulk-kind]')){
         const active=bulkJob?.kind===b.dataset.folioBulkKind;
         b.disabled=!!bulkJob&&(!active||bulkJob.controller.signal.aborted);
         const text=active?pt(bulkJob.controller.signal.aborted?'bulkCancelling':'bulkCancel'):bulkLabel(b.dataset.folioBulkKind);
-        b.replaceChildren(icon(active?'stop':'layer-group'),el('span','',text));b.title=text;b.setAttribute('aria-label',text);
+        b.replaceChildren(icon(active?'stop':bulkIcon(b.dataset.folioBulkKind)),el('span','',text));b.title=text;b.setAttribute('aria-label',text);
     }
     for(const status of document.querySelectorAll('[data-folio-bulk-status]')){status.textContent=bulkMessage;status.hidden=!bulkMessage;}
 }
@@ -304,7 +305,7 @@ function bulkTranslationSettings(){
     const group=el('div','folio-people-bulk-settings'),row=el('div','folio-people-bulk-buttons'),status=el('small','folio-people-bulk-status');
     const heading=settingTitle(pt('bulkTranslation'),pt('bulkTranslation'),[pt('bulkHelp')]);
     for(const kind of ['char','persona']){
-        const b=nativeBulkButton(bulkLabel(kind),'layer-group',()=>{
+        const b=nativeBulkButton(bulkLabel(kind),bulkIcon(kind),()=>{
             if(bulkJob){if(bulkJob.kind===kind){bulkJob.controller.abort();renderBulkTranslation();}return;}
             openBulkPicker(kind);
         });b.dataset.folioBulkKind=kind;row.append(b);
@@ -356,23 +357,12 @@ export function installPeopleSettings(container){
     const tokenInput=el('input','text_pole');tokenInput.type='number';tokenInput.min='512';tokenInput.max='32000';tokenInput.step='512';tokenInput.value=String(settings().tokens);tokenInput.dataset.folioTranslation='tokens';fields.set('tokens',tokenInput);
     const tokenLabel=el('label','folio-column-option folio-people-token-setting');tokenLabel.append(el('span','',pt('tokens')),tokenInput);
     tokenInput.addEventListener('change',()=>{const n=Math.max(512,Math.min(32000,Math.trunc(Number(tokenInput.value)||8192)));tokenInput.value=String(n);update('tokens',n);});
-    const promptInput=el('textarea','text_pole folio-people-prompt-input');promptInput.rows=4;promptInput.value=settings().prompt;promptInput.dataset.folioTranslation='prompt';fields.set('prompt',promptInput);promptInput.setAttribute('aria-label',pt('prompt'));
-    promptInput.addEventListener('change',()=>update('prompt',promptInput.value));
+    const promptInput=el('textarea','text_pole folio-people-prompt-input');promptInput.rows=3;promptInput.value=settings().prompt;promptInput.placeholder=pt('promptPlaceholder');promptInput.dataset.folioTranslation='prompt';fields.set('prompt',promptInput);promptInput.setAttribute('aria-label',pt('prompt'));
+    promptInput.addEventListener('input',()=>update('prompt',promptInput.value));
     const promptArea=el('div','folio-people-prompt-setting');
     const reset=iconButton(pt('resetPrompt'),'rotate-left',()=>{promptInput.value=core.DEFAULT_PEOPLE_STYLE;update('prompt',promptInput.value);},'folio-people-icon');
     const promptHeader=settingTitle(pt('prompt'),pt('prompt'),[pt('promptHelp')],reset);
-    const [preview,previewBody]=disclosure(pt('promptPreview'));
-    preview.classList.add('folio-people-prompt-preview');
-    const previewText=el('textarea','text_pole folio-people-prompt-input');previewText.rows=8;previewText.readOnly=true;previewText.setAttribute('aria-label',pt('promptPreview'));
-    previewBody.append(el('p','folio-people-settings-help',pt('promptPreviewHelp')),previewText);
-    function refreshPreview(){
-        if(preview.open)previewText.value=buildLoreTranslationPrompt({source:'[SOURCE TEXT]',targetLanguage:settings().target,field:'content',additionalInstructions:promptInput.value,protectedRules:'[Per-field protected tokens and structure instructions]'});
-    }
-    preview.addEventListener('toggle',refreshPreview);
-    promptInput.addEventListener('input',refreshPreview);
-    fields.get('target').addEventListener('change',refreshPreview);
-    reset.addEventListener('click',refreshPreview);
-    promptArea.append(promptHeader,promptInput,preview);
+    promptArea.append(promptHeader,promptInput);
     body.append(tokenLabel,promptArea,bulkTranslationSettings());
     function profiles(){
         profile.replaceChildren();
@@ -389,7 +379,7 @@ export function installPeopleSettings(container){
         const cfg=settings();
         for(const [key,control]of fields){
             if(control.type==='checkbox')control.checked=!!cfg[key];
-            else if(key!=='profile'&&document.activeElement!==control)control.value=String(cfg[key]??'');
+            else if(key!=='profile'&&document.activeElement!==control&&control.value!==String(cfg[key]??''))control.value=String(cfg[key]??'');
         }
         profiles();renderBulkTranslation();
     }

@@ -2,7 +2,8 @@
 import { prepareLoreTranslation, finalizeLoreTranslation, splitLongLoreSource, translateLoreWithValidation, immutableCardTokens, checkLoreTranslation, peopleFieldGuidance, translatePeopleFieldBatch, untranslatedPeopleOutput } from './people-translation.mjs';
 const NS = 'characterFolio';
 const LEGACY_PEOPLE_STYLE = 'Use concise, natural language for character/persona profiles, and preserve the original literary voice in greetings and dialogue. Keep established names, relationships, viewpoint, tone, politeness and factual meaning. Never roleplay, continue, summarize, censor, embellish or invent the source.';
-export const DEFAULT_PEOPLE_STYLE = [
+// Keep exact historical defaults only for recognizing unmodified saved settings.
+const LEGACY_DETAILED_PEOPLE_STYLE = [
     'Folio character and persona translation',
     '',
     'Authority and completeness',
@@ -24,6 +25,12 @@ export const DEFAULT_PEOPLE_STYLE = [
     '- Preserve the exact structure of paragraphs, line breaks, headings, lists, macros, XML tags, Markdown markers, code, URLs, placeholders, numeric values and meaningful punctuation. Translate readable content inside formatting, not the protected syntax itself.',
     '- Return only the complete translation in the target language, without commentary, explanations, extra headings or wrapping fences. Silently check factual fidelity, completeness, voice and structure before returning.',
 ].join('\n');
+export const DEFAULT_PEOPLE_STYLE = '';
+export function normalizePeopleStyle(value){
+    if(typeof value!=='string')return DEFAULT_PEOPLE_STYLE;
+    const normalized=value.replace(/\r\n/g,'\n');
+    return normalized===LEGACY_PEOPLE_STYLE||normalized===LEGACY_DETAILED_PEOPLE_STYLE?DEFAULT_PEOPLE_STYLE:value;
+}
 export const DEFAULT_TRANSLATION = Object.freeze({show:true,auto:false,forward:true,sync:false,provider:'google',profile:'',source:'en',target:'ko',tokens:8192,prompt:DEFAULT_PEOPLE_STYLE});
 export const CHAR_FIELDS = Object.freeze(['description','first_mes','personality','scenario','mes_example','system_prompt','post_history_instructions','creator_notes']);
 export const LANGUAGE_OPTIONS = [['en','English'],['ko','한국어'],['ja','日本語'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['es','Español'],['fr','Français'],['de','Deutsch'],['pt','Português'],['ru','Русский'],['id','Bahasa Indonesia'],['vi','Tiếng Việt'],['th','ไทย']];
@@ -69,7 +76,7 @@ export const translationSettings=(c=ctx())=>{
     const saved=c.extensionSettings?.[NS]?.peopleTranslation??{};
     // Keep an explicitly chosen old reverse-sync preference. Missing values
     // must not silently enable writing model output into the original card.
-    return {...DEFAULT_TRANSLATION,...saved,prompt:saved.prompt===LEGACY_PEOPLE_STYLE||typeof saved.prompt!=='string'?DEFAULT_PEOPLE_STYLE:saved.prompt,forward:saved.forward??true,
+    return {...DEFAULT_TRANSLATION,...saved,prompt:normalizePeopleStyle(saved.prompt),forward:saved.forward??true,
         tokens:Math.max(512,Math.min(32000,Math.trunc(Number(saved.tokens)||8192)))};
 };
 export function personaList(c=ctx()){
@@ -444,7 +451,7 @@ export async function translateText(text,lang,settings,signal,options={}){
         result=out.join('');
     }else{
         if(!settings.profile)fail('error.profile');
-        const additionalInstructions=[String(settings.prompt??DEFAULT_PEOPLE_STYLE),options.reflection??''].filter(Boolean).join('\n\n');
+        const additionalInstructions=[normalizePeopleStyle(settings.prompt),options.reflection??''].filter(Boolean).join('\n\n');
         try{
             result=await translateLoreWithValidation({source,targetLanguage:lang,field:'content',
                 additionalInstructions,fieldHint:peopleFieldGuidance(options.fieldKey),requireVerified:strict,resumeScope:settings.profile,
@@ -473,7 +480,7 @@ export async function translateFields(entries,lang,settings,signal,{onResult,onF
     if(settings.provider==='google')fail('error.profile');
     if(!settings.profile)fail('error.profile');
     return translatePeopleFieldBatch(entries,{
-        targetLanguage:lang,additionalInstructions:String(settings.prompt??DEFAULT_PEOPLE_STYLE),
+        targetLanguage:lang,additionalInstructions:normalizePeopleStyle(settings.prompt),
         request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:true}),
         fallback:async(key,source)=>{
             const review=[];
