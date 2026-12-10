@@ -38,28 +38,36 @@ const rootFields=new Set(['name','description','first_mes','personality','scenar
 // Native editor permanent fields; first and alternate greetings are separate.
 const TOKEN_PERMANENT_FIELDS=Object.freeze(['name','description','personality','scenario','depth_prompt']);
 const TOKEN_SHEET_FIELDS=Object.freeze([...TOKEN_PERMANENT_FIELDS,'system_prompt','post_history_instructions','mes_example']);
-export async function countPersonTokens(person,kind,{counter=null,cache=new Map()}={}){
+export async function countPersonTokens(person,kind,{counter=null,cache=new Map(),onField=()=>{},signal}={}){
     const count=counter??(await import('../../../tokenizers.js')).getTokenCountAsync;
     const values=kind==='char'
-        ? [...TOKEN_SHEET_FIELDS,'first_mes','creator_notes'].map(key=>[key,String(person?.[key]??'')])
+        ? ['description','first_mes',...TOKEN_SHEET_FIELDS.filter(key=>key!=='description'),'creator_notes'].map(key=>[key,String(person?.[key]??'')])
         : [['description',String(person?.description??'')]];
     if(kind==='char')for(const [index,value] of (person?.alternate_greetings??[]).entries())values.push(['greeting:'+index,String(value)]);
     const byField={};
-    for(const [key,raw] of values){
-        let value=raw;
-        if(kind==='char')value=value.replace(/\{\{char\}\}/gi,()=>String(person?.name??''));
-        else value=value.replace(/\{\{user\}\}/gi,()=>String(person?.name??''));
-        if(!value.trim()){byField[key]=0;continue;}
-        if(!cache.has(value)){
-            const task=Promise.resolve().then(()=>count(value)).then(n=>{
-                if(!Number.isFinite(n)||n<0)throw new Error('Invalid token count');
-                return Math.round(n);
-            });
-            cache.set(value,task);
-            task.catch(()=>{if(cache.get(value)===task)cache.delete(value);});
+    let cursor=0;
+    async function worker(){
+        while(cursor<values.length&&!signal?.aborted){
+            const [key,raw]=values[cursor++];
+            let value=raw;
+            if(kind==='char')value=value.replace(/\{\{char\}\}/gi,()=>String(person?.name??''));
+            else value=value.replace(/\{\{user\}\}/gi,()=>String(person?.name??''));
+            if(!value.trim()){byField[key]=0;onField(key,0);continue;}
+            if(!cache.has(value)){
+                const task=Promise.resolve().then(()=>count(value)).then(n=>{
+                    if(!Number.isFinite(n)||n<0)throw new Error('Invalid token count');
+                    return Math.round(n);
+                });
+                cache.set(value,task);
+                task.catch(()=>{if(cache.get(value)===task)cache.delete(value);});
+            }
+            byField[key]=await cache.get(value);
+            if(!signal?.aborted)onField(key,byField[key]);
         }
-        byField[key]=await cache.get(value);
     }
+    // Prioritize the visible fields and bound concurrent tokenization requests.
+    await Promise.all([worker(),worker()]);
+    if(signal?.aborted)fail('error.cancelled');
     const sum=keys=>keys.reduce((total,key)=>total+(byField[key]??0),0);
     if(kind!=='char')return {byField,permanent:byField.description,total:byField.description,sheet:byField.description,withAlternates:byField.description};
     const permanent=sum(TOKEN_PERMANENT_FIELDS),sheet=sum(TOKEN_SHEET_FIELDS),total=sheet+(byField.first_mes??0);
@@ -155,11 +163,25 @@ function characterSnapshot(raw){
     fields.role=String(data.extensions?.depth_prompt?.role??'system');
     return fields;
 }
-export async function readPerson(kind,id){
+export async function readPerson(kind,id,{signal}={}){
     if(kind!=='char')return personaSnapshot(ctx().powerUserSettings,id);
-    const raw=await(await request('/api/characters/get',{avatar_url:id})).json();
+    const raw=await(await request('/api/characters/get',{avatar_url:id},{signal})).json();
     if(!raw||raw.avatar!==id||raw.shallow)fail('error.missing');
     return characterSnapshot(raw);
+}
+function completeHostCharacter(raw,id){
+    // Native shallow cards lack json_data and the full profile.
+    return raw?.avatar===id&&!raw.shallow&&typeof raw.json_data==='string'
+        &&typeof raw.data?.description==='string'&&typeof raw.data?.first_mes==='string';
+}
+export async function readPersonForEditor(kind,id,{signal}={}){
+    if(kind!=='char')return readPerson(kind,id,{signal});
+    const c=ctx(),raw=c.characters?.find(ch=>ch.avatar===id);
+    const nativeEditing=c.characters?.[c.characterId]?.avatar===id&&c.menuType==='character_edit';
+    // Only the opening snapshot may reuse the complete host card. All
+    // original writes still compare against a fresh authoritative read.
+    if(completeHostCharacter(raw,id)&&!nativeEditing)return characterSnapshot(raw);
+    return readPerson(kind,id,{signal});
 }
 export function buildCharacterPatch(changes){
     const patch={data:{}};
@@ -192,9 +214,19 @@ export async function savePerson(kind,id,expected,changes){
         // Avoid racing the native editor's deferred full-card writes.
         if(c.characters?.[c.characterId]?.avatar===id && c.menuType==='character_edit')fail('error.nativeEditor');
         await request('/api/characters/merge-attributes',{avatar:id,...buildCharacterPatch(changes)});
-        const saved=await readPerson(kind,id);
+        // ST's getOneCharacter reads the authoritative endpoint and replaces
+        // the card object; use that response for both refresh and verification.
+        const oldHostCard=c.characters?.find(ch=>ch.avatar===id);
+        let saved;
+        if(typeof c.getOneCharacter==='function'){
+            try{
+                await c.getOneCharacter(id);
+                const fresh=ctx().characters?.find(ch=>ch.avatar===id);
+                if(fresh!==oldHostCard&&completeHostCharacter(fresh,id))saved=characterSnapshot(fresh);
+            }catch{} // A failed refresh still needs direct authoritative readback.
+        }
+        saved??=await readPerson(kind,id);
         for(const key of Object.keys(changes))if(!eq(saved[key],changes[key]))fail('error.verify');
-        await c.getOneCharacter?.(id);
         const now=ctx(),index=now.characters?.findIndex(ch=>ch.avatar===id);
         if(index>=0&&now.eventTypes?.CHARACTER_EDITED)await now.eventSource?.emit?.(now.eventTypes.CHARACTER_EDITED,{detail:{id:index,character:now.characters[index]}});
         return saved;
@@ -310,18 +342,20 @@ function validTranslationRecord(record,kind,id){
     if(record?.version!==1||record.kind!==kind||record.id!==id||!record.fields||typeof record.fields!=='object'||Array.isArray(record.fields))return false;
     return Object.values(record.fields).every(f=>f&&typeof f==='object'&&['source','text','baseline','sourceLanguage','targetLanguage'].every(k=>typeof f[k]==='string')&&typeof f.pending==='boolean');
 }
-async function readTranslationFile(path,kind,id){
-    const status=await(await request('/api/files/verify',{urls:[path]})).json();
-    if(status[path]===false)return null;
-    if(status[path]!==true)fail('error.translationFile');
-    const res=await fetch(path,{cache:'no-store',headers:ctx().getRequestHeaders()});
+async function readTranslationFile(path,kind,id,{signal,knownExists=false}={}){
+    if(!knownExists){
+        const status=await(await request('/api/files/verify',{urls:[path]},{signal})).json();
+        if(status[path]===false)return null;
+        if(status[path]!==true)fail('error.translationFile');
+    }
+    const res=await fetch(path,{cache:'no-store',headers:ctx().getRequestHeaders(),signal});
     if(!res.ok)fail('error.translationFile');
     const record=await res.json();
     if(!validTranslationRecord(record,kind,id))fail('error.translationFile');
     return record;
 }
-export async function loadTranslations(kind,id){
-    return await readTranslationFile(translationPath(kind,id),kind,id)??{version:1,kind,id,fields:{}};
+export async function loadTranslations(kind,id,{signal}={}){
+    return await readTranslationFile(translationPath(kind,id),kind,id,{signal})??{version:1,kind,id,fields:{}};
 }
 function encodeJson(value){
     const bytes=new TextEncoder().encode(JSON.stringify(value));let binary='';
@@ -342,7 +376,9 @@ export async function writeTranslations(record,expected){
     if(Object.keys(expected.fields).length)next.previous=expected.fields;
     const saved=await(await request('/api/files/upload',{name:path.split('/').at(-1),data:encodeJson(next)})).json();
     if(saved?.path!==path)fail('error.verify');
-    const verified=await readTranslationFile(path,kind,id);
+    // The successful upload already returned this exact path; read and
+    // validate its content directly instead of checking existence again.
+    const verified=await readTranslationFile(path,kind,id,{knownExists:true});
     if(!eq(verified,next))fail('error.verify');
     return verified;
 }
@@ -509,9 +545,7 @@ export function translatePersonBulk(kind,id,mode,cfg,signal,{onProgress=()=>{}}=
     return withPersonLock(kind,id,async()=>{
         const result={succeeded:0,partial:0,failed:0,skipped:0};
         if(signal?.aborted)return result;
-        const person=await readPerson(kind,id);
-        if(signal?.aborted)return result;
-        const before=await loadTranslations(kind,id);
+        const [person,before]=await Promise.all([readPerson(kind,id,{signal}),loadTranslations(kind,id,{signal})]);
         if(signal?.aborted)return result;
         const next=structuredClone(before),entries=[],done=new Set(),failed=new Set();
         for(const key of peopleTranslationKeys(kind,person)){
@@ -557,8 +591,8 @@ export function translatePersonBulk(kind,id,mode,cfg,signal,{onProgress=()=>{}}=
         if(done.size){
             try{
                 const latest=await readPerson(kind,id);
-                const disk=await loadTranslations(kind,id);
-                if(!eq(disk.fields,before.fields))fail('error.conflict');
+                // writeTranslations checks the full expected file immediately
+                // before uploading. An identical earlier read is redundant.
                 for(const key of [...done]){
                     if(peopleTranslationSource(latest,key)!==sources.get(key)){
                         if(own(before.fields,key))next.fields[key]=before.fields[key];else delete next.fields[key];

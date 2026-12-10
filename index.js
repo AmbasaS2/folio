@@ -3209,6 +3209,12 @@ async function resumeCharacterChat(character, button) {
     const revision = runtimeRevision;
     const requestSequence = ++activeListSequence;
     activeListController?.abort();
+    // The exact target is already open in the native UI. No list validation
+    // is needed just to resume it; retain all checks for other chat IDs.
+    if (isActiveChatTarget(avatar, resumeId, context())) {
+        activeListController = null;
+        return true;
+    }
     const controller = new AbortController();
     activeListController = controller;
     const isCurrent = () => isRuntimeCurrent(revision) && root.isConnected &&

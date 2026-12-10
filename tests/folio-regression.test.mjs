@@ -95,7 +95,11 @@ async function fixture({
         const ctx = {
             characters, tags, tagMap, characterId: 0,
             powerUserSettings: {personas:{'persona-a.png':'Alice','persona-b.png':'Bob'},persona_descriptions:{'persona-a.png':{description:'Alice original',connections:[]},'persona-b.png':{description:'Bob original',connections:[]}},default_persona:'persona-a.png',persona_allow_multi_connections:false,persona_auto_lock:false,persona_show_notifications:true},
-            getOneCharacter: async id => {const i=characters.findIndex(ch=>ch.avatar===id);if(i>=0)Object.assign(characters[i],host.peopleCards[id]);},
+            getOneCharacter: async id => {
+                const response=await window.fetch('/api/characters/get',{method:'POST',body:JSON.stringify({avatar_url:id})});
+                const i=characters.findIndex(ch=>ch.avatar===id);
+                if(response.ok&&i>=0){const raw=await response.json();characters[i]={...raw,json_data:JSON.stringify(raw.data)};}
+            },
             extensionSettings: { characterFolio: { sortMode: 'name-asc', desktopColumns: 4, mobileColumns: 2, portraitRows: 3, ...settings }, unrelated: { keep: true } },
             eventTypes: Object.fromEntries(eventNames.map(name => [name, name])),
             eventSource: {
@@ -2547,7 +2551,7 @@ test('translation batches use one upload and no per-field readback; failed uploa
         await page.getByRole('button',{name:'Save',exact:true}).click();
         await page.waitForFunction(()=>Object.values(host.translationFiles).some(v=>v.fields.description&&v.fields.first_mes));
         assert.equal((await f.requests()).filter(r=>r.path==='/api/files/upload').length,2);
-        assert.equal((await f.requests()).filter(r=>r.path==='/api/files/verify').length,1);
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/files/verify').length,3,'initial read and one preflight per save attempt; no post-upload existence check');
     }finally{await f.close();}
 });
 
@@ -2989,5 +2993,125 @@ test('cached rename list never overrides a destination that appeared on server l
         assert.equal(await row.locator('.is-pinned').count(),1);
         assert.deepEqual(await f.page.evaluate(()=>host.stats.renameEvents),[]);
         assert.equal(await f.page.evaluate(()=>host.stats.reloads),0);
+    }finally{await f.close();}
+});
+
+test('management opens portrait immediately and source does not wait for translation metadata',async()=>{
+    const f=await fixture();
+    try{
+        const {page}=f;
+        await page.evaluate(()=>{
+            const fetch=window.fetch;
+            host.openReads=[];
+            window.fetch=(path,options)=>{
+                if(path==='/api/characters/get'||path==='/api/files/verify'){
+                    return new Promise(resolve=>host.openReads.push({path,signal:options?.signal,release:()=>resolve(fetch(path,options))}));
+                }
+                return fetch(path,options);
+            };
+        });
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const dialog=page.getByRole('dialog',{name:'Character management'});
+        await dialog.locator('.folio-people-photo img').waitFor();
+        await page.waitForFunction(()=>host.openReads.length===2);
+        assert.deepEqual(await page.evaluate(()=>host.openReads.map(x=>x.path).sort()),['/api/characters/get','/api/files/verify']);
+        assert.equal(await dialog.locator('textarea').count(),0);
+        await page.evaluate(()=>host.openReads.find(x=>x.path==='/api/characters/get').release());
+        const field=dialog.getByRole('textbox',{name:'Character description',exact:true});
+        await field.waitFor();
+        assert.equal(await field.inputValue(),'Original description char1.png');
+        assert.equal(await dialog.locator('.folio-people-status').innerText(),'Loading saved translation…');
+        await page.evaluate(()=>host.openReads.find(x=>x.path==='/api/files/verify').release());
+        await page.waitForFunction(()=>document.querySelector('.folio-people-status')?.textContent==='Saved');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,0);
+    }finally{await f.close();}
+});
+
+test('late saved translation never replaces original text after user starts editing',async()=>{
+    const f=await fixture();
+    try{
+        const {page}=f;
+        await page.evaluate(async path=>{
+            const core=await import(path);
+            const id='persona-b.png',source='Bob original';
+            host.translationFiles[core.translationPath('persona',id)]={version:1,kind:'persona',id,fields:{description:{source,text:'KO Bob original',baseline:'KO Bob original',sourceLanguage:'en',targetLanguage:'ko',pending:false}}};
+            const fetch=window.fetch;
+            window.fetch=(path,options)=>{
+                if(path==='/api/files/verify'&&!host.releaseLateTranslation)return new Promise(resolve=>host.releaseLateTranslation=()=>resolve(fetch(path,options)));
+                return fetch(path,options);
+            };
+        },modulePath.replace('index.js','people-core.mjs'));
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        const dialog=page.getByRole('dialog',{name:'Persona management'});
+        const field=dialog.getByRole('textbox',{name:'Persona description',exact:true});
+        await field.waitFor();
+        assert.equal(await field.inputValue(),'Bob original');
+        await field.fill('My unsaved original edit');
+        await page.evaluate(()=>host.releaseLateTranslation());
+        await f.tick();await f.tick();
+        assert.equal(await field.inputValue(),'My unsaved original edit');
+        assert.equal(await dialog.getByRole('button',{name:'Translation',exact:true}).count(),1);
+        assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].description),'Bob original');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,0);
+    }finally{await f.close();}
+});
+
+test('full host card opens without a duplicate read and write verifies through one host refresh',async()=>{
+    const f=await fixture({settings:{peopleTranslation:{show:false,forward:false}}});
+    try{
+        const {page}=f;
+        await page.evaluate(()=>{const raw=structuredClone(host.peopleCards['char1.png']);host.ctx.characters[1]={...raw,json_data:JSON.stringify(raw.data)};});
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const field=page.getByRole('textbox',{name:'Character description',exact:true});
+        await field.waitFor();
+        assert.equal(await field.inputValue(),'Original description char1.png');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/characters/get').length,0);
+        await field.fill('Verified new description');
+        await page.getByRole('textbox',{name:'First message',exact:true}).focus();
+        await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='Verified new description'&&document.querySelector('.folio-people-status')?.textContent==='Saved');
+        const reads=(await f.requests()).filter(r=>r.path==='/api/characters/get');
+        assert.equal(reads.length,2,'one preflight, one authoritative host refresh');
+        assert.equal(await page.evaluate(()=>host.ctx.characters[1].data.description),'Verified new description');
+    }finally{await f.close();}
+});
+
+test('token counting prioritizes description and greeting, supports cancellation and does not repeat identical text',async()=>{
+    const core=await import('../people-core.mjs');
+    const pending=[],seen=[],progress=[];
+    const controller=new AbortController();
+    const result=core.countPersonTokens({name:'A',description:'desc',first_mes:'hello',personality:'personality'},'char',{
+        signal:controller.signal,
+        counter:value=>new Promise(resolve=>{seen.push(value);pending.push(()=>resolve(value.length));}),
+        onField:(key,n)=>progress.push([key,n])
+    });
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(seen,['desc','hello']);
+    pending[0]();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(progress[0],['description',4]);
+    controller.abort();pending.slice(1).forEach(release=>release());
+    await assert.rejects(result,/error.cancelled/);
+    assert.deepEqual(seen,['desc','hello','A']);
+    let calls=0;const cache=new Map();
+    const counter=async value=>{calls++;return value.length;};
+    const person={name:'A',description:'same',first_mes:'same'};
+    const first=await core.countPersonTokens(person,'char',{counter,cache});
+    const second=await core.countPersonTokens(person,'char',{counter,cache});
+    assert.equal(calls,2);assert.deepEqual(first,second);
+});
+
+test('resume of the exact open chat does not issue an extra list request',async()=>{
+    const f=await fixture();
+    try{
+        const {page}=f;
+        await page.evaluate(()=>{host.ctx.characterId=0;host.setChatId(host.ctx.characters[0].chat);});
+        await page.locator('[data-avatar="char0.png"] .folio-resume').click();
+        await f.tick();
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/characters/chats').length,0);
+        assert.deepEqual(await page.evaluate(()=>host.stats.selections),[]);
+        assert.deepEqual(await page.evaluate(()=>host.stats.opened),[]);
     }finally{await f.close();}
 });
