@@ -3375,3 +3375,19 @@ test('a saved incomplete translation is retried by the normal missing-fields act
         assert.equal(result.original.first_mes,'Welcome home.');
     }finally{await f.close();}
 });
+
+test('named English dates and Korean or ISO dates compare by calendar value',async()=>{
+    const {readingNumberDifferences,readingContentDifferences,checkLoreTranslation}=await import('../people-translation.mjs');
+    for(const source of ['December 20, 2001','Dec. 20th, 2001','20 December 2001','20th Dec. 2001','December 20 2001']){
+        for(const target of ['2001년 12월 20일','2001-12-20','2001.12.20']){
+            assert.deepEqual(readingNumberDifferences(source,target),{missing:[],extra:[]});
+            assert.ok(!readingContentDifferences(source,target).includes('numbers'));
+            assert.ok(!checkLoreTranslation(source,target).issues.includes('numbers'));
+        }
+    }
+    assert.deepEqual(readingNumberDifferences('Born: December 20, 2001; age 25','출생: 2001년 12월 21일; 25세'),{missing:['date:2001:12:20'],extra:['date:2001:12:21']});
+    assert.ok(readingContentDifferences('December 20, 2001','2002년 12월 20일').includes('numbers'));
+    assert.ok(readingContentDifferences('February 29, 2001','2001년 2월 28일').includes('numbers'));
+    assert.ok(readingContentDifferences('Age: 21','나이: 99').includes('numbers'));
+    assert.ok(readingContentDifferences('December 20, 2001; December 20, 2001','2001년 12월 20일; 2001년 12월 21일').includes('numbers'));
+});

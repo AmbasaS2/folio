@@ -126,13 +126,21 @@ function numericLines(value) {
     return outsideLiterals(String(value??'').replace(/[０-９＋－，．：／]/g,ch=>ch.normalize('NFKC')))
         .split(/\r\n|\n|\r/).map(line=>{
             const dates=[];
-            const rest=line.replace(/(?<![\d./-])(\d{4})(?:[./-](\d{1,2})[./-](\d{1,2})|[ \t]*년[ \t]*(\d{1,2})[ \t]*월[ \t]*(\d{1,2})[ \t]*일)(?![\d/])/gu,(raw,year,m1,d1,m2,d2)=>{
-                const month=Number(m1??m2),day=Number(d1??d2),y=Number(year);
+            const addDate=(raw,year,monthValue,dayValue)=>{
+                const y=Number(year),month=Number(monthValue),day=Number(dayValue);
                 const date=new Date(Date.UTC(y,month-1,day));
                 if(y<1000||date.getUTCFullYear()!==y||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return raw;
                 dates.push('date:'+y+':'+month+':'+day);
                 return ' ';
-            });
+            };
+            const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+            const monthNumber=name=>months.indexOf(name.slice(0,3).toLowerCase())+1;
+            // English month names represent the same calendar date as the
+            // Korean or ISO form; require a complete, unambiguous date.
+            const rest=line
+                .replace(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?[ \t]+(\d{1,2})(?:st|nd|rd|th)?(?:,[ \t]*|[ \t]+)(\d{4})(?![\d./-])/giu,(raw,month,day,year)=>addDate(raw,year,monthNumber(month),day))
+                .replace(/(?<![\d./-])(\d{1,2})(?:st|nd|rd|th)?[ \t]+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:,[ \t]*|[ \t]+)(\d{4})(?![\d./-])/giu,(raw,day,month,year)=>addDate(raw,year,monthNumber(month),day))
+                .replace(/(?<![\d./-])(\d{4})(?:[./-](\d{1,2})[./-](\d{1,2})|[ \t]*년[ \t]*(\d{1,2})[ \t]*월[ \t]*(\d{1,2})[ \t]*일)(?![\d/])/gu,(raw,year,m1,d1,m2,d2)=>addDate(raw,year,m1??m2,d1??d2));
             const values=[...rest.matchAll(LORE_NUMBER_PATTERN)].map(m=>{
                 const raw=m[0].replaceAll('−','-');
                 return /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(raw)?raw.replaceAll(',',''):raw;
