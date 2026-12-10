@@ -252,7 +252,9 @@ export async function savePerson(kind,id,expected,changes){
     const saved=personaSnapshot((await getSettingsDisk())?.power_user,id);
     for(const key of Object.keys(changes))if(!eq(saved[key],changes[key]))fail('error.verify');
     if(c.eventTypes?.PERSONA_UPDATED)await c.eventSource?.emit?.(c.eventTypes.PERSONA_UPDATED,id);
-    await api.getUserAvatars(true);
+    // The native list displays name, description, title and lock/default
+    // badges. Prompt placement, depth, role and lorebook don't change it.
+    if(['name','description','title','default','connections'].some(key=>own(changes,key)))await api.getUserAvatars(true);
     return personaSnapshot(power,id);
 }
 export async function saveMultiPersonaConnection(value){

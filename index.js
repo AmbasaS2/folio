@@ -1,7 +1,7 @@
 import { slothDebug, mountSlothDebugPanel, copySlothDebugText } from './slothDebug.mjs';
 import { openPeopleEditor, closePeopleEditor, installPeopleSettings, syncPeopleSettings, peopleAvatarChanged, stopPeopleBulkTranslation, pt } from './people-ui.mjs';
 import { personaList, personaPortrait, activePersona, applyPersona, getPersonaTags, getAvailablePersonaTags, personaTagKey } from './people-core.mjs';
-import { MULTI_AVATAR_CHANGED, multiAvatarApi, multiAvatarTarget, listAvatarImage, invalidateAvatarImages, clearAvatarImages } from './multi-avatar.mjs';
+import { MULTI_AVATAR_CHANGED, multiAvatarApi, multiAvatarTarget, listAvatarImage, rememberAvatarLibrary, invalidateAvatarImages, clearAvatarImages } from './multi-avatar.mjs';
 import {
     default_avatar,
     deleteCharacterChatByName,
@@ -152,6 +152,13 @@ const nativeRenameTasks = new Map();
 const pendingPressTimers = new Set();
 const sessionRecentByAvatar = new Map();
 const randomOrderByAvatar = new Map();
+// Only base portraits actually replaced during this session need a new URL.
+const portraitVersions = new Map();
+function portraitVersion(kind,id){return portraitVersions.get(kind+':'+id)??'';}
+function versionedPortrait(url,kind,id){
+    const version=portraitVersion(kind,id);
+    return version?url+(url.includes('?')?'&':'?')+'folio='+encodeURIComponent(version):url;
+}
 
 function context() {
     if (!globalThis.SillyTavern?.getContext) {
@@ -426,13 +433,13 @@ function ensureRandomCharacterOrder(contextValue = safeContext()) {
 }
 
 function compareCharacterRecords(left, right, sortMode = currentSortMode) {
-    const nameComparison = collator.compare(getCharacterName(left.character), getCharacterName(right.character));
+    const compareNames = () => collator.compare(getCharacterName(left.character), getCharacterName(right.character));
     if (sortMode === 'random') {
         return (randomOrderByAvatar.get(getAvatarKey(left.character)) ?? Number.MAX_SAFE_INTEGER)
-            - (randomOrderByAvatar.get(getAvatarKey(right.character)) ?? Number.MAX_SAFE_INTEGER) || nameComparison;
+            - (randomOrderByAvatar.get(getAvatarKey(right.character)) ?? Number.MAX_SAFE_INTEGER) || compareNames();
     }
-    if (sortMode === 'name-asc') return nameComparison;
-    if (sortMode === 'name-desc') return -nameComparison;
+    if (sortMode === 'name-asc') return compareNames();
+    if (sortMode === 'name-desc') return -compareNames();
     if (sortMode === 'chat-size-desc') {
         const sizeComparison = parseChatSize(right.character?.chat_size) - parseChatSize(left.character?.chat_size);
         return sizeComparison || compareByRecent(left, right);
@@ -1001,9 +1008,10 @@ function getOriginalAvatarUrl(character) {
 }
 
 function getPortraitUrl(character, contextValue, imageQuality) {
-    return imageQuality === 'low'
+    const url=imageQuality === 'low'
         ? getThumbnailUrl(character, contextValue)
         : getOriginalAvatarUrl(character);
+    return versionedPortrait(url,'char',getAvatarKey(character));
 }
 
 function findDirectWelcomePanel(chatElement = document.getElementById('chat')) {
@@ -1541,7 +1549,18 @@ async function managePerson(kind,id) {
     if (!folioRuntimeActive || cleaningFolioData || !id) return;
     closeMenu();closeDrawer({restoreFocus:false});
     const settings=getFolioSettings();
-    await openPeopleEditor({kind,id,fontScale:settings.fontScale,corner:settings.cornerStyle,refresh:()=>{if(rootElement?.isConnected)renderCharacterGrid();},debug:(...args)=>slothDebug.record(...args)});
+    await openPeopleEditor({kind,id,fontScale:settings.fontScale,corner:settings.cornerStyle,
+        portraitVersion:portraitVersion(kind,id),
+        refresh:(change={})=>{
+            if(change.portraitVersion)portraitVersions.set(kind+':'+id,change.portraitVersion);
+            if(change.avatarLibrary){
+                rememberAvatarLibrary(kind,id,change.avatarLibrary);
+                const card=shelfMode===kind?shelf?.cards.get(id):null;
+                if(card?.portrait?.isConnected)refreshAvatarPortrait(card.portrait);
+                return;
+            }
+            if(rootElement?.isConnected)renderCharacterGrid();
+        },debug:(...args)=>slothDebug.record(...args)});
 }
 async function applyPersonaFromShelf(id) {
     if (!folioRuntimeActive || cleaningFolioData || !id) return;
@@ -1614,7 +1633,7 @@ function renderPersonaGrid(expectedRoot) {
         const {id,name}=person;seen.add(id);
         const tags=[...(id===personaShelf.active?[{id:'state:active',name:pt('active')}]:[]),...(person.default?[{id:'state:default',name:pt('default')}]:[]),
             ...(showTags?availableTags.filter(tag=>assigned.get(id).has(tag.id)).map(tag=>({...tag,id:'tag:'+tag.id})):[])];
-        const url=personaPortrait(id,ctx,settings.imageQuality),pinned=pins.includes(id),note=getPersonaMemo(id),sig=JSON.stringify([name,tags,url,pinned,note,showMemo]);
+        const url=versionedPortrait(personaPortrait(id,ctx,settings.imageQuality),'persona',id),pinned=pins.includes(id),note=getPersonaMemo(id),sig=JSON.stringify([name,tags,url,pinned,note,showMemo]);
         let entry=cards.get(id);
         if(!entry||entry.signature!==sig){if(entry){portraitObserver?.unobserve(entry.portrait);entry.card.remove();}
             entry={...buildCard({avatar:id,name,note,pinned,characterTags:tags,portraitUrl:url,canResume:false,showMemo,kind:'persona'}),signature:sig,note};
@@ -1633,12 +1652,21 @@ function renderRecentCharacters(ctx, characters, showRecent) {
         shelf.recent.hidden = true;
         return;
     }
-    const recent = characters
-        .filter(({ character }) => getResumableChatId(character, ctx) && (
-            parseTimestamp(character.date_last_chat) || sessionRecentByAvatar.has(getAvatarKey(character))
-        ))
-        .sort(compareByRecent)
-        .slice(0, 3);
+    // Only three shortcuts are rendered. Do not sort the entire library
+    // a second time on every search, tag change or page turn.
+    const recent = [];
+    for (const record of characters) {
+        const { character } = record;
+        if (!getResumableChatId(character, ctx) || !(parseTimestamp(character.date_last_chat)
+            || sessionRecentByAvatar.has(getAvatarKey(character)))) continue;
+        const index = recent.findIndex(item => compareByRecent(record, item) < 0);
+        if (index < 0) {
+            if (recent.length < 3) recent.push(record);
+        } else {
+            recent.splice(index, 0, record);
+            if (recent.length > 3) recent.pop();
+        }
+    }
     const signature = JSON.stringify(recent.map(({ character }) => [getAvatarKey(character), getCharacterName(character)]));
     shelf.recent.hidden = recent.length === 0;
     if (shelf.recentSignature === signature) return;
@@ -3088,12 +3116,16 @@ async function requestDeleteChat(character, chat, trigger) {
         if (characterId < 0) throw new Error('Character not found.');
         const previousSettings = ctx.extensionSettings?.[MODULE_NAME];
         const wasLastChat = getLastChatId(ctx.characters[characterId]) === chat.fileId;
-        ownChatMutation = { kind: 'delete', avatar, fileId: chat.fileId };
+        const mutation = { kind: 'delete', avatar, fileId: chat.fileId, confirmed: false };
+        ownChatMutation = mutation;
         await deleteCharacterChatByName(String(characterId), chat.fileId);
-        // The native helper may return normally even for an HTTP failure.
-        // Do not remove the pin or row before the server confirms absence.
-        const refreshed = await fetchCharacterChats(character);
-        if (refreshed.some(item => item.fileId === chat.fileId)) throw new Error('Native deletion was not confirmed.');
+        // CHAT_DELETED is emitted by the native helper after successful
+        // deletion. Only a missing event needs an authoritative fallback.
+        let refreshed = null;
+        if (!mutation.confirmed) {
+            refreshed = await fetchCharacterChats(character);
+            if (refreshed.some(item => item.fileId === chat.fileId)) throw new Error('Native deletion was not confirmed.');
+        }
         if (canUpdateChatMetadata(ctx, previousSettings, metadataRevision)) {
             // ST can select a substitute filename on disk without opening it.
             // Keep that filename out of Resume until a chat is actually opened.
@@ -3102,7 +3134,8 @@ async function requestDeleteChat(character, chat, trigger) {
             if (!removePinnedChatId(avatar, chat.fileId) && changed) ctx.saveSettingsDebounced?.();
         }
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
-            refreshVisibleChatRows(activeChatState, refreshed);
+            const state = activeChatState;
+            refreshVisibleChatRows(state, refreshed ?? state.chats.filter(item => item.fileId !== chat.fileId));
         }
     } catch (error) {
         typeof slothDebug !== "undefined" && slothDebug.record('chat.delete.failed', null, 'error');
@@ -3526,6 +3559,8 @@ function handleExtensionSettingsLoaded() {
 function handleCharacterRenamed(oldAvatar, newAvatar) {
     if (!lifecycleEnabled) return;
     invalidateAvatarImages(oldAvatar,newAvatar);
+    portraitVersions.delete('char:'+oldAvatar);
+    portraitVersions.delete('char:'+newAvatar);
     migrateNote(oldAvatar, newAvatar);
     migratePinnedAvatar(oldAvatar, newAvatar);
     migratePinnedChatsForAvatar(oldAvatar, newAvatar);
@@ -3553,6 +3588,7 @@ function handleCharacterDeleted(payload) {
     if (!lifecycleEnabled) return;
     const avatar = getAvatarKey(payload?.character);
     invalidateAvatarImages(avatar);
+    portraitVersions.delete('char:'+avatar);
     deleteNoteForAvatar(avatar);
     deletePinnedAvatar(avatar);
     deletePinnedChatsForAvatar(avatar);
@@ -3570,7 +3606,10 @@ function handleCharacterDeleted(payload) {
 // never guess the active character and never scan unrelated chat lists.
 function handleNativeChatDeleted(fileId) {
     if (!lifecycleEnabled || cleaningFolioData || typeof fileId !== 'string' || !fileId) return;
-    if (ownChatMutation?.kind === 'delete' && ownChatMutation.fileId === fileId) return;
+    if (ownChatMutation?.kind === 'delete' && ownChatMutation.fileId === fileId) {
+        ownChatMutation.confirmed = true;
+        return;
+    }
     const pending = [...nativeRenameTasks.values()];
     if (pending.length) {
         const revision = lifecycleRevision;
@@ -3630,7 +3669,9 @@ function handleNativeChatRenamed(event) {
         if (!pinned && !shown) return;
         // The native event is a successful operation, but its new filename
         // may not have been sanitized. Ask ST for the exact server name.
-        const newId = await sanitizeChatFilename(event.newFileName, ctx);
+        const newId = chatFilenameMayChange(event.newFileName)
+            ? await sanitizeChatFilename(event.newFileName, ctx)
+            : chatIdFromFilename(event.newFileName);
         if (!canUpdateChatMetadata(ctx, stored, revision)) return;
         if (pinned) migratePinnedChatId(avatar, oldId, newId);
         // Only an already visible drawer needs a list refresh; pin-only
@@ -3671,6 +3712,7 @@ function bindHostEvents() {
     bindEvent(types.CHARACTER_DELETED, handleCharacterDeleted, hostEventBindings);
     bindEvent(types.PERSONA_DELETED, ({avatarId}={})=>{
         invalidateAvatarImages(multiAvatarTarget('persona',avatarId)?.key);
+        portraitVersions.delete('persona:'+avatarId);
         const ctx=safeContext(),stored=ctx?.extensionSettings?.[MODULE_NAME];
         if(!avatarId||Object.hasOwn(ctx?.powerUserSettings?.personas??{},avatarId)||!Object.hasOwn(stored?.personaTags??{},avatarId))return;
         delete stored.personaTags[avatarId];

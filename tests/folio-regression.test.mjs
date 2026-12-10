@@ -64,7 +64,7 @@ async function fixture({
             [modulePath.replace('index.js','people-ui.mjs')]: ['text/javascript', peopleUi],
             [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
             [modulePath.replace('index.js','multi-avatar.mjs')]: ['text/javascript', multiAvatar],
-            '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){}'],
+            '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){window.host.stats.avatarRefreshes++;}'],
             '/scripts/tokenizers.js': ['text/javascript', 'export async function getTokenCountAsync(value){return String(value).length;}'],
             '/scripts/world-info.js': ['text/javascript', 'export const world_names = ["World A","World B"];'],
             '/scripts/popup.js': ['text/javascript', 'export function fixToastrForDialogs(){const t=document.getElementById("toast-container");if(t)(Array.from(document.querySelectorAll("dialog[open]:not([closing])")).at(-1)??document.body).append(t);}'],
@@ -80,7 +80,7 @@ async function fixture({
     });
     await page.goto(base);
     await page.evaluate(({ count, settings, defer, settingsHtml, files }) => {
-        const stats = { requests: [], saves: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], fastRenames: [], renameEvents: [], reloads: 0, remoteRenames: [], observers: [], notices: [] };
+        const stats = { requests: [], saves: 0, avatarRefreshes: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], fastRenames: [], renameEvents: [], reloads: 0, remoteRenames: [], observers: [], notices: [] };
         const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED','CHARACTER_EDITED','PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED','multi_avatar_changed'];
         const bindings = new Map(eventNames.map(name => [name, new Set()]));
         const characters = Array.from({ length: count }, (_, i) => ({
@@ -216,6 +216,10 @@ async function fixture({
         host.pending = pending;
         host.resolve = (index, data, ok = true) => pending[index].resolve({ok, status: ok ? 200 : 500, statusText: ok ? 'OK' : 'Error', json: async () => data});
         window.fetch = (path, options = {}) => {
+            if(path==='/api/characters/edit-avatar'||path==='/api/avatars/upload'){
+                stats.requests.push({path,method:options.method,body:{avatar:options.body.get('avatar_url')??options.body.get('overwrite_name')}});
+                return Promise.resolve({ok:!host.failPeopleSave});
+            }
             const body = JSON.parse(options.body || '{}');
             stats.requests.push({path: String(path), method: options.method, body});
             if (path === '/api/files/sanitize-filename' && options.method === 'POST') {
@@ -1052,7 +1056,7 @@ test('failed native deletion keeps pinned row; cancellation performs no deletion
         await f.page.waitForFunction(()=>!document.querySelector('.folio-chat-title[title="old"]'));
         assert.deepEqual(await f.page.evaluate(()=>host.ids('char1.png')),['other']);
         assert.equal(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar?.['char1.png']),undefined);
-        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,3);
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,2);
     }finally{await f.close();}
 });
 
@@ -3113,5 +3117,101 @@ test('resume of the exact open chat does not issue an extra list request',async(
         assert.equal((await f.requests()).filter(r=>r.path==='/api/characters/chats').length,0);
         assert.deepEqual(await page.evaluate(()=>host.stats.selections),[]);
         assert.deepEqual(await page.evaluate(()=>host.stats.opened),[]);
+    }finally{await f.close();}
+});
+
+test('persona prompt placement and depth save without refetching the native avatar list',async()=>{
+    const f=await fixture({settings:{peopleTranslation:{show:false}}});
+    try{
+        const result=await f.page.evaluate(async path=>{
+            const core=await import(path);
+            const id='persona-b.png';
+            let initial=await core.readPerson('persona',id);
+            initial=await core.savePerson('persona',id,initial,{position:2});
+            initial=await core.savePerson('persona',id,initial,{depth:4});
+            const afterSettings=host.stats.avatarRefreshes;
+            initial=await core.savePerson('persona',id,initial,{description:'Edited description'});
+            return {afterSettings,afterDescription:host.stats.avatarRefreshes,saved:host.persistedPower.persona_descriptions[id]};
+        },modulePath.replace('index.js','people-core.mjs'));
+        assert.equal(result.afterSettings,0);
+        assert.equal(result.afterDescription,1);
+        assert.equal(result.saved.position,2);
+        assert.equal(result.saved.depth,4);
+        assert.equal(result.saved.description,'Edited description');
+    }finally{await f.close();}
+});
+test('opening the additional images manager reuses the pending and loaded library',async()=>{
+    const f=await fixture({width:493,count:3});
+    try{
+        const {page}=f;
+        await installMultiAvatar(page);
+        await page.evaluate(()=>{
+            const read=window.MultiAvatar.getImages.bind(window.MultiAvatar);
+            window.MultiAvatar.getImages=async key=>{
+                const result=await read(key);
+                if(key==='char1.png'&&!host.releaseAvatarRead)await new Promise(resolve=>host.releaseAvatarRead=resolve);
+                return result;
+            };
+        });
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const dialog=page.getByRole('dialog',{name:'Character management',exact:true});
+        await page.waitForFunction(()=>typeof host.releaseAvatarRead==='function');
+        await dialog.locator('.folio-avatar-open').click();
+        const library=page.getByRole('dialog',{name:'Additional images',exact:true});
+        await library.waitFor();
+        assert.equal(await page.evaluate(()=>host.avatarCalls.filter(a=>a[0]==='getImages'&&a[1]==='char1.png').length),1);
+        await page.evaluate(()=>host.releaseAvatarRead());
+        await library.locator('.folio-avatar-tile').nth(2).waitFor();
+        await library.getByRole('button',{name:'Close',exact:true}).click();
+        await dialog.locator('.folio-avatar-open').click();
+        await library.locator('.folio-avatar-tile').nth(2).waitFor();
+        assert.equal(await page.evaluate(()=>host.avatarCalls.filter(a=>a[0]==='getImages'&&a[1]==='char1.png').length),1);
+    }finally{await f.close();}
+});
+
+test('replacement avatar invalidates the original portrait immediately without revisiting the shelf',async()=>{
+    const f=await fixture({width:493,count:3,settings:{imageQuality:'low',peopleTranslation:{show:false}}});
+    try{
+        const {page}=f;
+        const card=page.locator('.folio-card[data-avatar="char1.png"]');
+        await page.waitForFunction(()=>document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.dataset.folioLoaded==='true');
+        const old=await card.locator('img.folio-portrait').getAttribute('src');
+        await card.locator('.folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const dialog=page.getByRole('dialog',{name:'Character management',exact:true});
+        await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
+        await dialog.locator('input[type=file]').setInputFiles({name:'new.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aUZwAAAAASUVORK5CYII=','base64')});
+        await page.waitForFunction(()=>document.querySelector('.folio-people-photo img')?.getAttribute('src')?.includes('folio='));
+        await page.waitForFunction(()=>document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.getAttribute('src')?.includes('folio='));
+        const updated=await card.locator('img.folio-portrait').getAttribute('src');
+        assert.notEqual(updated,old);
+        const newVersion=await dialog.locator('.folio-people-photo img').evaluate(img=>new URL(img.src).searchParams.get('folio'));
+        assert.equal(new URL(updated,'http://folio.test').searchParams.get('folio'),newVersion);
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        await card.locator('.folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
+        assert.equal(await dialog.locator('.folio-people-photo img').evaluate(img=>new URL(img.src).searchParams.get('folio')),newVersion);
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/characters/edit-avatar').length,1);
+    }finally{await f.close();}
+});
+test('image manager updates the shelf directly from the confirmed representative even without a change event',async()=>{
+    const f=await fixture({width:493,count:3});
+    try{
+        const {page}=f;
+        await installMultiAvatar(page);
+        await page.waitForFunction(()=>document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.getAttribute('src')?.endsWith('/a.png'));
+        await page.evaluate(()=>{
+            window.MultiAvatar.setListImage=async(key,file)=>{host.avatarLibraries[key].list=file;};
+        });
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const dialog=page.getByRole('dialog',{name:'Character management',exact:true});
+        await dialog.locator('.folio-avatar-open').click();
+        const library=page.getByRole('dialog',{name:'Additional images',exact:true});
+        await library.getByRole('button',{name:'Set representative image: Additional images 2',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('.folio-people-photo img')?.getAttribute('src')?.endsWith('/b.png')&&document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.getAttribute('src')?.endsWith('/b.png'));
+        assert.equal(await library.locator('.folio-avatar-select[aria-pressed="true"]').getAttribute('aria-label'),'Set representative image: Additional images 2');
     }finally{await f.close();}
 });

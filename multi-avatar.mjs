@@ -91,6 +91,17 @@ export function listAvatarImage(kind,id,live=()=>true){
     drain();
     return entry.promise;
 }
+// Reuse the authoritative image manager snapshot for the shelf. An older
+// in-flight lookup cannot overwrite a subsequently refreshed portrait.
+export function rememberAvatarLibrary(kind,id,state){
+    const target=multiAvatarTarget(kind,id);
+    updateApi(target?.api??null);
+    if(!target)return;
+    const replacement=state.list?representativeImage(state):null;
+    cache.delete(target.key);
+    cache.set(target.key,{...target,done:true,live:[],promise:Promise.resolve(replacement)});
+    trimCache();
+}
 export function invalidateAvatarImages(...keys){
     for(const key of keys)if(typeof key==='string'&&key)cache.delete(key);
 }

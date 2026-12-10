@@ -390,7 +390,7 @@ export function installPeopleSettings(container){
     common.insertBefore(translation,common.querySelector('.folio-settings-actions'));
     sync();
 }
-export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,corner='round',debug=()=>{}}){
+export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='',fontScale=100,corner='round',debug=()=>{}}){
     if(bulkJob?.kind===kind&&bulkJob.ids.has(id)){bulkNotice(pt('bulkBusy'),'warning');return false;}
     if(current&&!current.close(false))return false;
     const overlay=el('dialog','folio-people-overlay folio-people-management');overlay.dataset.cornerStyle=corner;overlay.style.fontSize=Math.round(fontScale*1.1)+'%';
@@ -418,9 +418,9 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     let explicitTranslationMode=false,translationJob=null,progressToast=null,resultToast=null,translationPartial=false,translationUnsaved=false,persistedTranslationFile=null,cancellableRun=false;
     const translationFailures=new Map(),tokenCache=new Map();let tokenStats=null,tokenRevision=0,tokenPartial={},tokenSignature='';
     const tokenSummary=kind==='char'?el('div','folio-people-token-summary'):null;
-    let avatarTarget=null,avatarState=null,avatarButton=null,avatarContent=null,avatarRevision=0,avatarInvalidated=false,avatarPending=false,avatarLoadError=false,originalBust='';
+    let avatarTarget=null,avatarState=null,avatarButton=null,avatarContent=null,avatarRevision=0,avatarInvalidated=false,avatarPending=false,avatarLoadError=false,originalBust=portraitVersion,avatarReadTask=null;
     const nativeOriginal=()=>kind==='char'?'/characters/'+encodeURIComponent(id):core.personaPortrait(id);
-    const bustOriginal=url=>url+originalBust;
+    const bustOriginal=url=>originalBust?url+(url.includes('?')?'&':'?')+'folio='+encodeURIComponent(originalBust):url;
     function displayAvatarLibrary(){
         if(closed||!avatarButton)return;
         avatarButton.disabled=avatarInvalidated||busy;
@@ -434,21 +434,29 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     }
     async function syncAvatarLibrary(){
         if(closed||avatarInvalidated||!avatarTarget)return false;
+        // A user can open the image manager while the header count is loading.
+        // Both surfaces use the same in-flight read.
+        if(avatarReadTask?.revision===avatarRevision)return avatarReadTask.promise;
         const target=multiAvatarTarget(kind,id),revision=++avatarRevision;
         avatarPending=false;
         if(!target||target.api!==avatarTarget.api||target.key!==avatarTarget.key){
             avatarLoadError=true;avatarState=null;displayAvatarLibrary();return false;
         }
-        try{
-            const state=await readAvatarLibrary(target);
-            if(closed||avatarInvalidated||revision!==avatarRevision)return false;
-            avatarState=state;avatarLoadError=false;displayAvatarLibrary();return true;
-        }catch(error){
-            if(closed||revision!==avatarRevision)return false;
-            avatarLoadError=true;
-            debug('people.avatar.load.failed',{kind},'warning');
-            displayAvatarLibrary();return false;
-        }
+        const task=(async()=>{
+            try{
+                const state=await readAvatarLibrary(target);
+                if(closed||avatarInvalidated||revision!==avatarRevision)return false;
+                avatarState=state;avatarLoadError=false;displayAvatarLibrary();refresh({avatarLibrary:state});return true;
+            }catch(error){
+                if(closed||revision!==avatarRevision)return false;
+                avatarLoadError=true;
+                debug('people.avatar.load.failed',{kind},'warning');
+                displayAvatarLibrary();return false;
+            }
+        })();
+        avatarReadTask={revision,promise:task};
+        try{return await task;}
+        finally{if(avatarReadTask?.promise===task)avatarReadTask=null;}
     }
     function handleAvatarChanged(payload){
         if(!avatarTarget||closed)return;
@@ -473,8 +481,9 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             try{await action(target.api,target.key);}
             catch{throw new Error('error.avatarOperation');}
             if(closed||avatarInvalidated)return;
+            // Never reuse a read started before an actual mutation.
+            avatarRevision++;
             if(!await syncAvatarLibrary())throw new Error('avatarLoadFailed');
-            refresh();
         },{direct:true});
         if(!ok&&!closed&&!avatarInvalidated)void syncAvatarLibrary();
     }
@@ -529,7 +538,9 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     function openAvatarLibrary(){
         void openSub(pt('avatarImages'),async content=>{
             avatarContent=content;paintAvatarLibrary(content);
-            await syncAvatarLibrary();
+            // The same management window already owns the image snapshot.
+            // Change events invalidate it; errors retain an explicit retry.
+            if(!avatarState||avatarLoadError||avatarPending)await syncAvatarLibrary();
         },{restore:()=>{avatarContent=null;}});
     }
     const sheet=()=>pt(kind==='char'?'characterSheet':'personaSheet');
@@ -1128,7 +1139,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         const top=el('div','folio-people-top'),photoWrap=el('div','folio-people-photo'),file=el('input');
         file.type='file';file.accept='image/*';file.hidden=true;
         portrait=el('img');portrait.alt='';portrait.decoding='async';
-        portrait.src=nativeOriginal();photoWrap.append(portrait,file);
+        portrait.src=bustOriginal(nativeOriginal());photoWrap.append(portrait,file);
         const previewName=kind==='char'?c().characters?.find(ch=>ch.avatar===id)?.name:c().powerUserSettings?.personas?.[id];
         const previewIdentity=el('div','folio-people-identity');previewIdentity.append(el('strong','',String(previewName??'')));
         top.append(photoWrap,previewIdentity);body.append(top);
@@ -1148,9 +1159,12 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         file.addEventListener('change',async()=>{
             const selected=file.files?.[0];
             if(selected&&await run(()=>core.replaceAvatar(kind,id,selected))){
-                originalBust='?folio='+Date.now();
-                portrait.src=bustOriginal(nativeOriginal());refresh();
-                if(avatarTarget)void syncAvatarLibrary();
+                originalBust=String(Date.now());
+                // Replacing the base image does not change a separately
+                // chosen representative. Both surfaces use the new base URL.
+                portrait.src=avatarState?.list?representativeImage(avatarState):bustOriginal(nativeOriginal());
+                refresh({portraitVersion:originalBust});
+                if(avatarContent?.isConnected)paintAvatarLibrary(avatarContent);
             }
             file.value='';
         });
