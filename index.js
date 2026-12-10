@@ -2786,14 +2786,16 @@ async function sanitizeChatFilename(filename, ctx = context()) {
     return fileId;
 }
 
-async function validateExactChatFilename(fileId, ctx = context()) {
-    const filename = fileId + '.jsonl';
-    // Normal ST filenames require no additional request. Imported names can
-    // contain characters which the server sanitizes to a different file.
-    const mayChange = /[\/\\?<>:*|"\u0000-\u001f\u0080-\u009f]/.test(filename)
+function chatFilenameMayChange(filename) {
+    return /[\/\\?<>:*|"\u0000-\u001f\u0080-\u009f]/.test(filename)
         || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(filename)
         || new TextEncoder().encode(filename).length > 255;
-    if (mayChange && await sanitizeChatFilename(filename, ctx) !== fileId) {
+}
+
+async function validateExactChatFilename(fileId, ctx = context()) {
+    const filename = fileId + '.jsonl';
+    // Imported names may resolve to another file through ST's sanitizer.
+    if (chatFilenameMayChange(filename) && await sanitizeChatFilename(filename, ctx) !== fileId) {
         throw new Error('Chat filename cannot be addressed exactly by SillyTavern.');
     }
 }
@@ -2903,6 +2905,44 @@ function isChatOperationBodyCurrent(body, avatar, operationRevision) {
     );
 }
 
+function isActiveChatTarget(avatar, fileId, ctx = context()) {
+    return !ctx.groupId && getAvatarKey(ctx.characters?.[ctx.characterId]) === avatar
+        && ctx.getCurrentChatId?.() === fileId;
+}
+
+// Use the same ST endpoint for an inactive target. The native helper would
+// otherwise reload the unrelated current chat before emitting CHAT_RENAMED.
+async function renameInactiveChat(character, oldId, newId, ctx) {
+    let response;
+    try {
+        response = await fetch('/api/chats/rename', {
+            method: 'POST',
+            headers: ctx.getRequestHeaders(),
+            body: JSON.stringify({ is_group: false, avatar_url: getAvatarKey(character),
+                original_file: oldId + '.jsonl', renamed_file: newId + '.jsonl' }),
+        });
+    } catch (error) {
+        // A lost reply may follow a committed write. Check once, never retry.
+        const chats = await fetchCharacterChats(character);
+        if (chats.some(item => item.fileId === oldId) || !chats.some(item => item.fileId === newId)) throw error;
+        return { newId, chats };
+    }
+    if (!response.ok) throw new Error('Native rename request failed.');
+    let data;
+    try { data = await response.json(); } catch { /* Verify ambiguous success once. */ }
+    if (data?.error || data?.ok === false) throw new Error('Native rename request failed.');
+    const serverId = typeof data?.sanitizedFileName === 'string' && data.sanitizedFileName.trim()
+        ? data.sanitizedFileName : null;
+    if ((serverId && serverId !== oldId) || (data?.ok === true && !serverId)) {
+        return { newId: serverId ?? newId, chats: null };
+    }
+    const chats = await fetchCharacterChats(character);
+    if (chats.some(item => item.fileId === oldId) || !chats.some(item => item.fileId === newId)) {
+        throw new Error('Native rename was not confirmed.');
+    }
+    return { newId, chats };
+}
+
 async function requestRenameChat(character, chat, trigger) {
     if (renamingChat || deletingChat || openingChat || cleaningFolioData || !folioRuntimeActive) return;
     const operationRevision = runtimeRevision;
@@ -2923,19 +2963,19 @@ async function requestRenameChat(character, chat, trigger) {
             await showChatRenameNotice(tr('rename.empty'));
             return;
         }
-        const ctx = context();
+        let ctx = context();
         await validateExactChatFilename(chat.fileId, ctx);
-        let actualName = await sanitizeChatFilename(newName + '.jsonl', ctx);
+        let actualName = chatFilenameMayChange(newName + '.jsonl')
+            ? await sanitizeChatFilename(newName + '.jsonl', ctx) : newName;
         // The native helper trims its argument before appending the suffix.
-        // Revalidate only if removing invalid characters exposed whitespace.
         if (actualName !== actualName.trim()) actualName = await sanitizeChatFilename(actualName.trim() + '.jsonl', ctx);
+        ctx = context();
         if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
         if (collator.compare(actualName, chat.fileId) === 0) return;
 
-        // Recheck only this character before a destructive action. Never
-        // infer the renamed file from unrelated additions to the list.
-        const before = await fetchCharacterChats(character);
-        if (!isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) return;
+        // Use the visible exact IDs. The ST mutation endpoint also rejects
+        // a missing source or an existing destination on disk.
+        const before = activeChatState.chats;
         if (!before.some(item => item.fileId === chat.fileId)) throw new Error('Original chat is no longer available.');
         if (before.some(item => item.fileId !== chat.fileId && collator.compare(item.fileId, actualName) === 0)) {
             await showChatRenameNotice(tr('rename.duplicate'));
@@ -2943,43 +2983,73 @@ async function requestRenameChat(character, chat, trigger) {
         }
         const characterId = ctx.characters.findIndex(item => getAvatarKey(item) === avatar);
         if (characterId < 0) throw new Error('Character not found.');
-        const wasCharacterDefault = ctx.characters[characterId]?.chat === chat.fileId;
         const previousSettings = ctx.extensionSettings?.[MODULE_NAME];
+        const eventType = (ctx.eventTypes || ctx.event_types || {}).CHAT_RENAMED;
+        const fast = !isActiveChatTarget(avatar, chat.fileId, ctx) && !!eventType
+            && typeof ctx.eventSource?.emit === 'function' && typeof ctx.reloadCurrentChat === 'function';
         const mutation = { kind: 'rename', avatar, fileId: chat.fileId, newId: actualName, confirmed: false };
         ownChatMutation = mutation;
-        await renameGroupOrCharacterChat({
-            characterId: String(characterId),
-            oldFileName: chat.fileId,
-            newFileName: actualName,
-            loader: true,
-        });
-        let refreshed;
-        try {
-            refreshed = await fetchCharacterChats(character);
-        } catch (error) {
-            // CHAT_RENAMED is emitted by ST only after a successful native
-            // rename. If the follow-up read fails, preserve the proven pin
-            // migration without guessing from other filenames.
-            if (!mutation.confirmed) throw error;
-            refreshed = before.map(item => item.fileId === chat.fileId ? { fileId: actualName, title: actualName } : item);
-            typeof slothDebug !== "undefined" && slothDebug.record('chat.rename.refresh.failed', null, 'warning');
-            console.warn('[Folio] Renamed chat; could not refresh the filenames:', error);
-        }
-        if (refreshed.some(item => item.fileId === chat.fileId) || !refreshed.some(item => item.fileId === actualName)) {
-            throw new Error('Native rename was not confirmed.');
+        let refreshed = null;
+        if (fast) {
+            const result = await renameInactiveChat(character, chat.fileId, actualName, ctx);
+            actualName = result.newId;
+            mutation.newId = actualName;
+            mutation.confirmed = true;
+            refreshed = result.chats;
+        } else {
+            // Keep the native save/reload lifecycle for the actual open chat.
+            await renameGroupOrCharacterChat({
+                characterId: String(characterId),
+                oldFileName: chat.fileId,
+                newFileName: actualName,
+                loader: true,
+            });
+            // Native success is already confirmed by CHAT_RENAMED.
+            if (!mutation.confirmed) {
+                refreshed = await fetchCharacterChats(character);
+                if (refreshed.some(item => item.fileId === chat.fileId) || !refreshed.some(item => item.fileId === actualName)) {
+                    throw new Error('Native rename was not confirmed.');
+                }
+            }
         }
         if (canUpdateChatMetadata(ctx, previousSettings, metadataRevision)) {
             migratePinnedChatId(avatar, chat.fileId, actualName);
         }
-        // The native helper updates the active character itself, but not an
-        // inactive character's last-chat pointer. Resolve the index anew.
+        // Only save a last-chat pointer if it still refers to the old ID.
         const latestCtx = context();
         const latestId = latestCtx.characters.findIndex(item => getAvatarKey(item) === avatar);
-        if (wasCharacterDefault && latestId >= 0 && latestCtx.characters[latestId]?.chat === chat.fileId) {
-            await updateRemoteChatName(String(latestId), actualName);
+        const becameActive = fast && isActiveChatTarget(avatar, chat.fileId, latestCtx);
+        try {
+            if (latestId >= 0 && latestCtx.characters[latestId]?.chat === chat.fileId) {
+                await updateRemoteChatName(String(latestId), actualName);
+            }
+            // Native selection may change while the request is in flight.
+            if (becameActive && isActiveChatTarget(avatar, actualName, context())) {
+                const selectedChat = document.getElementById('selected_chat_pole');
+                if (selectedChat) selectedChat.value = actualName;
+                await context().reloadCurrentChat();
+            }
+        } catch (error) {
+            slothDebug.record('chat.rename.pointer.failed', null, 'warning');
+            console.warn('[Folio] Renamed chat; could not synchronize last-chat pointer:', error);
         }
         if (isChatOperationBodyCurrent(operationBody, avatar, operationRevision)) {
-            refreshVisibleChatRows(activeChatState, refreshed);
+            const state = activeChatState;
+            const next = refreshed ?? state.chats.map(item => item.fileId === chat.fileId
+                ? { ...item, fileId: actualName, title: actualName } : item);
+            refreshVisibleChatRows(state, next);
+        }
+        if (fast) {
+            // Other extensions receive the native event, after confirmed data.
+            try {
+                await ctx.eventSource.emit(eventType, {
+                    avatarId: avatar, groupId: undefined,
+                    oldFileName: chat.fileId + '.jsonl', newFileName: actualName + '.jsonl',
+                });
+            } catch (error) {
+                slothDebug.record('chat.rename.event.failed', null, 'warning');
+                console.warn('[Folio] Native rename event listener failed:', error);
+            }
         }
     } catch (error) {
         typeof slothDebug !== "undefined" && slothDebug.record('chat.rename.failed', null, 'error');

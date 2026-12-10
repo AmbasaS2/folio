@@ -69,7 +69,7 @@ const words={
  'inPrompt':['기본 프롬프트','Default prompt'],'topAN':['작가 노트 위','Top of author note'],
  'bottomAN':['작가 노트 아래','Bottom of author note'],'atDepth':['지정한 깊이','At depth'],'notInPrompt':['삽입 안 함','Do not insert'],
  'system':['시스템','System'],'user':['사용자','User'],'assistant':['어시스턴트','Assistant'],
- 'bulkTranslation':['일괄 번역','Bulk translation'],'bulkCharacters':['캐릭터 일괄 번역','Translate characters in bulk'],'bulkPersonas':['페르소나 일괄 번역','Translate personas in bulk'],
+ 'bulkTranslation':['일괄 번역','Bulk translation'],'bulkCharacters':['캐릭터','Characters'],'bulkPersonas':['페르소나','Personas'],
  'bulkHelp':['캐릭터 또는 페르소나를 여러 개 선택해 미번역 항목만 번역하거나 전체 재번역할 수 있습니다. 원문에 미반영된 번역문은 보호합니다.','Select multiple characters or personas to translate missing fields or retranslate all. Unapplied translation edits are preserved.'],
  'bulkChooseChar':['번역할 캐릭터 선택 (복수 선택 가능)','Choose characters to translate (multiple selection)'],'bulkChoosePersona':['번역할 페르소나 선택 (복수 선택 가능)','Choose personas to translate (multiple selection)'],
  'bulkSelectAll':['모두 선택','Select all'],'bulkDeselect':['선택 해제','Deselect all'],'bulkSelected':['{0}개 선택됨','{0} selected'],'bulkNone':['선택한 항목 없음','Nothing selected'],

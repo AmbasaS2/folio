@@ -80,7 +80,7 @@ async function fixture({
     });
     await page.goto(base);
     await page.evaluate(({ count, settings, defer, settingsHtml, files }) => {
-        const stats = { requests: [], saves: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], remoteRenames: [], observers: [], notices: [] };
+        const stats = { requests: [], saves: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], fastRenames: [], renameEvents: [], reloads: 0, remoteRenames: [], observers: [], notices: [] };
         const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED','CHARACTER_EDITED','PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED','multi_avatar_changed'];
         const bindings = new Map(eventNames.map(name => [name, new Set()]));
         const characters = Array.from({ length: count }, (_, i) => ({
@@ -110,6 +110,7 @@ async function fixture({
             Popup: { show: { input: async () => host.nextName, confirm: async () => host.confirm, text: async (...args) => stats.notices.push(args) } },
             POPUP_RESULT: { AFFIRMATIVE: 1 },
             getCurrentChatId: () => chatId,
+            reloadCurrentChat: async () => { stats.reloads++; },
             selectCharacterById: async id => {
                 stats.selections.push(id);
                 if (window.host.beforeSelection) await window.host.beforeSelection;
@@ -131,7 +132,7 @@ async function fixture({
             failTranslation:false,
             transformTranslation:(text,lang)=>text.replace(/Original description|Hello|Bob original|Edited translation/g,word=>lang==='ko'?('KO '+word):('EN '+word)).replace('KO Original description','KO 원래 설명'),
             setChatId(id) { chatId = id; },
-            emit(name, ...args) { for (const fn of [...bindings.get(name) || []]) fn(...args); },
+            emit(name, ...args) { if(name==='CHAT_RENAMED')stats.renameEvents.push(args[0]);for (const fn of [...bindings.get(name) || []]) fn(...args); },
             listenerCount() { return [...bindings.values()].reduce((n, group) => n + group.size, 0); },
             activeObservers() { return stats.observers.filter(record => record.active).map(record => record.kind); },
             ids(avatar) {
@@ -165,7 +166,9 @@ async function fixture({
                 if (this.failRename) return;
                 const avatar = characters[Number(options.characterId)].avatar;
                 this.files[avatar] = this.ids(avatar).map(id => id === options.oldFileName ? options.newFileName : id);
-                this.emit('CHAT_RENAMED', {avatarId: avatar, oldFileName: options.oldFileName + '.jsonl', newFileName: options.newFileName + '.jsonl'});
+                if(ctx.characterId===Number(options.characterId)&&chatId===options.oldFileName){characters[Number(options.characterId)].chat=options.newFileName;chatId=options.newFileName;}
+                if(chatId)stats.reloads++;
+                if(!this.suppressRenameEvent)this.emit('CHAT_RENAMED', {avatarId: avatar, oldFileName: options.oldFileName + '.jsonl', newFileName: options.newFileName + '.jsonl'});
             },
             updateRemoteChatName(id, name) {
                 stats.remoteRenames.push([id, name]);
@@ -218,6 +221,14 @@ async function fixture({
                 return Promise.resolve({ok:true,json:async()=>({settings:JSON.stringify({extension_settings:host.persisted,power_user:host.persistedPower,tag_map:ctx.tagMap})})});
             }
             const json = value => Promise.resolve({ok:true,json:async()=>structuredClone(value)});
+            if(path==='/api/chats/rename'){
+                stats.fastRenames.push(body);
+                const oldId=host.sanitize(body.original_file).slice(0,-6),newId=host.sanitize(body.renamed_file).slice(0,-6);
+                const ids=host.ids(body.avatar_url);
+                if(host.failRename||!ids.includes(oldId)||ids.includes(newId))return Promise.resolve({ok:false,status:400,json:async()=>({error:true})});
+                host.files[body.avatar_url]=ids.map(id=>id===oldId?newId:id);
+                return json({ok:true,sanitizedFileName:newId});
+            }
             if(path==='/api/characters/get')return json(host.peopleCards[body.avatar_url]);
             if(path==='/api/characters/merge-attributes'){
                 if(host.failPeopleSave)return Promise.resolve({ok:false,status:500});
@@ -1060,8 +1071,11 @@ test('rename verifies success, preserves pin on failure, and uses sanitized targ
         assert.deepEqual(await f.page.evaluate(()=>host.ids('char1.png')),['new','other']);
         assert.deepEqual(await f.page.evaluate(()=>host.stats.remoteRenames),[['1','new']]);
         assert.equal(await f.page.locator('.folio-chat-row.is-pinned .folio-chat-title').textContent(),'new');
-        assert.deepEqual(await f.page.evaluate(()=>host.stats.renames.map(x=>x.newFileName)),['new','new']);
-        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,5);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.fastRenames.map(x=>x.renamed_file)),['new.jsonl','new.jsonl']);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.renames),[]);
+        assert.equal(await f.page.evaluate(()=>host.stats.reloads),0);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.renameEvents.map(x=>[x.avatarId,x.oldFileName,x.newFileName])),[['char1.png','char1 Chat 1.jsonl','new.jsonl']]);
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,1);
     }finally{await f.close();}
 });
 
@@ -1078,6 +1092,7 @@ test('blank and duplicate sanitized rename never call native mutation',async()=>
             await f.page.waitForFunction(()=>!document.querySelector('.folio-chat-rename[aria-busy]'));
         }
         assert.deepEqual(await f.page.evaluate(()=>host.stats.renames),[]);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.fastRenames),[]);
         assert.deepEqual(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.pinnedChatsByAvatar['char1.png']),['old']);
     }finally{await f.close();}
 });
@@ -1093,7 +1108,7 @@ test('unsafe imported filename cannot open, rename or delete a different sanitiz
         await f.page.waitForFunction(()=>host.stats.notices.length===1);
         await row.hover();await row.locator('.folio-chat-delete').click();
         await f.page.waitForFunction(()=>host.stats.notices.length===2);
-        assert.deepEqual(await f.page.evaluate(()=>({deletes:host.stats.deletes,renames:host.stats.renames})),{deletes:[],renames:[]});
+        assert.deepEqual(await f.page.evaluate(()=>({deletes:host.stats.deletes,renames:host.stats.renames,fast:host.stats.fastRenames})),{deletes:[],renames:[],fast:[]});
         await row.locator('.folio-chat-row').click();
         await f.page.waitForSelector('.folio-state.is-error');
         assert.deepEqual(await f.page.evaluate(()=>({opened:host.stats.opened,selections:host.stats.selections})),{opened:[],selections:[]});
@@ -2918,5 +2933,61 @@ test('bulk settings buttons use native theme and keep the two icons horizontally
             assert.equal(b.direction,'row');assert.equal(b.background,'rgb(31, 42, 53)');assert.equal(b.border,'rgb(12, 23, 34)');
         }
         assert.match(data[0].icon,/fa-chess-knight/);assert.match(data[1].icon,/fa-chess-rook/);
+    }finally{await f.close();}
+});
+
+test('ordinary inactive rename uses only the native mutation, never reloads or refetches chats, and keeps native event',async()=>{
+    const f=await fixture({files:{'char1.png':['old','other']},settings:{pinnedChatsByAvatar:{'char1.png':['old']}}});
+    try{
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        await f.page.evaluate(()=>host.nextName='Renamed');
+        const row=f.page.locator('.folio-chat-item').filter({has:f.page.locator('.folio-chat-title[title="old"]')});
+        await row.hover();await row.locator('.folio-chat-rename').click();
+        await f.page.waitForFunction(()=>document.querySelector('.folio-chat-title[title="Renamed"]'));
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.fastRenames),[{is_group:false,avatar_url:'char1.png',original_file:'old.jsonl',renamed_file:'Renamed.jsonl'}]);
+        assert.deepEqual((await f.requests()).filter(r=>['/api/characters/chats','/api/files/sanitize-filename','/api/chats/rename'].includes(r.path)).map(r=>r.path),['/api/characters/chats','/api/chats/rename']);
+        assert.equal(await f.page.evaluate(()=>host.stats.reloads),0);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.renames),[]);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.remoteRenames),[]);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.renameEvents.map(x=>[x.avatarId,x.oldFileName,x.newFileName])),[['char1.png','old.jsonl','Renamed.jsonl']]);
+        assert.equal(await f.page.locator('.folio-chat-row.is-pinned .folio-chat-title').textContent(),'Renamed');
+    }finally{await f.close();}
+});
+
+test('open chat rename retains native lifecycle and only rereads if success event is missing',async()=>{
+    const f=await fixture({files:{'char1.png':['old','other']},settings:{pinnedChatsByAvatar:{'char1.png':['old']}}});
+    try{
+        await f.page.evaluate(()=>{host.ctx.characterId=1;host.ctx.characters[1].chat='old';host.setChatId('old');});
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        for(const [from,to,omit] of [['old','renamed',false],['renamed','again',true]]){
+            await f.page.evaluate(({to,omit})=>{host.nextName=to;host.suppressRenameEvent=omit;},{to,omit});
+            const row=f.page.locator('.folio-chat-item').filter({has:f.page.locator('.folio-chat-title[title="'+from+'"]')});
+            await row.hover();await row.locator('.folio-chat-rename').click();
+            await f.page.waitForFunction(to=>Array.from(document.querySelectorAll('.folio-chat-title')).some(x=>x.title===to),to);
+            assert.equal(await f.page.locator('.folio-chat-row.is-pinned .folio-chat-title').textContent(),to);
+            assert.equal(await f.page.evaluate(()=>host.ctx.getCurrentChatId()),to);
+        }
+        assert.equal(await f.page.evaluate(()=>host.stats.reloads),2);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.fastRenames),[]);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.remoteRenames),[]);
+        assert.equal((await f.requests()).filter(x=>x.path==='/api/characters/chats').length,2);
+    }finally{await f.close();}
+});
+
+test('cached rename list never overrides a destination that appeared on server later',async()=>{
+    const f=await fixture({files:{'char1.png':['old','other']},settings:{pinnedChatsByAvatar:{'char1.png':['old']}}});
+    try{
+        await f.select('char1.png');
+        await f.page.waitForSelector('.folio-chat-row');
+        await f.page.evaluate(()=>{host.ids('char1.png').push('collision');host.nextName='collision';});
+        const row=f.page.locator('.folio-chat-item').filter({has:f.page.locator('.folio-chat-title[title="old"]')});
+        await row.hover();await row.locator('.folio-chat-rename').click();
+        await f.page.waitForFunction(()=>host.stats.notices.length===1);
+        assert.deepEqual(await f.page.evaluate(()=>host.ids('char1.png')),['old','other','collision']);
+        assert.equal(await row.locator('.is-pinned').count(),1);
+        assert.deepEqual(await f.page.evaluate(()=>host.stats.renameEvents),[]);
+        assert.equal(await f.page.evaluate(()=>host.stats.reloads),0);
     }finally{await f.close();}
 });
