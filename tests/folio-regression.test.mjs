@@ -65,6 +65,7 @@ async function fixture({
             [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
             [modulePath.replace('index.js','multi-avatar.mjs')]: ['text/javascript', multiAvatar],
             '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){}'],
+            '/scripts/tokenizers.js': ['text/javascript', 'export async function getTokenCountAsync(value){return String(value).length;}'],
             '/scripts/world-info.js': ['text/javascript', 'export const world_names = ["World A","World B"];'],
             '/scripts/popup.js': ['text/javascript', 'export function fixToastrForDialogs(){const t=document.getElementById("toast-container");if(t)(Array.from(document.querySelectorAll("dialog[open]:not([closing])")).at(-1)??document.body).append(t);}'],
         };
@@ -128,7 +129,7 @@ async function fixture({
             translationFiles:{},
             failPeopleSave:false,
             failTranslation:false,
-            transformTranslation:(text,lang)=>text.replace(/Original description|Hello|Bob original|Edited translation/g,word=>lang==='ko'?('KO '+word):('EN '+word)),
+            transformTranslation:(text,lang)=>text.replace(/Original description|Hello|Bob original|Edited translation/g,word=>lang==='ko'?('KO '+word):('EN '+word)).replace('KO Original description','KO 원래 설명'),
             setChatId(id) { chatId = id; },
             emit(name, ...args) { for (const fn of [...bindings.get(name) || []]) fn(...args); },
             listenerCount() { return [...bindings.values()].reduce((n, group) => n + group.size, 0); },
@@ -2200,9 +2201,9 @@ test('people management compact portrait header, single translation toggle, icon
         await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
         const geometry=await dialog.evaluate(d=>{
             const panel=d.querySelector('.folio-people-panel').getBoundingClientRect(),photo=d.querySelector('.folio-people-photo img').getBoundingClientRect(),name=d.querySelector('.folio-people-name-display').getBoundingClientRect(),mode=d.querySelector('.folio-people-mode-button').getBoundingClientRect();
-            return {width:panel.width,photoWidth:photo.width,photoBottom:photo.bottom,nameTop:name.top,modeWidth:mode.width};
+            return {width:panel.width,height:panel.height,photoWidth:photo.width,photoHeight:photo.height,photoBottom:photo.bottom,nameTop:name.top,modeWidth:mode.width,viewport:innerHeight};
         });
-        assert.ok(geometry.width<=448&&geometry.photoWidth>=geometry.width*.75&&geometry.nameTop>=geometry.photoBottom&&geometry.modeWidth<110,JSON.stringify(geometry));
+        assert.ok(geometry.width<=448&&geometry.height<=720&&geometry.height<=geometry.viewport*.85&&geometry.photoWidth<=144&&geometry.photoHeight<=216&&geometry.nameTop>=geometry.photoBottom&&geometry.modeWidth<110,JSON.stringify(geometry));
         assert.equal(await dialog.evaluate(d=>d.style.fontSize),'110%');
         assert.equal(await dialog.locator('.folio-people-name').isVisible(),false);
         await dialog.locator('.folio-people-name-display').click();
@@ -2784,5 +2785,73 @@ test('bulk cancel aborts the current AI request, keeps completed people, and nev
         assert.deepEqual(await page.evaluate(()=>Object.values(host.translationFiles).map(v=>v.id)),['persona-a.png']);
         assert.equal(await personaButton.isEnabled(),true);
         assert.equal(await section.locator('[data-folio-bulk-kind="char"]').isEnabled(),true);
+    }finally{await f.close();}
+});
+
+test('management windows stay compact, character totals are distinct, and persona tokens only appear on the field',async()=>{
+    const f=await fixture({width:393,count:2});
+    try{
+        const {page}=f;
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const dialog=page.locator('dialog.folio-people-management');
+        await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
+        await page.waitForFunction(()=>document.querySelectorAll('.folio-people-token-summary .folio-people-token-item').length===2);
+        assert.deepEqual(await dialog.locator('.folio-people-token-item>span').allTextContents(),['Character sheet (excluding greetings)','Including first message']);
+        assert.ok((await dialog.locator('.folio-people-field-tokens').first().innerText()).endsWith('t'));
+        const dimensions=await dialog.evaluate(d=>{
+            const panel=d.querySelector('.folio-people-panel'),body=d.querySelector('.folio-people-body'),image=d.querySelector('.folio-people-photo img');
+            return {height:panel.clientHeight,viewport:innerHeight,photo:image.clientHeight,scroll:body.scrollHeight>body.clientHeight};
+        });
+        assert.ok(dimensions.height<=720&&dimensions.height<=dimensions.viewport*.85&&dimensions.photo<=216&&dimensions.scroll,JSON.stringify(dimensions));
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        await dialog.getByRole('textbox',{name:'Persona description',exact:true}).waitFor();
+        await page.waitForFunction(()=>document.querySelector('.folio-people-field-tokens')?.textContent.endsWith('t'));
+        assert.equal(await dialog.locator('.folio-people-token-summary').count(),0);
+        assert.equal(await dialog.locator('.folio-people-field-tokens').count(),1);
+        const persona=await dialog.evaluate(d=>({height:d.querySelector('.folio-people-panel').clientHeight,photo:d.querySelector('.folio-people-photo img').clientHeight}));
+        assert.equal(persona.height,dimensions.height);assert.equal(persona.photo,dimensions.photo);
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        const section=page.locator('[data-folio-people-settings]');
+        await section.locator(':scope > summary').click();
+        const buttons=section.locator('[data-folio-bulk-kind]');
+        assert.equal(await buttons.count(),2);
+        assert.deepEqual(await buttons.evaluateAll(nodes=>nodes.map(n=>n.className)),['menu_button','menu_button']);
+        await buttons.first().click();
+        const picker=page.locator('.folio-people-bulk-dialog');
+        assert.equal(await picker.locator('button:not(.menu_button)').count(),0);
+    }finally{await f.close();}
+});
+
+test('translation file writes reject a changed disk record, retain previous fields, and verify the saved content',async()=>{
+    const f=await fixture({count:2});
+    try{
+        const result=await f.page.evaluate(async path=>{
+            const core=await import(path);
+            const id='persona-b.png',kind='persona',file=core.translationPath(kind,id);
+            const field=text=>({source:'Bob original',text,baseline:text,sourceLanguage:'en',targetLanguage:'ko',pending:false});
+            const empty=await core.loadTranslations(kind,id);
+            const saved=await core.writeTranslations({...empty,fields:{description:field('first')}},empty);
+            const second=await core.writeTranslations({...saved,fields:{description:field('second')}},saved);
+            const uploads=()=>host.stats.requests.filter(r=>r.path==='/api/files/upload').length;
+            const before=uploads();
+            let conflict='';
+            try{await core.writeTranslations({...saved,fields:{description:field('stale')}},saved);}catch(e){conflict=e.message;}
+            const after=uploads(),kept=host.translationFiles[file].fields.description.text;
+            const originalFetch=window.fetch;
+            window.fetch=async (path,options)=>{
+                if(path==='/api/files/upload')return {ok:true,json:async()=>({path:file})};
+                return originalFetch(path,options);
+            };
+            let verify='';
+            try{await core.writeTranslations({...second,fields:{description:field('not actually saved')}},second);}catch(e){verify=e.message;}
+            window.fetch=originalFetch;
+            return {file,conflict,before,after,kept,previous:second.previous.description.text,verify};
+        },modulePath.replace('index.js','people-core.mjs'));
+        assert.match(result.file,/^\/user\/files\/folio-people-[0-9a-f]{16}\.json$/);
+        assert.equal(result.conflict,'error.conflict');assert.equal(result.before,result.after);
+        assert.equal(result.kept,'second');assert.equal(result.previous,'first');assert.equal(result.verify,'error.verify');
     }finally{await f.close();}
 });

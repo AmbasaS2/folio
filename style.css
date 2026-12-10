@@ -2245,10 +2245,14 @@ dialog.folio-people-overlay::backdrop{background:rgba(0,0,0,.45)}
 #character-folio-root .folio-mode-button:focus-visible{
     background:transparent!important;text-decoration:none!important;transform:scale(1.07);
 }
-dialog.folio-people-overlay .folio-people-photo{
-    width:min(92%,370px);flex:0 0 auto;max-width:100%;
+/* Main management dialogs keep a bounded height; content scrolls inside. */
+dialog.folio-people-management>.folio-people-panel{
+    height:min(720px,84dvh);max-height:100%;
 }
-dialog.folio-people-overlay .folio-people-photo img{
+dialog.folio-people-management .folio-people-photo{
+    width:min(45%,144px,18dvh);flex:0 0 auto;max-width:100%;
+}
+dialog.folio-people-management .folio-people-photo img{
     width:100%;height:auto;aspect-ratio:2/3;object-fit:cover;
     display:block;border-radius:var(--folio-people-radius);box-shadow:0 3px 14px #0002;
 }
@@ -2356,9 +2360,8 @@ dialog.folio-people-overlay .folio-people-photo img{
 .folio-settings .folio-people-translation-settings .folio-people-section-body>.folio-people-auto-settings{padding-bottom:6px;border-bottom:1px solid var(--SmartThemeBorderColor,#7773)}
 
 /* Shared bulk translation picker: compact, scrollable, theme-native. */
-.folio-people-bulk-settings{display:grid;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--SmartThemeBorderColor,#7773)}
-.folio-people-bulk-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.folio-people-bulk-buttons>.folio-people-button{min-width:0;border-color:var(--SmartThemeBorderColor,#7775);background:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 6%,transparent)}
+.folio-people-bulk-settings{display:grid;gap:6px;min-width:0}
+.folio-people-bulk-buttons{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
 .folio-people-bulk-status{font-size:.88em;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
 .folio-people-bulk-body{gap:8px}
 .folio-people-bulk-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
@@ -2369,7 +2372,6 @@ dialog.folio-people-overlay .folio-people-photo img{
 .folio-people-bulk-option>span{min-width:0;overflow-wrap:anywhere;text-align:start}
 .folio-people-bulk-actions{display:grid;grid-template-columns:1fr;gap:6px}
 .folio-people-bulk-body>input{min-width:0;width:100%}
-@media(max-width:360px){.folio-people-bulk-buttons{grid-template-columns:1fr}}
 
 /* Portrait stays centered, but the name and menu read as a left-aligned card header. */
 .folio-people-identity{
@@ -2650,10 +2652,10 @@ dialog.folio-people-overlay .folio-people-photo img{
 .folio-close > i { color: inherit !important; }
 
 /* Native-token summary for character and persona management. */
-.folio-people-token-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;padding:7px 0;font-size:.8em;color:var(--SmartThemeBodyColor,inherit);font-variant-numeric:tabular-nums}
-.folio-people-token-item{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0}
+.folio-people-token-summary{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0;font-size:.8em;color:var(--SmartThemeBodyColor,inherit);font-variant-numeric:tabular-nums}
+.folio-people-token-item{display:inline-flex;align-items:baseline;gap:5px;min-width:0}
 .folio-people-token-item>span{opacity:.75;overflow-wrap:anywhere}
 .folio-people-token-item>strong{font-weight:600;white-space:nowrap}
 .folio-people-field-title>.folio-people-field-tokens{flex:0 0 auto;font-size:.78em;font-weight:400;opacity:.66;font-variant-numeric:tabular-nums;white-space:nowrap}
 .folio-people-field-tokens:empty{display:none}
-@media(max-width:420px){.folio-people-token-summary{grid-template-columns:1fr;gap:4px}.folio-people-field-title>.folio-people-field-tokens{font-size:.76em}}
+@media(max-width:420px){.folio-people-field-title>.folio-people-field-tokens{font-size:.76em}}

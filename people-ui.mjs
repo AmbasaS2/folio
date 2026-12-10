@@ -46,7 +46,7 @@ const words={
  'cancelClose':['번역 취소 및 닫기','Cancel translation and close'],
  'tokenOriginal':['원문 기준 토큰','Original text tokens'],
  'tokenPermanent':['상시','Permanent'],
- 'tokenSheet':['캐릭터 시트','Character sheet'],
+ 'tokenSheet':['캐릭터 시트 (그리팅 제외)','Character sheet (excluding greetings)'],
  'tokenWithGreeting':['기본 그리팅 포함','Including first message'],
  'tokenAllGreetings':['대체 그리팅까지 포함','Including alternate greetings'],
  'tokenPersona':['페르소나 설명','Persona description'],
@@ -234,15 +234,16 @@ function openBulkPicker(kind){
         if(cfg.provider!=='google'&&!cfg.profile){bulkNotice(pt('error.profile'),'warning');return;}
         close();startBulkTranslation(kind,chosen,mode,cfg);
     };
-    const missing=iconButton(pt('bulkMissing'),'language',()=>run('missing'),'',true);
-    const all=iconButton(pt('bulkAll'),'arrows-rotate',()=>run('all'),'',true);
-    const selectAll=button(pt('bulkSelectAll'),()=>{
+    const missing=nativeBulkButton(pt('bulkMissing'),'language',()=>run('missing'));
+    const all=nativeBulkButton(pt('bulkAll'),'arrows-rotate',()=>run('all'));
+    const selectAll=nativeBulkButton(pt('bulkSelectAll'),null,()=>{
         if(targets.every(t=>selected.has(t.id)))selected.clear();else targets.forEach(t=>selected.add(t.id));
         paint();
     });
     function update(){
         count.textContent=selected.size?bulkText('bulkSelected',selected.size):pt('bulkNone');
-        selectAll.textContent=selected.size===targets.length?pt('bulkDeselect'):pt('bulkSelectAll');
+        const allLabel=selected.size===targets.length?pt('bulkDeselect'):pt('bulkSelectAll');
+        selectAll.textContent=allLabel;selectAll.title=allLabel;selectAll.setAttribute('aria-label',allLabel);
         missing.disabled=all.disabled=!selected.size;
     }
     function paint(){
@@ -259,7 +260,7 @@ function openBulkPicker(kind){
         update();
     }
     search.addEventListener('input',paint);
-    header.append(el('h2','',title),iconButton(pt('close'),'xmark',close,'folio-people-close folio-people-icon'));
+    header.append(el('h2','',title),nativeBulkButton(pt('close'),'xmark',close));
     tools.append(selectAll,count);actions.append(missing,all);
     content.append(search,tools,list,actions);
     panel.append(header,content);dialog.append(panel);bulkPicker={dialog,close};
@@ -295,14 +296,18 @@ function startBulkTranslation(kind,targets,mode,cfg){
     })();
     renderBulkTranslation();
 }
+function nativeBulkButton(name,glyph,action){
+    const b=el('button','menu_button');b.type='button';b.title=name;b.setAttribute('aria-label',name);
+    if(glyph)b.append(icon(glyph));b.append(el('span','',name));b.addEventListener('click',action);return b;
+}
 function bulkTranslationSettings(){
     const group=el('div','folio-people-bulk-settings'),row=el('div','folio-people-bulk-buttons'),status=el('small','folio-people-bulk-status');
     const heading=settingTitle(pt('bulkTranslation'),pt('bulkTranslation'),[pt('bulkHelp')]);
     for(const kind of ['char','persona']){
-        const b=iconButton(bulkLabel(kind),'layer-group',()=>{
+        const b=nativeBulkButton(bulkLabel(kind),'layer-group',()=>{
             if(bulkJob){if(bulkJob.kind===kind){bulkJob.controller.abort();renderBulkTranslation();}return;}
             openBulkPicker(kind);
-        },'',true);b.dataset.folioBulkKind=kind;row.append(b);
+        });b.dataset.folioBulkKind=kind;row.append(b);
     }
     status.dataset.folioBulkStatus='true';status.setAttribute('role','status');status.hidden=true;
     group.append(heading,row,status);return group;
@@ -398,7 +403,7 @@ export function installPeopleSettings(container){
 export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,corner='round',debug=()=>{}}){
     if(bulkJob?.kind===kind&&bulkJob.ids.has(id)){bulkNotice(pt('bulkBusy'),'warning');return false;}
     if(current&&!current.close(false))return false;
-    const overlay=el('dialog','folio-people-overlay');overlay.dataset.cornerStyle=corner;overlay.style.fontSize=Math.round(fontScale*1.1)+'%';
+    const overlay=el('dialog','folio-people-overlay folio-people-management');overlay.dataset.cornerStyle=corner;overlay.style.fontSize=Math.round(fontScale*1.1)+'%';
     overlay.setAttribute('aria-label',pt(kind==='char'?'char':'persona'));
     const panel=el('section','folio-people-panel');panel.tabIndex=-1;
     const viewport=window.visualViewport;
@@ -420,7 +425,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     let controller=new AbortController(),editors=new Map(),nameInput=null,nameDisplay=null,nameEditor=null,tagSelection=[],dirtyTags=false,sub=null,menu=null;
     let explicitTranslationMode=false,translationJob=null,progressToast=null,resultToast=null,translationPartial=false,translationUnsaved=false,persistedTranslationFile=null,cancellableRun=false;
     const translationFailures=new Map(),tokenCache=new Map();let tokenStats=null,tokenRevision=0;
-    const tokenSummary=el('div','folio-people-token-summary');
+    const tokenSummary=kind==='char'?el('div','folio-people-token-summary'):null;
     let avatarTarget=null,avatarState=null,avatarButton=null,avatarContent=null,avatarRevision=0,avatarInvalidated=false,avatarPending=false,avatarLoadError=false,originalBust='';
     const nativeOriginal=()=>kind==='char'?'/characters/'+encodeURIComponent(id):core.personaPortrait(id);
     const bustOriginal=url=>url+originalBust;
@@ -761,22 +766,22 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     async function refreshTokenCounts(){
         if(!initial||closed)return;
         const revision=++tokenRevision;
-        if(!tokenStats)tokenSummary.textContent=pt('tokenCounting');
+        if(!tokenStats&&tokenSummary)tokenSummary.textContent=pt('tokenCounting');
         try{
             const stats=await core.countPersonTokens(initial,kind,{cache:tokenCache});
             if(closed||revision!==tokenRevision)return;
             tokenStats=stats;
-            const items=kind==='char'
-                ? [[pt('tokenSheet'),stats.sheet],[pt('tokenPermanent'),stats.permanent],[pt('tokenWithGreeting'),stats.total],...((initial.alternate_greetings??[]).length?[[pt('tokenAllGreetings'),stats.withAlternates]]:[])]
-                : [[pt('tokenPersona'),stats.total]];
-            tokenSummary.replaceChildren(...items.map(([name,value])=>{
-                const item=el('span','folio-people-token-item');
-                item.append(el('span','',name),el('strong','',formatTokenCount(value)+'t'));return item;
-            }));
-            tokenSummary.title=pt('tokenOriginal');
+            if(tokenSummary){
+                const items=[[pt('tokenSheet'),stats.sheet],[pt('tokenWithGreeting'),stats.total],...(stats.alternates>0?[[pt('tokenAllGreetings'),stats.withAlternates]]:[])];
+                tokenSummary.replaceChildren(...items.map(([name,value])=>{
+                    const item=el('span','folio-people-token-item');
+                    item.append(el('span','',name),el('strong','',formatTokenCount(value)+'t'));return item;
+                }));
+                tokenSummary.title=pt('tokenOriginal');
+            }
             for(const field of editors.values())updateTokenField(field);
         }catch{
-            if(!closed&&revision===tokenRevision)tokenSummary.textContent=pt('tokenUnavailable');
+            if(!closed&&revision===tokenRevision&&tokenSummary)tokenSummary.textContent=pt('tokenUnavailable');
         }
     }
     function textField(key,title,rows=7){
@@ -1157,7 +1162,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
             avatarButton.append(el('span','folio-avatar-count'));
             toolbar.append(avatarButton);
         }
-        toolbar.append(menu);identity.append(toolbar);top.append(photoWrap,identity);body.append(top,tokenSummary);
+        toolbar.append(menu);identity.append(toolbar);top.append(photoWrap,identity);body.append(top);if(tokenSummary)body.append(tokenSummary);
         if(avatarTarget)void syncAvatarLibrary();
         actions.append(...commonItems);
         const openLore=()=>openSub(pt('world'),content=>loreControl(content,kind==='char'?'world':'lorebook'));

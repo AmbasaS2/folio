@@ -325,11 +325,19 @@ export async function writeTranslations(record,expected){
     const {kind,id}=record,path=translationPath(kind,id);
     if(!validTranslationRecord(record,kind,id)||!validTranslationRecord(expected,kind,id))fail('error.translationFile');
     if(eq(record.fields,expected.fields))return expected;
+    // Re-read just before writing, including for individual editor saves.
+    // ST's file API has no conditional atomic write across devices.
+    const disk=await readTranslationFile(path,kind,id);
+    const prior=disk??{version:1,kind,id,fields:{}};
+    if(disk&&eq(disk.fields,record.fields))return disk; // a prior upload may have succeeded
+    if(!eq(prior,expected))fail('error.conflict');
     const next={version:1,kind,id,fields:record.fields};
     if(Object.keys(expected.fields).length)next.previous=expected.fields;
     const saved=await(await request('/api/files/upload',{name:path.split('/').at(-1),data:encodeJson(next)})).json();
     if(saved?.path!==path)fail('error.verify');
-    return next;
+    const verified=await readTranslationFile(path,kind,id);
+    if(!eq(verified,next))fail('error.verify');
+    return verified;
 }
 const protectedPattern=/\{\{[\s\S]*?\}\}|<\/?[A-Za-z_][^>\n]*>|(?:\r\n|\n|\r)+|(?:^|\n)[ \t]*(?:#{1,6} |[-*+] |\d+\. )|\*\*|__|~~~|\x60\x60\x60|\x60[^\x60\r\n]*\x60|\[[^\]\r\n]*\]\([^\)\r\n]*\)|https?:\/\/[^\s<>]+/gm;
 export function protect(text){
