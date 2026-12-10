@@ -475,6 +475,96 @@ export async function translateFields(entries,lang,settings,signal,{onResult,onF
         onResult,onFailure,signal,
     });
 }
+
+export function peopleTranslationKeys(kind,person){
+    return kind==='char'
+        ? [...CHAR_FIELDS.filter(key=>key!=='creator_notes'),'depth_prompt',...(person.alternate_greetings??[]).map((_,i)=>'greeting:'+i)]
+        : ['description'];
+}
+export function peopleTranslationSource(person,key){
+    return key.startsWith('greeting:')?String(person.alternate_greetings?.[Number(key.slice(9))]??''):String(person[key]??'');
+}
+export function validPeopleTranslation(record,source,cfg){
+    return !!record&&record.source===source&&record.sourceLanguage===cfg.source&&record.targetLanguage===cfg.target
+        &&(record.pending||!!record.text.trim()&&!untranslatedPeopleOutput(source,record.text,cfg.target));
+}
+// One card at a time, using the same field translation and separate cache as
+// the management editor. Keep completed fields even if a later request stops.
+export function translatePersonBulk(kind,id,mode,cfg,signal,{onProgress=()=>{}}={}){
+    return withPersonLock(kind,id,async()=>{
+        const result={succeeded:0,partial:0,failed:0,skipped:0};
+        if(signal?.aborted)return result;
+        const person=await readPerson(kind,id);
+        if(signal?.aborted)return result;
+        const before=await loadTranslations(kind,id);
+        if(signal?.aborted)return result;
+        const next=structuredClone(before),entries=[],done=new Set(),failed=new Set();
+        for(const key of peopleTranslationKeys(kind,person)){
+            const source=peopleTranslationSource(person,key),record=before.fields[key];
+            if(!source.trim())continue;
+            // Never replace an edited translation awaiting reflection, even in
+            // full-retranslation mode. It can be replaced explicitly in its editor.
+            if(record?.pending||(mode==='missing'&&validPeopleTranslation(record,source,cfg)&&!record.review?.includes('truncated'))){
+                result.skipped++;continue;
+            }
+            entries.push({key,source});
+        }
+        if(!entries.length)return result;
+        const sources=new Map(entries.map(({key,source})=>[key,source]));
+        const report=()=>onProgress(done.size+failed.size,entries.length);
+        const accept=(key,text,review=[])=>{
+            throwIfCancelled(signal);
+            const source=sources.get(key);
+            const issues=[...new Set([...review,...reviewTranslation(source,text)])];
+            next.fields[key]={source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues};
+            done.add(key);report();
+        };
+        const reject=key=>{failed.add(key);report();};
+        report();
+        try{
+            if(cfg.provider==='google'){
+                for(const {key,source} of entries){
+                    throwIfCancelled(signal);
+                    try{
+                        const review=[];
+                        const text=await translateText(source,cfg.target,cfg,signal,{fieldKey:key,onReview:issues=>review.push(...issues)});
+                        accept(key,text,review);
+                    }catch(error){if(signal?.aborted)throw error;reject(key);}
+                }
+            }else{
+                await translateFields(entries,cfg.target,cfg,signal,{onResult:accept,onFailure:reject});
+            }
+        }catch(error){
+            if(!signal?.aborted)for(const {key} of entries)if(!done.has(key)&&!failed.has(key))reject(key);
+        }
+        // Confirm that neither the source nor the translation cache changed
+        // while the model was working. Save only unchanged completed fields.
+        if(done.size){
+            try{
+                const latest=await readPerson(kind,id);
+                const disk=await loadTranslations(kind,id);
+                if(!eq(disk.fields,before.fields))fail('error.conflict');
+                for(const key of [...done]){
+                    if(peopleTranslationSource(latest,key)!==sources.get(key)){
+                        if(own(before.fields,key))next.fields[key]=before.fields[key];else delete next.fields[key];
+                        done.delete(key);failed.add(key);
+                    }
+                }
+                if(done.size)await writeTranslations(next,before);
+            }catch(error){
+                for(const key of done)failed.add(key);
+                done.clear();
+            }
+        }
+        for(const key of done){
+            if(next.fields[key].review.includes('truncated'))result.partial++;
+            else result.succeeded++;
+        }
+        result.failed=failed.size;
+        return result;
+    });
+}
+
 function splitDocument(value){
     const parts=String(value??'').split(/(\r\n|\r|\n)/);
     return {lines:parts.filter((_,i)=>i%2===0),separators:parts.filter((_,i)=>i%2===1)};

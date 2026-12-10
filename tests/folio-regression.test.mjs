@@ -2706,3 +2706,83 @@ test('reading content differences distinguish numeric inventory and cosmetic lay
     assert.deepEqual(readingContentDifferences('Age: 21','Age: 99'),['numbers']);
     assert.deepEqual(readingContentDifferences('{{user}} knows Bob','Bob knows me'),['protected-tokens']);
 });
+
+test('bulk picker separates characters and personas, persists only selected translation fields, and skips existing translations',async()=>{
+    const f=await fixture({width:320,count:3,settings:{peopleTranslation:{provider:'google',auto:false,sync:true}}});
+    try{
+        const {page}=f;
+        const section=page.locator('[data-folio-people-settings]');
+        await section.locator(':scope > summary').click();
+        const charButton=section.locator('[data-folio-bulk-kind="char"]'),personaButton=section.locator('[data-folio-bulk-kind="persona"]');
+        const status=section.locator('[data-folio-bulk-status]');
+        await charButton.click();
+        let dialog=page.locator('.folio-people-bulk-dialog');
+        await dialog.waitFor();
+        assert.equal(await dialog.getByRole('checkbox').count(),3);
+        assert.equal(await dialog.getByRole('button',{name:'Translate missing fields',exact:true}).isDisabled(),true);
+        await dialog.getByRole('button',{name:'Select all',exact:true}).click();
+        assert.equal(await dialog.getByRole('checkbox',{checked:true}).count(),3);
+        await dialog.getByRole('button',{name:'Deselect all',exact:true}).click();
+        await dialog.getByRole('checkbox',{name:'Character 0',exact:true}).check();
+        await dialog.getByRole('checkbox',{name:'Character 2',exact:true}).check();
+        await page.evaluate(()=>{host.peopleCards['char0.png'].data.alternate_greetings=['Hello extra'];const translate=host.transformTranslation;host.transformTranslation=(text,lang)=>translate(text,lang).replace('KO Original description','캐릭터 설명');});
+        await dialog.getByRole('button',{name:'Translate missing fields',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('[data-folio-bulk-status]').textContent.includes('Bulk translation complete')); assert.match(await status.innerText(),/Success 5/);
+        assert.deepEqual(await page.evaluate(()=>Object.values(host.translationFiles).map(v=>v.id).sort()),['char0.png','char2.png']);
+        assert.equal(await page.evaluate(()=>Object.values(host.translationFiles).find(v=>v.id==='char0.png').fields['greeting:0'].text),'KO Hello extra');
+        assert.equal(await page.evaluate(()=>host.peopleCards['char0.png'].data.first_mes),'Hello char0.png');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/characters/merge-attributes').length,0);
+        const before=(await f.requests()).filter(r=>r.path==='/api/translate/google').length;
+        await charButton.click();
+        await dialog.getByRole('checkbox',{name:'Character 0',exact:true}).check();
+        await dialog.getByRole('button',{name:'Translate missing fields',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('[data-folio-bulk-status]').textContent.includes('Skipped 3'));
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,before);
+        await page.evaluate(()=>{const field=Object.values(host.translationFiles).find(v=>v.id==='char0.png').fields.description;field.pending=true;field.text='User edit';});
+        await charButton.click();
+        await dialog.getByRole('checkbox',{name:'Character 0',exact:true}).check();
+        await dialog.getByRole('button',{name:'Retranslate all fields',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('[data-folio-bulk-status]').textContent.includes('Success 2')&&document.querySelector('[data-folio-bulk-status]').textContent.includes('Skipped 1'));
+        assert.equal(await page.evaluate(()=>Object.values(host.translationFiles).find(v=>v.id==='char0.png').fields.description.text),'User edit');
+        assert.equal((await f.requests()).filter(r=>r.path==='/api/translate/google').length,before+2);
+        await personaButton.click();
+        assert.equal(await dialog.getByRole('checkbox').count(),2);
+        await dialog.getByRole('checkbox',{name:'Bob',exact:true}).check();
+        await dialog.getByRole('button',{name:'Translate missing fields',exact:true}).click();
+        await page.waitForFunction(()=>Object.values(host.translationFiles).some(v=>v.id==='persona-b.png'&&v.fields.description.text==='KO Bob original'));
+        await page.waitForFunction(()=>document.querySelector('[data-folio-bulk-status]').textContent.includes('Success 1'));
+        assert.equal(await page.evaluate(()=>host.ctx.powerUserSettings.persona_descriptions['persona-b.png'].description),'Bob original');
+        assert.ok((await status.innerText()).includes('Failed 0'));
+        assert.deepEqual(await page.evaluate(()=>Object.values(host.translationFiles).map(v=>v.id).sort()),['char0.png','char2.png','persona-b.png']);
+    }finally{await f.close();}
+});
+test('bulk cancel aborts the current AI request, keeps completed people, and never starts later targets',async()=>{
+    const f=await fixture({count:2,settings:{peopleTranslation:{provider:'profile',profile:'test-profile',auto:false}}});
+    try{
+        const {page}=f;
+        await page.evaluate(()=>{
+            host.bulkCalls=[];
+            host.ctx.ConnectionManagerRequestService={getSupportedProfiles:()=>[{id:'test-profile',name:'Test'}],sendRequest:async(...args)=>{
+                host.bulkCalls.push(args);
+                if(host.bulkCalls.length===1)return {content:'Translated Alice'};
+                return new Promise(resolve=>{host.releaseBulk=resolve;});
+            }};
+        });
+        const section=page.locator('[data-folio-people-settings]');
+        await section.locator(':scope > summary').click();
+        const personaButton=section.locator('[data-folio-bulk-kind="persona"]');
+        await personaButton.click();
+        const dialog=page.locator('.folio-people-bulk-dialog');
+        await dialog.getByRole('button',{name:'Select all',exact:true}).click();
+        await dialog.getByRole('button',{name:'Translate missing fields',exact:true}).click();
+        await page.waitForFunction(()=>host.bulkCalls.length===2&&Object.values(host.translationFiles).some(v=>v.id==='persona-a.png'));
+        assert.equal(await section.locator('[data-folio-bulk-kind="char"]').isDisabled(),true);
+        await personaButton.click();
+        await page.waitForFunction(()=>document.querySelector('[data-folio-bulk-status]').textContent.includes('Bulk translation cancelled'));
+        assert.equal(await page.evaluate(()=>host.bulkCalls[1][3].signal.aborted),true);
+        await page.evaluate(()=>host.releaseBulk({content:'Late response'}));
+        assert.deepEqual(await page.evaluate(()=>Object.values(host.translationFiles).map(v=>v.id)),['persona-a.png']);
+        assert.equal(await personaButton.isEnabled(),true);
+        assert.equal(await section.locator('[data-folio-bulk-kind="char"]').isEnabled(),true);
+    }finally{await f.close();}
+});

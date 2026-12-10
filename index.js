@@ -1,5 +1,5 @@
 import { slothDebug, mountSlothDebugPanel, copySlothDebugText } from './slothDebug.mjs';
-import { openPeopleEditor, closePeopleEditor, installPeopleSettings, syncPeopleSettings, peopleAvatarChanged, pt } from './people-ui.mjs';
+import { openPeopleEditor, closePeopleEditor, installPeopleSettings, syncPeopleSettings, peopleAvatarChanged, stopPeopleBulkTranslation, pt } from './people-ui.mjs';
 import { personaList, personaPortrait, activePersona, applyPersona, getPersonaTags, getAvailablePersonaTags, personaTagKey } from './people-core.mjs';
 import { MULTI_AVATAR_CHANGED, multiAvatarApi, multiAvatarTarget, listAvatarImage, invalidateAvatarImages, clearAvatarImages } from './multi-avatar.mjs';
 import {
@@ -2121,6 +2121,8 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
         if (!confirmed || !lifecycleEnabled || operationRevision !== lifecycleRevision || !container?.isConnected) return;
 
         if (!closePeopleEditor(false)) return;
+        await stopPeopleBulkTranslation();
+        if (!lifecycleEnabled || operationRevision !== lifecycleRevision || !container?.isConnected) return;
         closeMenu();
         closeDrawer({ restoreFocus: false });
         const cleared = await clearStoredFolioData(context(), () => (
@@ -3362,6 +3364,7 @@ function clearDetachedRootReferences() {
 }
 
 function stopFolioRuntime() {
+    void stopPeopleBulkTranslation();
     closePeopleEditor(true);
     clearAvatarImages();knownMultiAvatarApi=null;
     shelfMode = 'char';

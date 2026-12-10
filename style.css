@@ -2354,6 +2354,23 @@ dialog.folio-people-overlay .folio-people-photo img{
 .folio-settings .folio-people-prompt-input{min-height:70px;padding:6px 7px;font-size:.9em!important}
 .folio-settings .folio-people-token-setting{grid-template-columns:minmax(0,1fr) minmax(65px,100px);align-items:center}
 .folio-settings .folio-people-translation-settings .folio-people-section-body>.folio-people-auto-settings{padding-bottom:6px;border-bottom:1px solid var(--SmartThemeBorderColor,#7773)}
+
+/* Shared bulk translation picker: compact, scrollable, theme-native. */
+.folio-people-bulk-settings{display:grid;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--SmartThemeBorderColor,#7773)}
+.folio-people-bulk-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.folio-people-bulk-buttons>.folio-people-button{min-width:0;border-color:var(--SmartThemeBorderColor,#7775);background:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 6%,transparent)}
+.folio-people-bulk-status{font-size:.88em;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+.folio-people-bulk-body{gap:8px}
+.folio-people-bulk-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.folio-people-bulk-count{overflow-wrap:anywhere;text-align:end}
+.folio-people-bulk-list{max-height:min(30dvh,204px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--folio-people-line);border-radius:6px;padding:4px 7px}
+.folio-people-bulk-option{display:flex;align-items:center;gap:8px;min-height:28px;width:100%;margin:0;cursor:pointer}
+.folio-people-bulk-option>input{flex:0 0 auto;margin:0}
+.folio-people-bulk-option>span{min-width:0;overflow-wrap:anywhere;text-align:start}
+.folio-people-bulk-actions{display:grid;grid-template-columns:1fr;gap:6px}
+.folio-people-bulk-body>input{min-width:0;width:100%}
+@media(max-width:360px){.folio-people-bulk-buttons{grid-template-columns:1fr}}
+
 /* Portrait stays centered, but the name and menu read as a left-aligned card header. */
 .folio-people-identity{
     display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;text-align:left;

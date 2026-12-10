@@ -69,6 +69,14 @@ const words={
  'inPrompt':['기본 프롬프트','Default prompt'],'topAN':['작가 노트 위','Top of author note'],
  'bottomAN':['작가 노트 아래','Bottom of author note'],'atDepth':['지정한 깊이','At depth'],'notInPrompt':['삽입 안 함','Do not insert'],
  'system':['시스템','System'],'user':['사용자','User'],'assistant':['어시스턴트','Assistant'],
+ 'bulkTranslation':['일괄 번역','Bulk translation'],'bulkCharacters':['캐릭터 일괄 번역','Translate characters in bulk'],'bulkPersonas':['페르소나 일괄 번역','Translate personas in bulk'],
+ 'bulkHelp':['캐릭터 또는 페르소나를 여러 개 선택해 미번역 항목만 번역하거나 전체 재번역할 수 있습니다. 원문에 미반영된 번역문은 보호합니다.','Select multiple characters or personas to translate missing fields or retranslate all. Unapplied translation edits are preserved.'],
+ 'bulkChooseChar':['번역할 캐릭터 선택 (복수 선택 가능)','Choose characters to translate (multiple selection)'],'bulkChoosePersona':['번역할 페르소나 선택 (복수 선택 가능)','Choose personas to translate (multiple selection)'],
+ 'bulkSelectAll':['모두 선택','Select all'],'bulkDeselect':['선택 해제','Deselect all'],'bulkSelected':['{0}개 선택됨','{0} selected'],'bulkNone':['선택한 항목 없음','Nothing selected'],
+ 'bulkMissing':['선택 항목 미번역만 번역','Translate missing fields'],'bulkAll':['선택 항목 전체 재번역','Retranslate all fields'],'bulkEmpty':['번역할 항목이 없습니다.','Nothing to translate.'],
+ 'bulkCancel':['번역 취소','Cancel translation'],'bulkCancelling':['번역 취소 중…','Cancelling translation…'],'bulkBusy':['일괄 번역이 진행 중입니다. 완료하거나 취소한 뒤 관리창을 열어 주세요.','Bulk translation is running. Finish or cancel it before opening this editor.'],
+ 'bulkSummary':['성공 {0} · 부분 성공 {1} · 실패 {2} · 건너뜀 {3}','Success {0} · Partial {1} · Failed {2} · Skipped {3}'],
+ 'bulkFinished':['일괄 번역 완료','Bulk translation complete'],'bulkStopped':['일괄 번역 취소됨','Bulk translation cancelled'],'bulkSearch':['이름 검색','Search by name'],
  'translationSettings':['번역 설정','Translation settings'],
  'show':['번역문 기본 표시','Show translation by default'],'auto':['관리창 열 때 자동 번역','Translate missing text on open'],
  'forward':['원문 변경 시 재번역','Retranslate when original changes'],
@@ -174,6 +182,132 @@ function settingTitle(title,helpName,paragraphs,trailing=null){
     group.append(heading,helpBody);
     return group;
 }
+
+let bulkJob=null,bulkPicker=null,bulkMessage='';
+const bulkLabel=kind=>pt(kind==='char'?'bulkCharacters':'bulkPersonas');
+const bulkText=(key,...values)=>pt(key).replace(/\{(\d+)\}/g,(_,i)=>String(values[Number(i)]??''));
+function renderBulkTranslation(){
+    for(const b of document.querySelectorAll('[data-folio-bulk-kind]')){
+        const active=bulkJob?.kind===b.dataset.folioBulkKind;
+        b.disabled=!!bulkJob&&(!active||bulkJob.controller.signal.aborted);
+        const text=active?pt(bulkJob.controller.signal.aborted?'bulkCancelling':'bulkCancel'):bulkLabel(b.dataset.folioBulkKind);
+        b.replaceChildren(icon(active?'stop':'layer-group'),el('span','',text));b.title=text;b.setAttribute('aria-label',text);
+    }
+    for(const status of document.querySelectorAll('[data-folio-bulk-status]')){status.textContent=bulkMessage;status.hidden=!bulkMessage;}
+}
+function bulkNotice(message,type='info'){
+    syncNativeToasts();
+    try{globalThis.toastr?.[type]?.(message,'Folio',{timeOut:4000,escapeHtml:true});}catch{}
+}
+export function stopPeopleBulkTranslation(){
+    bulkPicker?.close();
+    if(bulkJob){bulkJob.controller.abort();renderBulkTranslation();return bulkJob.promise;}
+    return Promise.resolve();
+}
+function bulkTargets(kind){
+    const list=kind==='char'
+        ? (c().characters??[]).filter(ch=>typeof ch?.avatar==='string'&&ch.avatar).map(ch=>({id:ch.avatar,name:String(ch.name??ch.data?.name??ch.avatar)}))
+        : core.personaList(c());
+    return [...new Map(list.map(item=>[item.id,item])).values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+}
+function openBulkPicker(kind){
+    if(bulkPicker||bulkJob||current)return;
+    const targets=bulkTargets(kind);
+    if(!targets.length){bulkMessage=pt('bulkEmpty');renderBulkTranslation();return;}
+    const title=pt(kind==='char'?'bulkChooseChar':'bulkChoosePersona');
+    const dialog=el('dialog','folio-people-overlay folio-people-bulk-dialog');dialog.setAttribute('aria-label',title);
+    const panel=el('section','folio-people-panel folio-people-sub-panel'),header=el('header','folio-people-header');
+    const content=el('div','folio-people-body folio-people-bulk-body'),tools=el('div','folio-people-bulk-tools'),list=el('div','folio-people-bulk-list'),actions=el('div','folio-people-bulk-actions');
+    const selected=new Set(),count=el('small','folio-people-bulk-count'),search=el('input','text_pole');
+    const counts=new Map();for(const t of targets)counts.set(t.name,(counts.get(t.name)??0)+1);
+    search.type='search';search.placeholder=pt('bulkSearch');search.setAttribute('aria-label',pt('bulkSearch'));
+    list.setAttribute('role','group');list.setAttribute('aria-label',title);count.setAttribute('role','status');
+    const focused=document.activeElement;
+    const close=()=>{
+        if(bulkPicker?.dialog!==dialog)return;
+        bulkPicker=null;if(dialog.open)dialog.close();dialog.remove();syncNativeToasts();if(focused?.isConnected)focused.focus({preventScroll:true});
+    };
+    const run=mode=>{
+        const chosen=targets.filter(t=>selected.has(t.id));if(!chosen.length)return;
+        const cfg=core.translationSettings();
+        if(cfg.source.toLowerCase()===cfg.target.toLowerCase()){bulkNotice(pt('error.sameLanguage'),'warning');return;}
+        if(cfg.provider!=='google'&&!cfg.profile){bulkNotice(pt('error.profile'),'warning');return;}
+        close();startBulkTranslation(kind,chosen,mode,cfg);
+    };
+    const missing=iconButton(pt('bulkMissing'),'language',()=>run('missing'),'',true);
+    const all=iconButton(pt('bulkAll'),'arrows-rotate',()=>run('all'),'',true);
+    const selectAll=button(pt('bulkSelectAll'),()=>{
+        if(targets.every(t=>selected.has(t.id)))selected.clear();else targets.forEach(t=>selected.add(t.id));
+        paint();
+    });
+    function update(){
+        count.textContent=selected.size?bulkText('bulkSelected',selected.size):pt('bulkNone');
+        selectAll.textContent=selected.size===targets.length?pt('bulkDeselect'):pt('bulkSelectAll');
+        missing.disabled=all.disabled=!selected.size;
+    }
+    function paint(){
+        const query=search.value.trim().toLocaleLowerCase();
+        list.replaceChildren();
+        for(const t of targets.filter(t=>t.name.toLocaleLowerCase().includes(query)||t.id.toLocaleLowerCase().includes(query))){
+            const label=el('label','checkbox_label folio-people-bulk-option'),input=el('input');
+            const name=counts.get(t.name)>1?t.name+' ('+t.id+')':t.name;
+            input.type='checkbox';input.value=t.id;input.checked=selected.has(t.id);input.setAttribute('aria-label',name);
+            input.addEventListener('change',()=>{if(input.checked)selected.add(t.id);else selected.delete(t.id);update();});
+            label.append(input,el('span','',name));list.append(label);
+        }
+        if(!list.childElementCount)list.append(el('p','folio-people-settings-help',pt('noMatches')));
+        update();
+    }
+    search.addEventListener('input',paint);
+    header.append(el('h2','',title),iconButton(pt('close'),'xmark',close,'folio-people-close folio-people-icon'));
+    tools.append(selectAll,count);actions.append(missing,all);
+    content.append(search,tools,list,actions);
+    panel.append(header,content);dialog.append(panel);bulkPicker={dialog,close};
+    dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+    dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
+    document.body.append(dialog);paint();
+    try{dialog.showModal();syncNativeToasts();}catch{close();bulkNotice(pt('error.unknown'),'error');}
+}
+function startBulkTranslation(kind,targets,mode,cfg){
+    if(bulkJob||!targets.length)return;
+    const job={kind,ids:new Set(targets.map(t=>t.id)),controller:new AbortController(),promise:null};bulkJob=job;
+    const sum={succeeded:0,partial:0,failed:0,skipped:0};
+    const progress=(index,name,fields='')=>{
+        if(job.controller.signal.aborted)return;
+        bulkMessage='['+(index+1)+'/'+targets.length+'] '+name+' · '+pt('translating')+fields;renderBulkTranslation();
+    };
+    job.promise=(async()=>{
+        try{
+            for(const [index,target] of targets.entries()){
+                if(job.controller.signal.aborted)break;
+                progress(index,target.name);
+                try{
+                    const result=await core.translatePersonBulk(kind,target.id,mode,cfg,job.controller.signal,{onProgress:(done,total)=>progress(index,target.name,' ('+done+'/'+total+')')});
+                    for(const key of Object.keys(sum))sum[key]+=result[key];
+                }catch(error){if(!job.controller.signal.aborted)sum.failed++;}
+            }
+        }finally{
+            const cancelled=job.controller.signal.aborted;
+            bulkMessage=pt(cancelled?'bulkStopped':'bulkFinished')+' · '+bulkText('bulkSummary',sum.succeeded,sum.partial,sum.failed,sum.skipped);
+            if(bulkJob===job)bulkJob=null;
+            renderBulkTranslation();bulkNotice(bulkMessage,cancelled?'info':sum.failed||sum.partial?'warning':'success');
+        }
+    })();
+    renderBulkTranslation();
+}
+function bulkTranslationSettings(){
+    const group=el('div','folio-people-bulk-settings'),row=el('div','folio-people-bulk-buttons'),status=el('small','folio-people-bulk-status');
+    const heading=settingTitle(pt('bulkTranslation'),pt('bulkTranslation'),[pt('bulkHelp')]);
+    for(const kind of ['char','persona']){
+        const b=iconButton(bulkLabel(kind),'layer-group',()=>{
+            if(bulkJob){if(bulkJob.kind===kind){bulkJob.controller.abort();renderBulkTranslation();}return;}
+            openBulkPicker(kind);
+        },'',true);b.dataset.folioBulkKind=kind;row.append(b);
+    }
+    status.dataset.folioBulkStatus='true';status.setAttribute('role','status');status.hidden=true;
+    group.append(heading,row,status);return group;
+}
+
 export function closePeopleEditor(force=false){
     if(!current)return true;
     return current.close(force);
@@ -234,7 +368,7 @@ export function installPeopleSettings(container){
     fields.get('target').addEventListener('change',refreshPreview);
     reset.addEventListener('click',refreshPreview);
     promptArea.append(promptHeader,promptInput,preview);
-    body.append(tokenLabel,promptArea);
+    body.append(tokenLabel,promptArea,bulkTranslationSettings());
     function profiles(){
         profile.replaceChildren();
         let list=[];try{list=c().ConnectionManagerRequestService?.getSupportedProfiles?.()??[];}catch{}
@@ -252,7 +386,7 @@ export function installPeopleSettings(container){
             if(control.type==='checkbox')control.checked=!!cfg[key];
             else if(key!=='profile'&&document.activeElement!==control)control.value=String(cfg[key]??'');
         }
-        profiles();
+        profiles();renderBulkTranslation();
     }
     provider.addEventListener('change',profiles);
     profile.addEventListener('focus',profiles);
@@ -262,6 +396,7 @@ export function installPeopleSettings(container){
     sync();
 }
 export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,corner='round',debug=()=>{}}){
+    if(bulkJob?.kind===kind&&bulkJob.ids.has(id)){bulkNotice(pt('bulkBusy'),'warning');return false;}
     if(current&&!current.close(false))return false;
     const overlay=el('dialog','folio-people-overlay');overlay.dataset.cornerStyle=corner;overlay.style.fontSize=Math.round(fontScale*1.1)+'%';
     overlay.setAttribute('aria-label',pt(kind==='char'?'char':'persona'));
@@ -472,7 +607,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         }
     });
     panel.focus({preventScroll:true});
-    const currentSource=key=>key.startsWith('greeting:')?String(initial.alternate_greetings[Number(key.slice(9))]??''):String(initial[key]??'');
+    const currentSource=key=>core.peopleTranslationSource(initial,key);
     const patchFor=(key,text)=>key.startsWith('greeting:')?{alternate_greetings:initial.alternate_greetings.map((x,i)=>i===Number(key.slice(9))?text:x)}:{[key]:text};
     async function records(){
         if(!translationFile){translationFile=await core.loadTranslations(kind,id);persistedTranslationFile=translationFile;}
@@ -495,10 +630,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
     }
     function validRecord(key){
         const rec=translationFile?.fields?.[key],cfg=core.translationSettings();
-        if(!rec||rec.source!==currentSource(key)||rec.sourceLanguage!==cfg.source||rec.targetLanguage!==cfg.target)return null;
-        if(rec.pending)return rec;
-        if(!rec.text.trim()||untranslatedPeopleOutput(rec.source,rec.text,cfg.target))return null;
-        return rec;
+        return core.validPeopleTranslation(rec,currentSource(key),cfg)?rec:null;
     }
     async function run(work,{direct=false,cancellable=false}={}){
         if(closed||busy)return false;
@@ -681,8 +813,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},fontScale=100,cor
         // A main-sheet translation covers all editable text, including the
         // advanced fields and alternate greetings. A subview remains scoped.
         if(sub)return [...editors.values()].filter(field=>sub.dialog.contains(field.input)&&field.input.getClientRects().length).map(field=>field.key);
-        if(kind!=='char')return ['description'];
-        return [...core.CHAR_FIELDS.filter(key=>key!=='creator_notes'),'depth_prompt',...(initial.alternate_greetings??[]).map((_,i)=>'greeting:'+i)];
+        return core.peopleTranslationKeys(kind,initial);
     }
     async function autoTranslate(){
         const keys=[...new Set(requestedTranslationKeys())].filter(key=>currentSource(key).trim()&&!validRecord(key)&&!translationFile?.fields?.[key]?.pending);
