@@ -30,7 +30,7 @@ const words={
  'creator_notes':['제작자 메모','Creator notes'],'depth_prompt':['캐릭터 깊이 프롬프트','Character depth prompt'],
  'advanced':['고급 정의','Advanced definition'],'world':['로어북 연결','Lorebook connection'],'none':['없음','None'],
  'connected':['연결된 페르소나','Connected personas'],'connections':['연결 설정','Connections'],'connect':['연결','Connect'],
- 'tags':['태그','Tags'],'addTag':['태그 추가','Add tag'],'tagPlaceholder':['태그 입력 또는 선택','Enter or choose a tag'],'tagHelp':['페르소나 태그는 폴리오에만 저장되며 실리태번 캐릭터 태그와 별도로 관리됩니다.','Persona tag assignments are stored in Folio, separately from native character tags.'],'original':['원문','Original'],'translated':['번역','Translation'],'translate':['번역하기','Translate'],
+ 'tags':['태그','Tags'],'addTag':['태그 추가','Add tag'],'tagPlaceholder':['태그 입력 또는 선택','Enter or choose a tag'],'original':['원문','Original'],'translated':['번역','Translation'],'translate':['번역하기','Translate'],
  'retranslate':['재번역','Retranslate'],'characterSheet':['캐릭터 시트','Character sheet'],'personaSheet':['페르소나 시트','Persona sheet'],'translationDone':['번역 완료','translation complete'],'translationFailed':['번역 실패','translation failed'],'reflecting':['원문 반영 중…','original update in progress…'],'reflectionDone':['원문 반영 완료','original updated'],'reflectionFailed':['원문 반영 실패','original update failed'],'reflect':['원문에 반영','Apply to original'],'expand':['크게 편집','Expand editor'],'save':['저장','Save'],'close':['닫기','Close'],
  'loading':['불러오는 중…','Loading…'],'translationLoading':['번역문 불러오는 중…','Loading saved translation…'],'saving':['저장 중…','Saving…'],'saved':['저장됨','Saved'],
  'translating':['번역 중…','translation in progress…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
@@ -46,8 +46,8 @@ const words={
  'cancelClose':['번역 취소 및 닫기','Cancel translation and close'],
  'tokenOriginal':['원문 기준 토큰','Original text tokens'],
  'tokenPermanent':['상시','Permanent'],
- 'tokenSheet':['캐릭터 시트 (그리팅 제외)','Character sheet (excluding greetings)'],
- 'tokenWithGreeting':['기본 그리팅 포함','Including first message'],
+ 'tokenSheet':['캐릭터 시트','Character sheet'],
+ 'tokenWithGreeting':['그리팅 포함','With greeting'],
  'tokenAllGreetings':['대체 그리팅까지 포함','Including alternate greetings'],
  'tokenPersona':['페르소나 설명','Persona description'],
  'tokenCounting':['토큰 계산 중…','Counting tokens…'],
@@ -1119,7 +1119,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
                 setStatus(pt('saved'));
             }catch(error){markError(error);}
         }
-        paint();tagBody.append(row);if(kind==='persona')head.insertBefore(settingHelp(pt('tags'),[pt('tagHelp')]),toggle);return d;
+        paint();tagBody.append(row);return d;
     }
     function buildGreetings(){
         const d=el('div','folio-people-greeting-line'),g=el('div');
@@ -1242,16 +1242,21 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
             const pos=el('section','folio-people-position');
             const posHeader=el('div','folio-people-position-heading');
             const posTitle=el('strong','',pt('position'));
-            const help=el('details','folio-people-position-help'),helpToggle=el('summary');helpToggle.append(icon('circle-info'));
-            helpToggle.setAttribute('aria-label',pt('positionHelpLabel'));
             const helpBody=el('div','folio-people-position-explanation');
+            helpBody.id='folio-position-help-'+(++settingsHelpSequence);helpBody.hidden=true;
             for(const key of ['positionHelp','positionHelpDefault','positionHelpNote','positionHelpDepth','positionHelpNone'])helpBody.append(el('p','',pt(key)));
-            help.append(helpToggle,helpBody);posHeader.append(posTitle,help);
+            const helpToggle=iconButton(pt('positionHelpLabel'),'circle-info',()=>{
+                helpBody.hidden=!helpBody.hidden;
+                helpToggle.setAttribute('aria-expanded',String(!helpBody.hidden));
+            },'folio-people-icon folio-people-position-info');
+            helpToggle.setAttribute('aria-controls',helpBody.id);
+            helpToggle.setAttribute('aria-expanded','false');
+            posHeader.append(posTitle,helpToggle);
             const s=select(positionOptions(),initial.position===1?0:initial.position);s.setAttribute('aria-label',pt('position'));
             s.addEventListener('change',async()=>{if(!await saveSimple('position',Number(s.value)))s.value=String(initial.position===1?0:initial.position);updateDepth();});
             const depth=el('div','folio-people-depth');const depthInput=simpleInput(depth,'depth',pt('depth'),'number');depthInput.min='0';depthInput.max='9999';depthInput.step='1';simpleSelect(depth,'role',pt('role'),[[0,pt('system')],[1,pt('user')],[2,pt('assistant')]],Number);
             const updateDepth=()=>depth.hidden=Number(s.value)!==4;
-            posHeader.prepend(icon('sliders'));pos.append(posHeader,s,depth);updateDepth();
+            posHeader.prepend(icon('sliders'));pos.append(posHeader,s,helpBody,depth);updateDepth();
             const connect=el('section','folio-people-inline-section folio-people-connection-section');
             const connectHead=sectionHeader(pt('connections'),'link');connect.append(connectHead);
             const line=el('div','folio-people-connection-actions'),linked=el('div','folio-people-connected-preview');

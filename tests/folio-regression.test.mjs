@@ -2822,7 +2822,7 @@ test('management windows stay compact, character totals are distinct, and person
         const dialog=page.locator('dialog.folio-people-management');
         await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
         await page.waitForFunction(()=>document.querySelectorAll('.folio-people-token-summary .folio-people-token-item').length===2);
-        assert.deepEqual(await dialog.locator('.folio-people-token-item>span').allTextContents(),['Character sheet (excluding greetings)','Including first message']);
+        assert.deepEqual(await dialog.locator('.folio-people-token-item>span').allTextContents(),['Character sheet','With greeting']);
         assert.ok((await dialog.locator('.folio-people-field-tokens').first().innerText()).endsWith('t'));
         const dimensions=await dialog.evaluate(d=>{
             const panel=d.querySelector('.folio-people-panel'),body=d.querySelector('.folio-people-body'),image=d.querySelector('.folio-people-photo img');
@@ -3390,4 +3390,44 @@ test('named English dates and Korean or ISO dates compare by calendar value',asy
     assert.ok(readingContentDifferences('February 29, 2001','2001년 2월 28일').includes('numbers'));
     assert.ok(readingContentDifferences('Age: 21','나이: 99').includes('numbers'));
     assert.ok(readingContentDifferences('December 20, 2001; December 20, 2001','2001년 12월 20일; 2001년 12월 21일').includes('numbers'));
+});
+
+test('persona tag help is removed and prompt-position help keeps its original control row',async()=>{
+    const f=await fixture({width:393,count:3,settings:{peopleTranslation:{show:false}}});
+    try{
+        const {page}=f;
+        await page.locator('.folio-mode-button').click();
+        await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
+        const dialog=page.getByRole('dialog',{name:'Persona management',exact:true});
+        await dialog.getByRole('textbox',{name:'Persona description',exact:true}).waitFor();
+        assert.equal(await dialog.locator('.folio-people-tag-section .folio-people-setting-help').count(),0);
+        assert.equal(await dialog.locator('.folio-people-tag-toggle').count(),1);
+        const section=dialog.locator('.folio-people-position');
+        const info=section.getByRole('button',{name:'About prompt position',exact:true});
+        const help=section.locator('.folio-people-position-explanation');
+        const readGeometry=()=>section.evaluate(el=>{
+            const origin=el.getBoundingClientRect();
+            const read=selector=>{const r=el.querySelector(selector).getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,w:r.width,h:r.height};};
+            return {title:read('.folio-people-position-heading>strong'),icon:read('.folio-people-position-info'),select:read(':scope>select'),help:read('.folio-people-position-explanation'),width:origin.width};
+        });
+        for(const width of [320,393,1000]){
+            await page.setViewportSize({width,height:850});
+            await info.scrollIntoViewIfNeeded();
+            const before=await readGeometry();
+            assert.equal(await help.isVisible(),false);
+            await info.click();
+            assert.equal(await info.getAttribute('aria-expanded'),'true');
+            assert.equal(await help.isVisible(),true);
+            const after=await readGeometry();
+            for(const key of ['title','icon','select'])for(const prop of ['x','y','w','h']){
+                assert.ok(Math.abs(before[key][prop]-after[key][prop])<1.1,JSON.stringify({width,key,prop,before,after}));
+            }
+            assert.ok(after.help.y>=after.select.y+after.select.h-1);
+            assert.ok(Math.abs(after.help.w-after.width)<2);
+            await info.click();
+            assert.equal(await help.isVisible(),false);
+            assert.equal(await info.getAttribute('aria-expanded'),'false');
+        }
+        assert.deepEqual((await f.requests()).filter(r=>r.path.includes('/api/translate')||r.path==='/api/settings/get'),[]);
+    }finally{await f.close();}
 });

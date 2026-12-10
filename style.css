@@ -2058,15 +2058,10 @@ dialog.folio-people-overlay::backdrop{background:rgba(0,0,0,.45)}
 .folio-people-position{display:flex;flex-direction:column;gap:6px;min-width:0}
 .folio-people-position-heading{display:flex;align-items:center;gap:7px;position:relative}
 .folio-people-position-heading>strong{font-size:.95em}
-.folio-people-position-help>summary{cursor:pointer;list-style:none;opacity:.78;font-size:1em;padding:2px 4px}
-.folio-people-position-help>summary::-webkit-details-marker{display:none}
-.folio-people-position-explanation{position:relative;margin:6px 0 4px;padding:9px 11px;background:var(--folio-people-fill);border:1px solid var(--folio-people-line);border-radius:var(--folio-people-radius);font-size:.85em;line-height:1.55}
+.folio-people-position-explanation{grid-column:1/-1;min-width:0;padding:9px 11px;background:var(--folio-people-fill);border:1px solid var(--folio-people-line);border-radius:var(--folio-people-radius);font-size:.85em;line-height:1.55;overflow-wrap:anywhere}
+.folio-people-position-explanation[hidden]{display:none!important}
 .folio-people-position-explanation p{margin:0 0 6px}
 .folio-people-position-explanation p:last-child{margin:0}
-.folio-people-position-heading:has(.folio-people-position-help[open]){display:block}
-.folio-people-position-heading:has(.folio-people-position-help[open])>strong{display:inline-block}
-.folio-people-position-help[open]{display:inline}
-.folio-people-position-help[open]>summary{display:inline-block}
 .folio-people-depth{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .folio-people-top{display:flex;align-items:flex-start;gap:14px;min-width:0}
 .folio-people-photo{flex:0 0 86px;display:flex;flex-direction:column;gap:5px}
@@ -2201,7 +2196,6 @@ dialog.folio-people-overlay::backdrop{background:rgba(0,0,0,.45)}
 .folio-people-tags .folio-people-chip{font-size:.82em;border-radius:5px;padding:3px 7px;min-height:24px;background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 8%,transparent)}
 .folio-people-tags select{min-height:27px;font-size:.84em;padding:4px 7px}
 .folio-people-position>select{font-size:.9em;padding:6px 8px;min-height:30px}
-.folio-people-position-help>summary{font-size:.9em}
 .folio-people-connection-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 .folio-people-connection-actions>.folio-people-secondary{flex:0 1 auto;min-height:28px}
 .folio-people-connection-actions>[aria-pressed="true"]{background:color-mix(in srgb,var(--folio-people-accent) 15%,transparent);border-color:color-mix(in srgb,var(--folio-people-accent) 45%,transparent);font-weight:600}
@@ -2280,7 +2274,6 @@ dialog.folio-people-management .folio-people-photo img{
 .folio-people-overlay .folio-people-panel textarea{font-size:1em;line-height:1.55}
 .folio-people-overlay .folio-people-panel select{font-size:.96em}
 .folio-people-secondary,.folio-people-field-bar .folio-people-mode-button{font-size:.92em}
-.folio-people-position-help>summary{font-size:.95em}
 .folio-people-linked-chip,.folio-people-tags .folio-people-chip{font-size:.91em}
 .folio-people-hint,.folio-people-bottom .folio-people-status{font-size:.88em}
 .folio-people-link-section{display:flex;flex-direction:column;gap:9px;min-width:0}
@@ -2495,10 +2488,9 @@ dialog.folio-people-management .folio-people-photo img{
 .folio-people-position{
     display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px
 }
-.folio-people-position-heading{display:flex;flex-wrap:wrap;min-width:0}
-.folio-people-position-heading:has(.folio-people-position-help[open]){display:flex;grid-column:1/-1}
-.folio-people-position-heading:has(.folio-people-position-help[open])+select{grid-column:1/-1}
-.folio-people-position-help[open]{display:block;flex:1 1 100%}
+.folio-people-position-heading{display:flex;flex-wrap:nowrap;min-width:0}
+.folio-people-position-heading>strong{white-space:nowrap}
+.folio-people-position-heading>.folio-people-position-info{flex:0 0 auto}
 .folio-people-position>select{min-height:28px;font-size:.94em;padding:4px 6px}
 .folio-people-position>.folio-people-depth{grid-column:1/-1}
 .folio-people-connection-section>.folio-people-section-heading{display:flex;flex-wrap:wrap;gap:6px}
