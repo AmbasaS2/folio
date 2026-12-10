@@ -702,6 +702,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         // Read-only translations do not write the character or persona.
         // The source snapshot is retained; no full-card server read per field.
         await recordField(key,{source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues},{defer});
+        if(issues.includes('truncated'))translationPartial=true;
     }
     async function commitTranslation(key,text,force=false){
         const rec=validRecord(key),cfg=core.translationSettings();
@@ -852,7 +853,10 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         return core.peopleTranslationKeys(kind,initial);
     }
     async function autoTranslate(){
-        const keys=[...new Set(requestedTranslationKeys())].filter(key=>currentSource(key).trim()&&!validRecord(key)&&!translationFile?.fields?.[key]?.pending);
+        const keys=[...new Set(requestedTranslationKeys())].filter(key=>{
+            const record=validRecord(key);
+            return currentSource(key).trim()&&(!record||record.review?.includes('truncated'))&&!translationFile?.fields?.[key]?.pending;
+        });
         if(!keys.length||closed||mode!=='translated')return;
         await run(async()=>{
             let failure=null,completed=0,processed=0;
@@ -878,6 +882,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
                             const source=sources.find(item=>item.key===key).source;
                             const issues=[...new Set([...review,...core.reviewTranslation(source,text)])];
                             await recordField(key,{source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues},{defer:true});
+                            if(issues.includes('truncated'))translationPartial=true;
                             const field=editors.get(key);if(field)paintField(field);
                             processed++;progress();
                         },

@@ -671,10 +671,74 @@ export function buildPeopleFieldBatchPrompt(entries,{targetLanguage='ko',additio
     return buildLoreTranslationPrompt({source:JSON.stringify(source),targetLanguage,additionalInstructions,protectedRules:protections,outputMode:'json'});
 }
 
-// One request for all selected uncached fields within the existing output
-// budget. Commit only validated field IDs, never positional fragments.
-// On malformed/partial output, repair just missing/damaged fields, at most
-// one retry batch. A transport failure never fans out into per-field calls.
+// Normal reading translations always try the whole field first. Only a
+// confirmed output-length stop warrants smaller requests. Keep boundaries
+// intact, bound the fallback, and retain readable partial text on failure.
+export async function translateReadingField({
+    source,targetLanguage='ko',additionalInstructions='',fieldHint='',request,signal,
+    lengthLimited=false,initial=null,
+}={}){
+    const guard=()=>{if(signal?.aborted)throw new Error('error.cancelled');};
+    const partial=record=>({...record,review:[...new Set([...(record.review??[]),'truncated'])]});
+    async function attempt(part,depth,known=null,splitFirst=false){
+        guard();
+        if(!part.trim())return {text:part,review:[]};
+        let candidate=known,error=new Error('error.truncated');
+        if(!splitFirst){
+            const issues=[];
+            try{
+                const text=await translateLoreWithValidation({source:part,targetLanguage,
+                    additionalInstructions,fieldHint,request,maxChars:Number.MAX_SAFE_INTEGER,
+                    onWarning:warning=>issues.push(...warning.issues)});
+                guard();
+                const limited=issues.includes('truncated');
+                const usable=text.trim()&&!untranslatedPeopleOutput(part,text,targetLanguage);
+                if(usable){
+                    const result={text,review:[...new Set(issues)]};
+                    if(!limited)return result;
+                    candidate??=result;
+                }
+                if(!limited)throw new Error('error.untranslated');
+            }catch(cause){
+                guard();
+                if(cause?.message!=='error.truncated')throw cause;
+                error=cause;
+            }
+        }
+        // At most two levels of smaller requests, and only for the piece
+        // that was actually length-limited. Tiny or indivisible fields stop.
+        let chunks=[];
+        if(depth<2&&part.length>256){
+            try{chunks=splitLongLoreSource(part,Math.ceil(part.length/2));}catch{}
+        }
+        if(chunks.length>1){
+            const output=[],review=[];
+            let complete=true,translated=false;
+            for(const chunk of chunks){
+                guard();
+                try{
+                    const result=await attempt(chunk,depth+1);
+                    output.push(result.text);review.push(...result.review);
+                    if(chunk.trim())translated=true;
+                    if(result.review.includes('truncated')){complete=false;break;}
+                }catch(cause){guard();error=cause;complete=false;break;}
+            }
+            if(complete)return {text:output.join(''),review:[...new Set(review)]};
+            // Never stitch a successful suffix over an unknown missing
+            // middle. If recovery is incomplete, keep the earlier usable
+            // response or the newly translated contiguous prefix.
+            if(candidate)return partial(candidate);
+            if(translated)return partial({text:output.join(''),review});
+        }
+        if(candidate)return partial(candidate);
+        throw error;
+    }
+    return attempt(String(source??''),0,initial,lengthLimited);
+}
+
+// One initial request for all selected fields. Commit completed fields
+// immediately; retry only unresolved fields. Never split on an ordinary
+// formatting warning or transport error.
 export async function translatePeopleFieldBatch(entries,{
     targetLanguage='ko',additionalInstructions='',
     request,fallback,onResult=()=>{},onFailure=()=>{},signal,
@@ -688,15 +752,33 @@ export async function translatePeopleFieldBatch(entries,{
     let completed=0;
     const success=async(entry,text,review=[])=>{guard();await onResult(entry.key,text,review);completed++;};
     const failure=async(entry,error)=>{guard();failed.push({key:entry.key,error});await onFailure(entry.key,error);};
-    async function single(entry){
+    async function single(entry,{lengthLimited=false,initial=null}={}){
         guard();
         let result;
-        try{result=await fallback(entry.key,entry.source);guard();}
-        catch(error){await failure(entry,error);return;}
-        if(!result||typeof result.text!=='string'||!result.text.trim()){await failure(entry,new Error('error.translation'));return;}
+        try{result=await fallback(entry.key,entry.source,{lengthLimited,initial});guard();}
+        catch(error){
+            guard();
+            if(!initial){await failure(entry,error);return;}
+            result=initial;
+        }
+        if(!result||typeof result.text!=='string'||!result.text.trim()){
+            if(!initial){await failure(entry,new Error('error.translation'));return;}
+            result=initial;
+        }
         await success(entry,result.text,result.review);
     }
-    async function process(items,allowRetry=true){
+    async function smallerBatch(items,depth){
+        // Do not fan out into dozens of calls when an entire provider batch
+        // repeatedly returns no usable output.
+        if(depth>=2){
+            for(const entry of items)await failure(entry,new Error('error.truncated'));
+            return;
+        }
+        const mid=Math.ceil(items.length/2);
+        await process(items.slice(0,mid),false,depth+1);
+        await process(items.slice(mid),false,depth+1);
+    }
+    async function process(items,allowRetry=true,depth=0){
         guard();
         if(items.length===1){await single(items[0]);return;}
         let answer;
@@ -705,26 +787,44 @@ export async function translatePeopleFieldBatch(entries,{
             guard();
         }catch(error){
             guard();
-            if(error?.message==='error.truncated'&&allowRetry){
-                const mid=Math.ceil(items.length/2);
-                await process(items.slice(0,mid),false);
-                await process(items.slice(mid),false);
-            }else for(const entry of items)await failure(entry,error);
+            if(error?.message==='error.truncated')await smallerBatch(items,depth);
+            else for(const entry of items)await failure(entry,error);
             return;
         }
         const parsed=parsePeopleFieldResponse(answer);
-        const invalid=[];
+        const invalid=[],clipped=[];
         for(const entry of items){
             const {key,source}=entry;
             const value=parsed.values.get(key);
-            if(typeof value!=='string'||!value.trim()){invalid.push(entry);continue;}
-            const {text,verification}=finalizeLoreTranslation(source,value,'content',plans.get(key));
-            if(!text.trim()||untranslatedPeopleOutput(source,text,targetLanguage)){invalid.push(entry);continue;}
-            // Reading-only validation is advisory, never a paid retry gate.
-            await success(entry,text,[...verification.issues,...(parsed.partial.has(key)?['truncated']:[])]);
+            const cut=parsed.partial.has(key);
+            let result=null;
+            if(typeof value==='string'&&value.trim()){
+                const {text,verification}=finalizeLoreTranslation(source,value,'content',plans.get(key));
+                if(text.trim()&&!untranslatedPeopleOutput(source,text,targetLanguage)){
+                    result={text,review:[...verification.issues,...(cut?['truncated']:[])]};
+                }
+            }
+            if(cut){clipped.push({entry,initial:result});continue;}
+            if(!result){invalid.push(entry);continue;}
+            // Ordinary formatting discrepancies are advisory, not retry gates.
+            await success(entry,result.text,result.review);
+        }
+        for(const {entry,initial} of clipped){
+            // An open JSON string identifies the affected field. The finish
+            // reason distinguishes actual length limits from malformed JSON.
+            if(answer?.truncated||allowRetry){
+                await single(entry,{lengthLimited:answer?.truncated===true,initial});
+            }else if(initial)await success(entry,initial.text,initial.review);
+            else await failure(entry,new Error('error.translation'));
         }
         if(invalid.length){
-            if(allowRetry)await process(invalid,false);
+            if(answer?.truncated){
+                // If a batch hit the aggregate limit, try only its missing
+                // fields. Halve a still-too-large group; a lone missing field
+                // gets one full-field attempt before its own length fallback.
+                if(invalid.length<items.length)await process(invalid,false,depth);
+                else await smallerBatch(invalid,depth);
+            }else if(allowRetry)await process(invalid,false,depth);
             else for(const entry of invalid)await failure(entry,new Error('error.translation'));
         }
     }

@@ -3215,3 +3215,163 @@ test('image manager updates the shelf directly from the confirmed representative
         assert.equal(await library.locator('.folio-avatar-select[aria-pressed="true"]').getAttribute('aria-label'),'Set representative image: Additional images 2');
     }finally{await f.close();}
 });
+
+test('ordinary AI sheet translation sends all fields once and retries only missing IDs',async()=>{
+    const {translatePeopleFieldBatch}=await import('../people-translation.mjs');
+    const entries=[{key:'description',source:'The traveler is quiet.'},{key:'first_mes',source:'Welcome home.'},{key:'personality',source:'Cautious and loyal.'}];
+    const translated={description:'여행자는 조용하다.',first_mes:'집에 온 것을 환영해.',personality:'신중하고 충실하다.'};
+    const sent=[],done=[];
+    const run=async omit=>{
+        sent.length=0;done.length=0;
+        return translatePeopleFieldBatch(entries,{
+            request:async prompt=>{
+                const ids=Object.keys(JSON.parse(prompt.split('=== SOURCE JSON ===\n').at(-1)));
+                sent.push(ids);
+                return {text:JSON.stringify(Object.fromEntries(ids.filter(id=>!omit||sent.length!==1||id==='description').map(id=>[id,translated[id]]))),truncated:false};
+            },
+            fallback:async(key)=>{throw Error('Unexpected individual request: '+key);},
+            onResult:(key,text)=>done.push([key,text]),
+        });
+    };
+    assert.equal((await run(false)).completed,3);
+    assert.deepEqual(sent,[['description','first_mes','personality']]);
+    assert.equal((await run(true)).completed,3);
+    assert.deepEqual(sent,[['description','first_mes','personality'],['first_mes','personality']]);
+    assert.deepEqual(done.map(([key])=>key),['description','first_mes','personality']);
+});
+
+test('raw provider length stop splits only the clipped field and preserves completed fields and paragraph boundaries',async()=>{
+    const f=await fixture();
+    try{
+        const result=await f.page.evaluate(async path=>{
+            const core=await import(path);
+            const en='The traveler carefully walks along the familiar road toward the village.';
+            const ko='여행자는 익숙한 길을 따라 마을로 조심스럽게 걸어간다.';
+            const source=Array(8).fill(en).join('\n\n');
+            const calls=[],done={},failed=[];
+            host.ctx.ConnectionManagerRequestService={sendRequest:async(id,prompt,tokens,options)=>{
+                calls.push({prompt,tokens,extractData:options.extractData});
+                if(calls.length===1)return {choices:[{finish_reason:'length',message:{content:'{"description":"조용한 여행자.","first_mes":"일부 번역'}}]};
+                const part=prompt.split('=== SOURCE TEXT ===\n').at(-1);
+                return {choices:[{finish_reason:'stop',message:{content:part.replaceAll(en,ko)}}]};
+            }};
+            const cfg={provider:'profile',profile:'test-profile',source:'en',target:'ko',tokens:8192,prompt:''};
+            const result=await core.translateFields([{key:'description',source:'A quiet traveler.'},{key:'first_mes',source}], 'ko',cfg,new AbortController().signal,{
+                onResult:(key,text,review)=>done[key]={text,review},
+                onFailure:(key,error)=>failed.push([key,error.message])
+            });
+            return {calls: calls.map((call,i)=>({tokens:call.tokens,extractData:call.extractData,body:call.prompt.split(i===0?'=== SOURCE JSON ===\n':'=== SOURCE TEXT ===\n').at(-1)})),
+                done,failed,completed:result.completed,source,expected:source.replaceAll(en,ko)};
+        },modulePath.replace('index.js','people-core.mjs'));
+        assert.equal(result.completed,2);
+        assert.deepEqual(result.failed,[]);
+        assert.equal(result.done.description.text,'조용한 여행자.');
+        assert.equal(result.done.first_mes.text,result.expected);
+        assert.ok(!result.done.first_mes.review.includes('truncated'));
+        assert.deepEqual(Object.keys(JSON.parse(result.calls[0].body)),['description','first_mes']);
+        const {splitLongLoreSource,prepareLoreTranslation}=await import('../people-translation.mjs');
+        const parts=splitLongLoreSource(result.source,Math.ceil(result.source.length/2));
+        assert.ok(parts.length>1);
+        assert.equal(parts.join(''),result.source);
+        assert.deepEqual(result.calls.slice(1).map(c=>c.body),parts.map(part=>prepareLoreTranslation(part).promptSource));
+        assert.ok(parts.every(part=>part.length<result.source.length));
+        assert.ok(result.calls.every(c=>c.tokens===8192&&c.extractData===false));
+    }finally{await f.close();}
+});
+
+test('a long single field first sends the full source and only splits on an explicit output limit',async()=>{
+    const f=await fixture();
+    try{
+        const result=await f.page.evaluate(async path=>{
+            const core=await import(path);
+            const en='The traveler carefully walks along the familiar road toward the village.';
+            const ko='여행자는 익숙한 길을 따라 마을로 조심스럽게 걸어간다.';
+            const source=Array(8).fill(en).join('\n\n'),calls=[],review=[];
+            host.ctx.ConnectionManagerRequestService={sendRequest:async(id,prompt)=>{
+                const part=prompt.split('=== SOURCE TEXT ===\n').at(-1);calls.push(part);
+                if(calls.length===1)return {choices:[{finish_reason:'length',message:{content:''}}]};
+                return {choices:[{finish_reason:'stop',message:{content:part.replaceAll(en,ko)}}]};
+            }};
+            const cfg={provider:'profile',profile:'test-profile',source:'en',target:'ko',tokens:4096,prompt:''};
+            const text=await core.translateText(source,'ko',cfg,new AbortController().signal,{fieldKey:'description',onReview:issues=>review.push(...issues)});
+            return {text,source,expected:source.replaceAll(en,ko),calls,review};
+        },modulePath.replace('index.js','people-core.mjs'));
+        assert.equal(result.text,result.expected);
+        const {splitLongLoreSource,prepareLoreTranslation}=await import('../people-translation.mjs');
+        assert.equal(result.calls[0],prepareLoreTranslation(result.source).promptSource);
+        const parts=splitLongLoreSource(result.source,Math.ceil(result.source.length/2));
+        assert.equal(parts.join(''),result.source);
+        assert.deepEqual(result.calls.slice(1),parts.map(part=>prepareLoreTranslation(part).promptSource));
+        assert.ok(!result.review.includes('truncated'));
+    }finally{await f.close();}
+});
+
+test('malformed JSON without a length stop retries only the clipped field whole, and transport failure does not fan out',async()=>{
+    const {translatePeopleFieldBatch}=await import('../people-translation.mjs');
+    const entries=[{key:'description',source:'The traveler is quiet.'},{key:'first_mes',source:'Welcome home.'}];
+    const recover=[],done=[];
+    const result=await translatePeopleFieldBatch(entries,{
+        request:async()=>({text:'{"description":"여행자는 조용하다.","first_mes":"어서',truncated:false}),
+        fallback:async(key,source,options)=>{recover.push({key,source,lengthLimited:options.lengthLimited});return {text:'어서 와.',review:[]};},
+        onResult:(key,text)=>done.push([key,text]),
+    });
+    assert.equal(result.completed,2);
+    assert.deepEqual(recover,[{key:'first_mes',source:'Welcome home.',lengthLimited:false}]);
+    assert.deepEqual(done,[['description','여행자는 조용하다.'],['first_mes','어서 와.']]);
+    let calls=0;
+    const failed=await translatePeopleFieldBatch(entries,{
+        request:async()=>{calls++;throw Error('error.request');},
+        fallback:async()=>{throw Error('Unexpected fallback');},
+    });
+    assert.equal(calls,1);assert.equal(failed.failed.length,2);
+});
+
+test('length recovery retains readable partial output if smaller requests fail and never repeats completed prefix after an ordinary error',async()=>{
+    const {translateReadingField}=await import('../people-translation.mjs');
+    const source=Array(8).fill('The traveler carefully walks along the familiar road toward the village.').join('\n\n');
+    const calls=[];
+    const result=await translateReadingField({source,request:async prompt=>{
+        calls.push(prompt);
+        if(calls.length===1)return {text:'여행자는 익숙한 길을 따라',truncated:true};
+        throw Error('error.request');
+    }});
+    assert.equal(calls.length,2);
+    assert.match(result.text,/여행자는 익숙한 길을 따라/);
+    assert.ok(result.review.includes('truncated'));
+});
+
+test('a saved incomplete translation is retried by the normal missing-fields action and completed or pending records stay untouched',async()=>{
+    const f=await fixture({settings:{peopleTranslation:{provider:'profile',profile:'test-profile',auto:false}}});
+    try{
+        const result=await f.page.evaluate(async path=>{
+            const core=await import(path);
+            const id='char1.png',kind='char';
+            const card=host.peopleCards[id].data;
+            card.description='A quiet traveler.';
+            card.first_mes='Welcome home.';
+            card.personality='Cautious and loyal.';
+            const cfg={provider:'profile',profile:'test-profile',source:'en',target:'ko',tokens:8192,prompt:''};
+            const field=(source,text,review=[],pending=false)=>({source,text,baseline:text,sourceLanguage:'en',targetLanguage:'ko',pending,review});
+            const file=core.translationPath(kind,id);
+            host.translationFiles[file]={version:1,kind,id,fields:{
+                description:field(card.description,'조용한 여행자.'),
+                first_mes:field(card.first_mes,'어서',['truncated']),
+                personality:field(card.personality,'신중하고 충실함.',[],true)
+            }};
+            const calls=[];
+            host.ctx.ConnectionManagerRequestService={sendRequest:async(id,prompt)=>{
+                calls.push(prompt.split('=== SOURCE TEXT ===\n').at(-1));
+                return {choices:[{finish_reason:'stop',message:{content:'집에 온 것을 환영해.'}}]};
+            }};
+            const result=await core.translatePersonBulk(kind,id,'missing',cfg,new AbortController().signal);
+            return {calls,result,record:host.translationFiles[file],original:host.peopleCards[id].data};
+        },modulePath.replace('index.js','people-core.mjs'));
+        assert.deepEqual(result.calls,['Welcome home.']);
+        assert.deepEqual(result.result,{succeeded:1,partial:0,failed:0,skipped:2});
+        assert.equal(result.record.fields.description.text,'조용한 여행자.');
+        assert.equal(result.record.fields.personality.pending,true);
+        assert.equal(result.record.fields.first_mes.text,'집에 온 것을 환영해.');
+        assert.ok(!result.record.fields.first_mes.review.includes('truncated'));
+        assert.equal(result.original.first_mes,'Welcome home.');
+    }finally{await f.close();}
+});

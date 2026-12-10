@@ -1,5 +1,5 @@
 // Independent character/persona editing. No request is made on import.
-import { prepareLoreTranslation, finalizeLoreTranslation, splitLongLoreSource, translateLoreWithValidation, immutableCardTokens, checkLoreTranslation, peopleFieldGuidance, translatePeopleFieldBatch, untranslatedPeopleOutput } from './people-translation.mjs';
+import { prepareLoreTranslation, finalizeLoreTranslation, splitLongLoreSource, translateLoreWithValidation, immutableCardTokens, checkLoreTranslation, peopleFieldGuidance, translatePeopleFieldBatch, translateReadingField, untranslatedPeopleOutput } from './people-translation.mjs';
 const NS = 'characterFolio';
 const LEGACY_PEOPLE_STYLE = 'Use concise, natural language for character/persona profiles, and preserve the original literary voice in greetings and dialogue. Keep established names, relationships, viewpoint, tone, politeness and factual meaning. Never roleplay, continue, summarize, censor, embellish or invent the source.';
 // Keep exact historical defaults only for recognizing unmodified saved settings.
@@ -422,7 +422,10 @@ async function requestProfile(prompt,settings,signal,{allowPartial=false}={}){
     if(!settings.profile||!svc||typeof svc.sendRequest!=='function')fail('error.profile');
     let result;
     try{
-        result=await awaitAbortable(svc.sendRequest(settings.profile,prompt,settings.tokens??8192,{stream:false,signal,extractData:true,includePreset:false,includeInstruct:false,instructSettings:{}}),signal);
+        // ST's extracted reading response contains only content/reasoning,
+        // discarding the provider's finish reason. Request the same raw reply
+        // (not a second generation) so length fallback is based on evidence.
+        result=await awaitAbortable(svc.sendRequest(settings.profile,prompt,settings.tokens??8192,{stream:false,signal,extractData:!allowPartial,includePreset:false,includeInstruct:false,instructSettings:{}}),signal);
     }catch(error){
         throwIfCancelled(signal);
         if(String(error?.message??'').startsWith('error.'))throw error;
@@ -431,10 +434,26 @@ async function requestProfile(prompt,settings,signal,{allowPartial=false}={}){
     throwIfCancelled(signal);
     // Match Lorebook Manager: a known truncated/empty response is not a
     // completed translation. Ordinary format discrepancies are reviewable.
-    const finish=String(result?.finishReason??result?.finish_reason??result?.stop_reason??result?.choices?.[0]?.finish_reason??result?.candidates?.[0]?.finishReason??'').toLowerCase();
-    const truncated=['length','max_tokens','max_output_tokens','model_length','max_tokens_reached'].includes(finish);
+    const finish=String(result?.finishReason??result?.finish_reason??result?.stop_reason??result?.choices?.[0]?.finish_reason??result?.choices?.[0]?.stop_reason??result?.candidates?.[0]?.finishReason??result?.details?.finish_reason??'').toLowerCase();
+    const truncated=['length','max_tokens','max_output_tokens','model_length','max_tokens_reached','max_new_tokens','max_completion_tokens','max_length'].includes(finish);
     if(truncated&&!allowPartial)fail('error.truncated');
-    const value=typeof result==='string'?result:result?.content??result?.text??result?.message?.content??result?.message;
+    // Older services and fixtures may still return an already extracted
+    // string. For raw provider responses reuse ST's own content extractor
+    // with the translation profile's API, not the currently active RP model.
+    let value=[result,result?.content,result?.text,result?.message?.content,result?.message].find(v=>typeof v==='string');
+    if(value===undefined){
+        let api;
+        try{api=svc.validateProfile?.(svc.getProfile?.(settings.profile))?.selected;}catch{}
+        const extract=(await host()).extractMessageFromData;
+        if(typeof extract==='function'){
+            try{value=extract(result,api??(result?.response||Array.isArray(result)?'textgenerationwebui':'openai'));}catch{}
+        }
+        if(typeof value!=='string'||!value.trim()){
+            const raw=result?.choices?.[0]?.message?.content??result?.choices?.[0]?.text??result?.content??result?.message?.content??result?.response??result?.[0]?.content;
+            value=Array.isArray(raw)?raw.filter(p=>p?.type==='text'||!p?.type&&typeof p?.text==='string').map(p=>p.text).join(''):raw;
+        }
+    }
+    throwIfCancelled(signal);
     let out=typeof value==='string'?value.trim():'';
     if(out.length>=6&&out.startsWith('\x60\x60\x60')&&out.endsWith('\x60\x60\x60')){
         const inner=out.slice(3,-3);
@@ -491,11 +510,20 @@ export async function translateText(text,lang,settings,signal,options={}){
         if(!settings.profile)fail('error.profile');
         const additionalInstructions=[normalizePeopleStyle(settings.prompt),options.reflection??''].filter(Boolean).join('\n\n');
         try{
-            result=await translateLoreWithValidation({source,targetLanguage:lang,field:'content',
-                additionalInstructions,fieldHint:peopleFieldGuidance(options.fieldKey),requireVerified:strict,resumeScope:settings.profile,
-                maxChars:strict?Math.max(256,Math.min(12500,Math.floor((settings.tokens??8192)*2))):Number.MAX_SAFE_INTEGER,
-                request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:!strict}),
-                onWarning:({issues})=>options.onReview?.(issues)});
+            if(strict){
+                result=await translateLoreWithValidation({source,targetLanguage:lang,field:'content',
+                    additionalInstructions,fieldHint:peopleFieldGuidance(options.fieldKey),requireVerified:true,resumeScope:settings.profile,
+                    maxChars:Math.max(256,Math.min(12500,Math.floor((settings.tokens??8192)*2))),
+                    request:prompt=>requestProfile(prompt,settings,signal),
+                    onWarning:({issues})=>options.onReview?.(issues)});
+            }else{
+                const reading=await translateReadingField({source,targetLanguage:lang,additionalInstructions,
+                    fieldHint:peopleFieldGuidance(options.fieldKey),signal,
+                    lengthLimited:options.lengthLimited===true,initial:options.initial??null,
+                    request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:true})});
+                result=reading.text;
+                if(reading.review.length)options.onReview?.(reading.review);
+            }
         }catch(error){
             throwIfCancelled(signal);
             if(String(error?.message??'').startsWith('error.'))throw error;
@@ -520,9 +548,9 @@ export async function translateFields(entries,lang,settings,signal,{onResult,onF
     return translatePeopleFieldBatch(entries,{
         targetLanguage:lang,additionalInstructions:normalizePeopleStyle(settings.prompt),
         request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:true}),
-        fallback:async(key,source)=>{
+        fallback:async(key,source,recovery={})=>{
             const review=[];
-            const text=await translateText(source,lang,settings,signal,{fieldKey:key,onReview:issues=>review.push(...issues)});
+            const text=await translateText(source,lang,settings,signal,{fieldKey:key,...recovery,onReview:issues=>review.push(...issues)});
             return {text,review};
         },
         onResult,onFailure,signal,
