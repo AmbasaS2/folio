@@ -1824,12 +1824,14 @@
             font-size: 16px;
         }
 
-        .folio-overlay:has(.folio-chat-search:focus, .folio-memo-input:focus) {
+        /* Keep the memo drawer in place until it closes. Blurring the textarea
+           on pointer-down must not move the Save/Cancel buttons before click. */
+        .folio-overlay:has(.folio-chat-search:focus, .folio-memo-editor) {
             align-items: flex-start;
             padding-top: env(safe-area-inset-top, 0px);
         }
 
-        .folio-overlay:has(.folio-chat-search:focus, .folio-memo-input:focus) .folio-drawer {
+        .folio-overlay:has(.folio-chat-search:focus, .folio-memo-editor) .folio-drawer {
             max-height: min(78%, clamp(13rem, 45svh, 26rem));
             border-radius: var(--folio-radius-large);
         }

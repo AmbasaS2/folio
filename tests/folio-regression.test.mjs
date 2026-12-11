@@ -38,6 +38,7 @@ async function fixture({
     device = width < 608 ? 'mobile' : 'desktop',
     hasTouch = device === 'mobile',
     userAgent = device === 'mobile' ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' : undefined,
+    emulateWebKitMemo = false,
     platform, maxTouchPoints, recentChats = '{"maxDisplayed":1,"collapsedDisplayed":1}',
 } = {}) {
     const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch, userAgent });
@@ -56,7 +57,7 @@ async function fixture({
         if (url.origin !== base) return route.abort();
         const files = {
             '/': ['text/html', '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body><main id="chat"><div class="welcomePanel"><div class="welcomeShortcuts"><button id="native-shortcut">Native shortcut</button></div></div></main><aside id="extensions_settings2"></aside></body></html>'],
-            '/style.css': ['text/css', css],
+            '/style.css': ['text/css', emulateWebKitMemo ? css.replace('@supports (-webkit-touch-callout: none)', '@supports (display: flex)') : css],
             [modulePath]: ['text/javascript', source],
             [modulePath.replace('index.js','slothDebug.mjs')]: ['text/javascript', debugSource],
             '/script.js': ['text/javascript', stub],
@@ -420,6 +421,51 @@ test('character pin and memo persist without replacing an unchanged card on note
         assert.equal(await card.evaluate(node=>node.isConnected),true);
         assert.equal(await f.page.evaluate(()=>host.ctx.extensionSettings.characterFolio.notesByAvatar['char3.png']),'A note for this character');
         assert.deepEqual(await f.requests(),[]);
+    } finally { await f.close(); }
+});
+
+test('mobile WebKit memo layout stays stable through blur and saves both kinds of notes', async () => {
+    // Enable the actual WebKit-only CSS in Chromium, then exercise pointer-down
+    // and pointer-up separately. A user tap must not become an outside click.
+    const f = await fixture({ width: 390, count: 3, emulateWebKitMemo: true });
+    const { page } = f;
+    try {
+        for (const [kind, avatar, store] of [
+            ['character', 'char0.png', 'notesByAvatar'],
+            ['persona', 'persona-a.png', 'personaNotes'],
+        ]) {
+            if (kind === 'persona') {
+                await page.locator('.folio-mode-button').click();
+                await page.waitForFunction(() => document.querySelector('#character-folio-root').dataset.shelfMode === 'persona');
+            }
+            const card = page.locator(`.folio-card[data-avatar="${avatar}"]`);
+            const input = page.locator('.folio-memo-input');
+            const save = page.locator('.folio-memo-editor button[type="submit"]');
+            const overlay = page.locator('.folio-overlay');
+            const value = `A mobile ${kind} note`;
+            await card.locator('.folio-memo-edit').click();
+            await input.fill(value);
+            assert.equal(await overlay.evaluate(el => getComputedStyle(el).alignItems), 'flex-start');
+            const before = await save.boundingBox();
+            assert.ok(before);
+            await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+            await page.mouse.down();
+            const after = await save.boundingBox();
+            assert.ok(after);
+            assert.ok(Math.abs(after.y - before.y) < 1, 'Save must not move when the textarea loses focus');
+            assert.equal(await input.evaluate(el => el === document.activeElement), false);
+            await page.mouse.up();
+            assert.equal(await overlay.isVisible(), false);
+            assert.equal(await card.locator('.folio-memo').textContent(), value);
+            assert.equal(await page.evaluate(({ store, avatar }) => host.ctx.extensionSettings.characterFolio[store][avatar], { store, avatar }), value);
+            await card.locator('.folio-memo-edit').click();
+            assert.equal(await input.inputValue(), value);
+            await input.fill('Discard this edit');
+            await page.locator('.folio-memo-actions button[type="button"]').click();
+            assert.equal(await overlay.isVisible(), false);
+            assert.equal(await card.locator('.folio-memo').textContent(), value);
+        }
+        assert.deepEqual(await f.requests(), []);
     } finally { await f.close(); }
 });
 
