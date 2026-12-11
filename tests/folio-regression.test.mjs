@@ -289,6 +289,7 @@ test('Folio activation owns only its native Recent Chats override and welcome pa
             const writes = () => page.evaluate(() => host.stats.accountWrites);
             const enabled = page.locator('#folio-enabled');
             const help = page.locator('.folio-enabled-help');
+            assert.equal(await help.locator('.folio-enabled-help-text').textContent(), 'While Folio is enabled, both Recent Chats limits are set to 1 and the native welcome panel is hidden. Disabling Folio restores the previous limits unless they were changed elsewhere.');
             assert.equal(JSON.parse(await current()).maxDisplayed, 1);
             assert.equal(JSON.parse(await current()).collapsedDisplayed, 1);
             assert.equal(await writes(), 2);
@@ -2559,7 +2560,11 @@ test('common settings align activation and translation, with compact right-align
                 const fonts=[enabled,translation,cleanup].map(node=>getComputedStyle(node).fontSize);
                 const detail=getComputedStyle(translation.parentElement);
                 const checkbox=enabled.querySelector('input').getBoundingClientRect();
-                return {rows:rows.map(r=>({height:r.height,right:r.right})),lefts:icons.map(r=>r.left),fonts,border:[detail.borderLeftWidth,detail.borderRightWidth,detail.borderBottomWidth],rightInset:rows[0].right-checkbox.right};
+                const label=enabled.querySelector('.folio-setting-label');
+                const labelRect=label.getBoundingClientRect();
+                const info=enabled.parentElement.querySelector('.folio-enabled-help > summary').getBoundingClientRect();
+                const range=document.createRange();range.selectNodeContents(label);
+                return {rows:rows.map(r=>({height:r.height,right:r.right})),lefts:icons.map(r=>r.left),fonts,border:[detail.borderLeftWidth,detail.borderRightWidth,detail.borderBottomWidth],rightInset:rows[0].right-checkbox.right,infoGap:info.left-labelRect.right,infoBeforeCheckbox:info.right<=checkbox.left,oneLine:range.getClientRects().length===1,infoAligned:Math.abs((info.top+info.bottom)-(labelRect.top+labelRect.bottom))<=2};
             });
             assert.ok(Math.abs(geometry.lefts[0]-geometry.lefts[1])<=1,JSON.stringify(geometry));
             assert.ok(geometry.rows.slice(0,2).every(r=>r.height>=34&&r.height<=38),JSON.stringify(geometry));
@@ -2567,6 +2572,13 @@ test('common settings align activation and translation, with compact right-align
             assert.equal(geometry.fonts[0],geometry.fonts[1],JSON.stringify(geometry));
             assert.deepEqual(geometry.border,['0px','0px','0px']);
             assert.ok(geometry.rightInset<8,JSON.stringify(geometry));
+            assert.ok(geometry.infoGap>=0&&geometry.infoGap<=10&&geometry.infoBeforeCheckbox&&geometry.oneLine&&geometry.infoAligned,JSON.stringify(geometry));
+            const help=common.locator('.folio-enabled-help');
+            await help.locator('summary').click();
+            assert.equal(await common.locator('#folio-enabled').isChecked(),true);
+            const helpGeometry=await help.evaluate(el=>{const body=el.querySelector('.folio-enabled-help-text').getBoundingClientRect(),bounds=el.getBoundingClientRect(),summary=el.querySelector('summary').getBoundingClientRect();return {width:body.width,bounds:bounds.width,below:body.top>=summary.bottom-1};});
+            assert.ok(helpGeometry.below&&helpGeometry.width>=helpGeometry.bounds*.9,JSON.stringify(helpGeometry));
+            await help.locator('summary').click();
             await common.locator('.folio-common-translation-row').click();
             assert.equal(await common.locator('[data-folio-people-settings] > .folio-people-section-body').isVisible(),true);
             await common.locator('.folio-common-translation-row').click();

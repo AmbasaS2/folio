@@ -271,7 +271,7 @@ const UI_ENGLISH = Object.freeze({
   "memo.label": "Note for {0}, up to {1} characters",
   "settings.enabled": "Enable Folio",
   "settings.enabledHelp": "About enabling Folio",
-  "settings.enabledMessage": "While Folio is enabled, both Recent Chats limits are set to 1 and the native welcome panel is hidden. Disabling Folio restores the previous limits unless they were changed elsewhere. No custom CSS is needed.",
+  "settings.enabledMessage": "While Folio is enabled, both Recent Chats limits are set to 1 and the native welcome panel is hidden. Disabling Folio restores the previous limits unless they were changed elsewhere.",
   "settings.common": "Shared settings",
   "settings.data": "Data management",
   "settings.quality": "Portrait quality",

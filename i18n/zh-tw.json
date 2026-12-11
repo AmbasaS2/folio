@@ -73,7 +73,7 @@
   "folio.memo.label": "{0} 的備註，最多 {1} 個字元",
   "folio.settings.enabled": "啟用 Folio",
   "folio.settings.enabledHelp": "關於啟用 Folio",
-  "folio.settings.enabledMessage": "啟用後，Recent Chats 的兩個顯示數量均設為 1，並隱藏原生歡迎面板。停用後恢復未在其他地方修改的原設定。無需自訂 CSS。",
+  "folio.settings.enabledMessage": "啟用後，Recent Chats 的兩個顯示數量均設為 1，並隱藏原生歡迎面板。停用後恢復未在其他地方修改的原設定。",
   "folio.settings.quality": "肖像畫質",
   "folio.settings.qualityLow": "低畫質縮圖",
   "folio.settings.qualityHigh": "高畫質原圖",
