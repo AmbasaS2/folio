@@ -18,7 +18,7 @@ https://github.com/AmbasaS2/folio
 
 When no chat is selected, click a character's portrait or name to open the chat drawer. Adjust the desktop and mobile layouts in extension settings.
 
-Folio does not itself speed up SillyTavern. Reducing Recent Chats is an optional, separate setting.
+Enabling Folio automatically sets both Recent Chats limits to 1 and hides the native welcome panel. Disable Folio to restore the previous limits (unless changed elsewhere). No manual CSS is required. This reduces native welcome-screen chat requests; Folio does not accelerate other SillyTavern loading.
 
 🐞 Bug reports: copy Debug logs from the bottom of the extension settings.
 
@@ -36,7 +36,7 @@ https://github.com/AmbasaS2/folio
 
 채팅이 선택되지 않은 메인 화면에서 캐릭터 초상화나 이름을 누르면 채팅 서랍이 열립니다. 확장 설정에서 PC와 모바일 화면을 각각 조절할 수 있습니다.
 
-Folio 자체가 실리태번 로딩을 빠르게 만드는 것은 아닙니다. Recent Chats 설정은 선택 사항입니다.
+Folio를 활성화하면 Recent Chats의 두 표시 개수가 1로 설정되고 기본 웰컴 패널이 숨겨집니다. 비활성화하면 다른 곳에서 변경하지 않은 기존 설정이 복원됩니다. 별도의 CSS 설정은 필요하지 않습니다. 기본 메인 화면의 채팅 로딩 부담을 줄이는 기능이며, 다른 원인의 로딩 속도를 개선하지는 않습니다.
 
 🐞 오류 제보: 확장 설정 맨 아래의 디버그 로그를 복사해 주세요.
 

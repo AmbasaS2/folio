@@ -2662,3 +2662,11 @@ body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
 .folio-people-field-title>.folio-people-field-tokens{flex:0 0 auto;font-size:.78em;font-weight:400;opacity:.66;font-variant-numeric:tabular-nums;white-space:nowrap}
 .folio-people-field-tokens:empty{display:none}
 @media(max-width:420px){.folio-people-field-title>.folio-people-field-tokens{font-size:.76em}}
+
+/* Hide only the native panel that Folio has successfully replaced. */
+#chat > .welcomePanel.folio-welcome-replaced { display: none !important; }
+.folio-settings .folio-enabled-row { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; align-items: start; }
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-enabled-row > .folio-enabled-setting { grid-area: 1 / 1; padding-inline-end: 28px; }
+.folio-settings .folio-enabled-row > .folio-enabled-help { grid-area: 1 / 1; pointer-events: none; }
+.folio-settings .folio-enabled-row > .folio-enabled-help > summary { height: 34px; pointer-events: auto; }
+.folio-settings .folio-enabled-row > .folio-enabled-help > p { pointer-events: auto; }

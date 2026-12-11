@@ -72,6 +72,8 @@
   "folio.memo.placeholder": "このキャラクターについての短いメモ",
   "folio.memo.label": "{0}のメモ、最大{1}文字",
   "folio.settings.enabled": "Folioを有効にする",
+  "folio.settings.enabledHelp": "Folio の有効化について",
+  "folio.settings.enabledMessage": "有効にすると Recent Chats の2つの表示件数が1になり、標準のウェルカムパネルが非表示になります。無効にすると、別の場所で変更されていない元の設定を復元します。カスタム CSS は不要です。",
   "folio.settings.quality": "ポートレート画質",
   "folio.settings.qualityLow": "低画質サムネイル",
   "folio.settings.qualityHigh": "高画質オリジナル",

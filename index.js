@@ -1,3 +1,5 @@
+import { accountStorage } from '../../../util/AccountStorage.js';
+import { openWelcomeScreen } from '../../../welcome-screen.js';
 import { slothDebug, mountSlothDebugPanel, copySlothDebugText } from './slothDebug.mjs';
 import { openPeopleEditor, closePeopleEditor, installPeopleSettings, syncPeopleSettings, peopleAvatarChanged, stopPeopleBulkTranslation, pt } from './people-ui.mjs';
 import { personaList, personaPortrait, activePersona, applyPersona, getPersonaTags, getAvailablePersonaTags, personaTagKey } from './people-core.mjs';
@@ -268,6 +270,8 @@ const UI_ENGLISH = Object.freeze({
   "memo.placeholder": "A short note about this character",
   "memo.label": "Note for {0}, up to {1} characters",
   "settings.enabled": "Enable Folio",
+  "settings.enabledHelp": "About enabling Folio",
+  "settings.enabledMessage": "While Folio is enabled, both Recent Chats limits are set to 1 and the native welcome panel is hidden. Disabling Folio restores the previous limits unless they were changed elsewhere. No custom CSS is needed.",
   "settings.common": "Shared settings",
   "settings.data": "Data management",
   "settings.quality": "Portrait quality",
@@ -2331,6 +2335,7 @@ function mountFolio(welcomePanel) {
         drawerElement = existingOverlay.querySelector('.folio-drawer');
         if (!document.getElementById(SHORTCUTS_HOST_ID)) mountWelcomeShortcuts(welcomePanel, chatElement);
         keepWelcomeShortcutsLast(chatElement);
+        welcomePanel.classList.add('folio-welcome-replaced');
         return;
     }
 
@@ -2358,6 +2363,7 @@ function mountFolio(welcomePanel) {
     if (overlayElement) document.body.appendChild(overlayElement);
     mountWelcomeShortcuts(welcomePanel, chatElement);
     keepWelcomeShortcutsLast(chatElement);
+    welcomePanel.classList.add('folio-welcome-replaced');
 }
 
 function mountCurrentWelcome() {
@@ -3472,6 +3478,41 @@ function clearDetachedRootReferences() {
     activeChatState = null;
 }
 
+function syncRecentChatsSettings(active, storage) {
+    const key = 'recentChatsSettings';
+    const backupKey = 'folioRecentChatsPrevious';
+    const current = storage.getItem(key);
+    const previous = storage.getItem(backupKey);
+    const limited = raw => {
+        let settings = {};
+        try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) settings = parsed;
+        } catch { /* Use native defaults for an invalid stored value. */ }
+        return JSON.stringify({ ...settings, maxDisplayed: 1, collapsedDisplayed: 1 });
+    };
+    if (active) {
+        const next = limited(current);
+        if (current === next) return false;
+        // Keep one account-scoped snapshot, including a missing native key.
+        storage.setItem(backupKey, JSON.stringify(current));
+        storage.setItem(key, next);
+        return true;
+    }
+    if (previous === null) return false;
+    let original;
+    try { original = JSON.parse(previous); } catch { return false; }
+    if (original !== null && typeof original !== 'string') return false;
+    // Do not overwrite a later change made by another extension or device.
+    const restore = current === limited(original);
+    if (restore) {
+        if (original === null) storage.removeItem(key);
+        else storage.setItem(key, original);
+    }
+    storage.removeItem(backupKey);
+    return restore;
+}
+
 function stopFolioRuntime() {
     void stopPeopleBulkTranslation();
     closePeopleEditor(true);
@@ -3489,6 +3530,9 @@ function stopFolioRuntime() {
     closeMenu();
     unbindRuntimeEvents();
     restoreWelcomeShortcuts();
+    const nativeWelcome = findDirectWelcomePanel();
+    nativeWelcome?.classList.remove('folio-welcome-replaced');
+    const restoredRecentChats = syncRecentChatsSettings(false, accountStorage);
 
     document.getElementById(ROOT_ID)?.remove();
     window.removeEventListener('resize', syncDrawerInset);
@@ -3511,11 +3555,16 @@ function stopFolioRuntime() {
     pendingCharacterRefresh = false;
     sessionRecentByAvatar.clear();
     randomOrderByAvatar.clear();
+    // Refresh only a currently visible native welcome screen after restoring its limits.
+    if (restoredRecentChats && nativeWelcome && !safeContext()?.getCurrentChatId?.()) {
+        void openWelcomeScreen({ force: true }).catch(error => console.warn('[Folio] Could not refresh the native welcome screen:', error));
+    }
 }
 
 function startFolioRuntime() {
     if (!lifecycleEnabled || !getFolioSettings().enabled) return;
     if (!folioRuntimeActive) {
+        syncRecentChatsSettings(true, accountStorage);
         folioRuntimeActive = true;
         runtimeRevision += 1;
     }

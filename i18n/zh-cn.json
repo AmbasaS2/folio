@@ -72,6 +72,8 @@
   "folio.memo.placeholder": "关于此角色的简短备注",
   "folio.memo.label": "{0} 的备注，最多 {1} 个字符",
   "folio.settings.enabled": "启用 Folio",
+  "folio.settings.enabledHelp": "关于启用 Folio",
+  "folio.settings.enabledMessage": "启用后，Recent Chats 的两个显示数量均设为 1，并隐藏原生欢迎面板。停用后恢复未在其他地方修改的原设置。无需自定义 CSS。",
   "folio.settings.quality": "肖像画质",
   "folio.settings.qualityLow": "低画质缩略图",
   "folio.settings.qualityHigh": "高清原图",

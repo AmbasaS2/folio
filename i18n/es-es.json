@@ -72,6 +72,8 @@
   "folio.memo.placeholder": "Una nota breve sobre este personaje",
   "folio.memo.label": "Nota de {0}, hasta {1} caracteres",
   "folio.settings.enabled": "Activar Folio",
+  "folio.settings.enabledHelp": "Acerca de activar Folio",
+  "folio.settings.enabledMessage": "Al activar Folio, ambos límites de Recent Chats se establecen en 1 y se oculta el panel de bienvenida nativo. Al desactivarlo, se restauran los valores anteriores si no se cambiaron en otro lugar. No se necesita CSS personalizado.",
   "folio.settings.quality": "Calidad del retrato",
   "folio.settings.qualityLow": "Miniatura de baja resolución",
   "folio.settings.qualityHigh": "Original de alta resolución",
