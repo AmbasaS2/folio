@@ -2468,7 +2468,7 @@ test('persona tags persist by avatar, deduplicate and filter independently of na
     }finally{await f.close();}
 });
 
-test('AI repair is bounded; imperfect reading translation is retained but original is untouched',async()=>{
+test('imperfect reading translation is retained without a paid retry and original is untouched',async()=>{
     const f=await fixture({settings:{peopleTranslation:{provider:'profile',profile:'test-profile',auto:false}}});
     try{
         const {page}=f;
@@ -2479,20 +2479,39 @@ test('AI repair is bounded; imperfect reading translation is retained but origin
             host.persistedPower=structuredClone(host.ctx.powerUserSettings);
             host.ctx.ConnectionManagerRequestService={sendRequest:async(id,prompt)=>{
                 host.profileRequests.push(prompt);
-                return {content:host.profileRequests.length===1?'Bob':'Bob is 99'};
+                if(host.profileRequests.length!==1)throw Error('Unexpected reading translation retry');
+                return {content:'Bob'};
             }};
         });
         await page.locator('.folio-mode-button').click();
         await page.locator('.folio-card[data-avatar="persona-b.png"] .folio-card-open').click();
         await page.getByRole('button',{name:'Translation',exact:true}).click();
         await page.waitForFunction(()=>!document.querySelector('.folio-people-panel').hasAttribute('aria-busy')&&Object.values(host.translationFiles).some(v=>v.fields.description?.review?.length));
-        assert.equal(await page.evaluate(()=>host.profileRequests.length),2);
+        assert.equal(await page.evaluate(()=>host.profileRequests.length),1);
         const record=await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description);
-        assert.ok(record.text.trim());
+        assert.equal(record.text,'Bob');
+        assert.equal(record.baseline,'Bob');
+        assert.equal(record.pending,false);
         assert.equal(await page.getByRole('textbox',{name:'Persona description',exact:true}).inputValue(),record.text);
-        assert.ok(record.review.length);
+        assert.ok(record.review.includes('protected-tokens'));
+        assert.ok(record.review.includes('numbers'));
+        assert.ok(record.review.includes('line-structure'));
+        assert.ok(record.review.includes('line-alignment'));
+        assert.equal(await page.evaluate(()=>host.ctx.powerUserSettings.persona_descriptions['persona-b.png'].description),'- Name: Bob {{user}}\n- Age: 21');
         assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].description),'- Name: Bob {{user}}\n- Age: 21');
     }finally{await f.close();}
+});
+
+test('verified original-reflection translation repairs at most once and rejects an unsafe result',async()=>{
+    const {translateLoreWithValidation}=await import('../people-translation.mjs');
+    const source='- Name: Bob {{user}}\n- Age: 21';
+    const calls=[];
+    await assert.rejects(translateLoreWithValidation({source,targetLanguage:'ko',requireVerified:true,
+        request:async prompt=>{calls.push(prompt);return calls.length===1?'Bob':'Bob is 99';},
+    }),/error\.structure/);
+    assert.equal(calls.length,2);
+    assert.match(calls[1],/=== ORIGINAL SOURCE ===/);
+    assert.ok(calls[1].includes(source));
 });
 
 test('translation uses native toastr, identifies the sheet and returns the container to the host',async()=>{
