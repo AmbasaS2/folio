@@ -38,7 +38,7 @@ async function fixture({
     device = width < 608 ? 'mobile' : 'desktop',
     hasTouch = device === 'mobile',
     userAgent = device === 'mobile' ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' : undefined,
-    platform, maxTouchPoints,
+    platform, maxTouchPoints, recentChats = '{"maxDisplayed":1,"collapsedDisplayed":1}',
 } = {}) {
     const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch, userAgent });
     if (platform !== undefined || maxTouchPoints !== undefined) {
@@ -60,6 +60,8 @@ async function fixture({
             [modulePath]: ['text/javascript', source],
             [modulePath.replace('index.js','slothDebug.mjs')]: ['text/javascript', debugSource],
             '/script.js': ['text/javascript', stub],
+            '/scripts/util/AccountStorage.js': ['text/javascript', 'export const accountStorage = { getItem: key => window.host.accountStorage.get(key) ?? null, setItem: (key, value) => { const h=window.host; if(h.accountStorage.get(key)!==String(value)){h.accountStorage.set(key,String(value));h.stats.accountWrites++;h.ctx.saveSettingsDebounced();} }, removeItem: key => {const h=window.host;if(h.accountStorage.delete(key)){h.stats.accountWrites++;h.ctx.saveSettingsDebounced();}} };'],
+            '/scripts/welcome-screen.js': ['text/javascript', 'export async function openWelcomeScreen({force=false}={}) { if(force && !window.host.ctx.getCurrentChatId()) window.host.stats.nativeWelcomeRefreshes++; }'],
             [modulePath.replace('index.js','people-core.mjs')]: ['text/javascript', peopleCore],
             [modulePath.replace('index.js','people-ui.mjs')]: ['text/javascript', peopleUi],
             [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
@@ -79,8 +81,8 @@ async function fixture({
         return route.abort();
     });
     await page.goto(base);
-    await page.evaluate(({ count, settings, defer, settingsHtml, files }) => {
-        const stats = { requests: [], saves: 0, avatarRefreshes: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], fastRenames: [], renameEvents: [], reloads: 0, remoteRenames: [], observers: [], notices: [] };
+    await page.evaluate(({ count, settings, defer, settingsHtml, files, recentChats }) => {
+        const stats = { requests: [], saves: 0, accountWrites: 0, nativeWelcomeRefreshes: 0, avatarRefreshes: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], fastRenames: [], renameEvents: [], reloads: 0, remoteRenames: [], observers: [], notices: [] };
         const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED','CHARACTER_EDITED','PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED','multi_avatar_changed'];
         const bindings = new Map(eventNames.map(name => [name, new Set()]));
         const characters = Array.from({ length: count }, (_, i) => ({
@@ -126,6 +128,7 @@ async function fixture({
         window.SillyTavern = { getContext: () => ctx };
         const host = window.host = {
             ctx, stats, bindings, defer, refuseSelection: false,
+            accountStorage: new Map(recentChats === null ? [] : [['recentChatsSettings', recentChats]]),
             files: structuredClone(files), nextName: null, confirm: true, failRename: false, failDelete: false, failSave: false,
             persisted: structuredClone(ctx.extensionSettings),
             persistedPower: structuredClone(ctx.powerUserSettings),
@@ -260,7 +263,7 @@ async function fixture({
             if (!host.defer) return Promise.resolve({ok:true,json:async()=>host.chats(body.avatar_url)});
             return new Promise(resolve => pending.push({resolve, signal:options.signal, avatar:body.avatar_url}));
         };
-    }, { count, settings, defer, settingsHtml, files });
+    }, { count, settings, defer, settingsHtml, files, recentChats });
     await page.evaluate(async path => {
         window.folio = await import(path);
         window.folio.onActivate();
@@ -276,6 +279,42 @@ async function fixture({
     };
     return {page,cards,requests,select,tick,close};
 }
+
+test('Folio activation owns only its native Recent Chats override and welcome panel', async () => {
+    for (const recentChats of [null, '{"maxDisplayed":15,"collapsedDisplayed":3}', '{"maxDisplayed":9,"collapsedDisplayed":2,"future":true}']) {
+        const f = await fixture({ recentChats });
+        const { page } = f;
+        try {
+            const current = () => page.evaluate(() => host.accountStorage.get('recentChatsSettings') ?? null);
+            const writes = () => page.evaluate(() => host.stats.accountWrites);
+            const enabled = page.locator('#folio-enabled');
+            const help = page.locator('.folio-enabled-help');
+            assert.equal(JSON.parse(await current()).maxDisplayed, 1);
+            assert.equal(JSON.parse(await current()).collapsedDisplayed, 1);
+            assert.equal(await writes(), 2);
+            assert.equal(await page.locator('#chat > .welcomePanel').isVisible(), false);
+            assert.equal(await page.locator('#folio-welcome-shortcuts-host #native-shortcut').isVisible(), true);
+            await help.locator('summary').click();
+            assert.equal(await enabled.isChecked(), true);
+            assert.equal(await help.locator('.folio-enabled-help-text').isVisible(), true);
+            await help.locator('summary').click();
+            await page.evaluate(() => { host.setChatId(undefined); host.emit('APP_READY'); host.emit('EXTENSION_SETTINGS_LOADED'); });
+            assert.equal(await writes(), 2);
+            await enabled.uncheck();
+            assert.equal(await current(), recentChats);
+            assert.equal(await page.evaluate(() => host.accountStorage.has('folioRecentChatsPrevious')), false);
+            assert.equal(await page.locator('#chat > .welcomePanel').isVisible(), true);
+            assert.equal(await page.evaluate(() => host.stats.nativeWelcomeRefreshes), 1);
+            await enabled.check();
+            assert.equal(JSON.parse(await current()).maxDisplayed, 1);
+            await page.evaluate(() => { host.accountStorage.set('recentChatsSettings', '{"maxDisplayed":8,"collapsedDisplayed":4}'); });
+            await enabled.uncheck();
+            assert.equal(await current(), '{"maxDisplayed":8,"collapsedDisplayed":4}');
+            assert.equal(await page.evaluate(() => host.accountStorage.has('folioRecentChatsPrevious')), false);
+            assert.equal(await page.evaluate(() => host.stats.nativeWelcomeRefreshes), 1);
+        } finally { await f.close(); }
+    }
+});
 
 test('welcome shelf reads only loaded metadata; repeated host events keep existing shelf and observers', async () => {
     const f = await fixture({count:240});

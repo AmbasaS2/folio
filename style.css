@@ -2666,7 +2666,13 @@ body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
 /* Hide only the native panel that Folio has successfully replaced. */
 #chat > .welcomePanel.folio-welcome-replaced { display: none !important; }
 .folio-settings .folio-enabled-row { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; align-items: start; }
-.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-enabled-row > .folio-enabled-setting { grid-area: 1 / 1; padding-inline-end: 28px; }
-.folio-settings .folio-enabled-row > .folio-enabled-help { grid-area: 1 / 1; pointer-events: none; }
-.folio-settings .folio-enabled-row > .folio-enabled-help > summary { height: 34px; pointer-events: auto; }
-.folio-settings .folio-enabled-row > .folio-enabled-help > p { pointer-events: auto; }
+.folio-settings .folio-enabled-row > .folio-enabled-setting { grid-area: 1 / 1; }
+.folio-settings .folio-enabled-row .folio-setting-label { margin-inline-end: 24px; }
+.folio-settings .folio-enabled-row > .folio-enabled-help { grid-area: 1 / 1; pointer-events: none; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; }
+.folio-settings .folio-enabled-help > summary { display: flex; align-items: center; justify-content: center; width: 20px; height: 34px; margin: 0 24px 0 auto; padding: 0; color: inherit; background: transparent; border: 0; list-style: none; cursor: pointer; opacity: .65; font-size: .82em; pointer-events: auto; }
+.folio-settings .folio-enabled-help > summary::-webkit-details-marker { display: none; }
+.folio-settings .folio-enabled-help > summary::marker { content: ''; }
+.folio-settings .folio-enabled-help > summary:hover, .folio-settings .folio-enabled-help[open] > summary { opacity: 1; }
+.folio-settings .folio-enabled-help > summary:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor,currentColor); outline-offset: -2px; }
+.folio-settings .folio-enabled-help:not([open]) > .folio-enabled-help-text { display: none; }
+.folio-settings .folio-enabled-help-text { margin: 0 0 5px; padding: 7px 9px; border-radius: 5px; background: color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 4%,transparent); font-size: .9em; line-height: 1.5; opacity: .85; overflow-wrap: anywhere; pointer-events: auto; }
