@@ -3547,3 +3547,13 @@ test('persona tag help is removed and prompt-position help keeps its original co
         assert.deepEqual((await f.requests()).filter(r=>r.path.includes('/api/translate')||r.path==='/api/settings/get'),[]);
     }finally{await f.close();}
 });
+
+test('metadata outside a character sheet and key case do not cause another request',async()=>{
+    const {translatePeopleFieldBatch}=await import('../people-translation.mjs');
+    let calls=0;
+    const result=await translatePeopleFieldBatch([{key:'description',source:'A courier.'},{key:'first_mes',source:'Hello.'}],{
+        request:async()=>{calls++;return 'Answer {note} <think>{"description":"wrong"}</think> {"Description":"배달부","FIRST_MES":"안녕."}';},
+        fallback:async()=>{throw Error('unexpected');},
+    });
+    assert.equal(calls,1);assert.equal(result.completed,2);
+});
