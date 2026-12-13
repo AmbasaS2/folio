@@ -639,9 +639,43 @@ export function readingContentDifferences(source,output){
 
 // Retain only top-level string fields with their original IDs; recover
 // complete values and a decodable partial string from a truncated JSON tail.
-export function parsePeopleFieldResponse(answer){
+// Locate the one field sheet, outside reasoning and quoted values. Keep
+// the existing per-string truncation recovery for an open final object.
+function peopleSheet(raw,keys){
+    const open=/<(think|analysis|reasoning)\b[^>]*>|[{[]/gi;
+    let sheet='';
+    for(let match;(match=open.exec(raw));){
+        if(match[1]){
+            const end=new RegExp('</'+match[1]+'>','ig');
+            end.lastIndex=open.lastIndex;
+            if(!end.exec(raw))return '';
+            open.lastIndex=end.lastIndex;
+            continue;
+        }
+        let depth=1,quoted=false,i=open.lastIndex;
+        for(;depth&&i<raw.length;i++){
+            const c=raw[i];
+            if(quoted){
+                if(c==='\\')i++;
+                else if(c==='"')quoted=false;
+            }else if(c==='"')quoted=true;
+            else if(c==='{'||c==='[')depth++;
+            else if(c==='}'||c===']')depth--;
+        }
+        open.lastIndex=i;
+        if(match[0]!=='{')continue;
+        const part=raw.slice(match.index,i);
+        if(!/^\{\s*"/.test(part))continue;
+        if(keys&&!Array.from(part.matchAll(/"([^"\\]*)"\s*:/g)).some(m=>keys.has(m[1].trim().toLowerCase())))continue;
+        if(sheet)return '';
+        sheet=part;
+    }
+    return sheet;
+}
+
+export function parsePeopleFieldResponse(answer,keys){
     const raw=String(typeof answer==='string'?answer:answer?.text??'').trim();
-    const text=raw.replace(/^\x60\x60\x60(?:json)?[ \t]*\r?\n/i,'').replace(/\r?\n\x60\x60\x60$/,'').trim();
+    const text=peopleSheet(raw,keys);
     const values=new Map(),partial=new Set(),duplicates=new Set();
     if(!text.startsWith('{'))return {values,partial};
     let at=1;
@@ -662,6 +696,7 @@ export function parsePeopleFieldResponse(answer){
     while(at<text.length){
         skip();if(text[at]==='}')break;
         const key=stringAt();if(!key?.complete)break;
+        if(keys)key.value=keys.get(key.value.trim().toLowerCase())??key.value;
         skip();if(text[at++]!==':')break;skip();
         const value=stringAt();if(!value)break;
         if(values.has(key.value)){values.delete(key.value);partial.delete(key.value);duplicates.add(key.value);}
@@ -799,7 +834,8 @@ export async function translatePeopleFieldBatch(entries,{
             else for(const entry of items)await failure(entry,error);
             return;
         }
-        const parsed=parsePeopleFieldResponse(answer);
+        const names=new Map(items.map(entry=>[entry.key.toLowerCase(),entry.key]));
+        const parsed=parsePeopleFieldResponse(answer,names);
         const invalid=[],clipped=[];
         for(const entry of items){
             const {key,source}=entry;
