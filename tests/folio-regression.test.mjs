@@ -445,7 +445,12 @@ test('mobile WebKit memo layout stays stable through blur and saves both kinds o
             const value = `A mobile ${kind} note`;
             await card.locator('.folio-memo-edit').click();
             await input.fill(value);
-            assert.equal(await overlay.evaluate(el => getComputedStyle(el).alignItems), 'flex-start');
+            // Check the used position, including the safe area, independent of CSSOM keyword spelling.
+            const topOffset = await overlay.evaluate(el => {
+                const drawer = el.querySelector('.folio-drawer').getBoundingClientRect();
+                return drawer.top - el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop);
+            });
+            assert.ok(Math.abs(topOffset) < 1, `Memo drawer must start at the top inset (offset: ${topOffset}px)`);
             const before = await save.boundingBox();
             assert.ok(before);
             await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
@@ -1725,6 +1730,17 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                         const style = getComputedStyle(panel);
                         const rootStyle = getComputedStyle(root);
                         const cardBackground = getComputedStyle(grid.querySelector('.folio-card-body')).backgroundColor;
+                        // Resolve the reference through CSS as well. Mixing a serialized card color
+                        // again in Canvas loses precision and can change a translucent channel.
+                        const reference = document.createElement('span');
+                        reference.hidden = true;
+                        panel.append(reference);
+                        const cardMix = `color-mix(in srgb, ${surface} 80%, ${border} 20%)`;
+                        reference.style.backgroundColor = cardMix;
+                        const expectedCard = getComputedStyle(reference).backgroundColor;
+                        reference.style.backgroundColor = `color-mix(in srgb, ${cardMix} 86%, var(--SmartThemeBodyColor, CanvasText) 14%)`;
+                        const expectedRow = getComputedStyle(reference).backgroundColor;
+                        reference.remove();
                         const canvas = document.createElement('canvas');
                         canvas.width = canvas.height = 1;
                         const ctx = canvas.getContext('2d');
@@ -1738,8 +1754,7 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                             background: style.backgroundColor,
                             cardBackground,
                             rootRgba: rgba(rootStyle.backgroundColor),
-                            rowRgba: rgba(getComputedStyle(row).backgroundColor),
-                            expectedRowRgba: rgba(`color-mix(in srgb, ${cardBackground} 86%, ${rootStyle.getPropertyValue('--folio-ink')} 14%)`),
+                            expectedCard, expectedRow,
                             radius: rootStyle.borderRadius,
                             expectedRadius: rootStyle.getPropertyValue('--folio-radius-large').trim(),
                             rootContainsGrid: root.contains(grid),
@@ -1762,7 +1777,8 @@ test('compact toolbar keeps normal geometry even under a large inherited host fo
                     }, { surface, border });
                     assert.equal(colors.background, 'rgba(0, 0, 0, 0)', 'no enclosing shelf-control fill');
                     assert.equal(colors.rootRgba[3], 0, 'no outer callout behind the title');
-                    assert.deepEqual(colors.rowRgba, colors.expectedRowRgba, 'toolbar group has a stronger live theme tint');
+                    assert.equal(colors.cardBackground, colors.expectedCard, 'card follows the live surface and border mix');
+                    assert.equal(colors.row, colors.expectedRow, 'toolbar group has a stronger live theme tint');
                     assert.ok(colors.rootContainsGrid && colors.rootContainsPanel);
                     assert.ok(colors.topInset >= 6 - 0.01, 'toolbar stays inside the top of the outer callout');
                     assert.ok(colors.leftInset >= 4 - 0.01 && colors.rightInset >= 4 - 0.01, 'preserve horizontal inset');
