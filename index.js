@@ -2210,6 +2210,11 @@ function bindSettingsControls(container) {
     installPeopleSettings(container);
     if (container.dataset.folioBound === 'true') return;
     container.dataset.folioBound = 'true';
+    const guideButton = container.querySelector('#folio-quick-guide');
+    if (guideButton) {
+        guideButton.setAttribute('aria-label', guideButton.title = /^ko/i.test(safeContext()?.getCurrentLocale?.()) ? '빠른 안내' : 'Quick guide');
+        guideButton.onclick = () => openQuickGuide();
+    }
     typeof mountSlothDebugPanel !== "undefined" && mountSlothDebugPanel(container.querySelector('.folio-settings-grid') || container, slothDebug, {getPopup:()=>safeContext()});
     // Native disclosures keep their state while mounted, without a listener
     // or persisted UI-only settings. On a new mount, open this device only.
@@ -3861,4 +3866,33 @@ export function onEnable() {
 export function onDisable() {
     lifecycleEnabled = false;
     cleanup();
+}
+
+function openQuickGuide() {
+    const { Popup, POPUP_TYPE } = safeContext();
+    const ko = /^ko/i.test(safeContext()?.getCurrentLocale?.());
+    const [heading, ...lines] = [
+        ko ? "캐릭터와 채팅 찾기" : "Find characters and chats",
+        ko ? "채팅을 닫고 첫 화면에서 이름이나 태그로 캐릭터를 찾으세요. 초상화나 이름을 누르면 저장된 채팅을 고를 수 있습니다." : "Close the current chat, then search by name or tag on the welcome screen. Select a portrait or name to choose a saved chat.",
+        ko ? "자주 쓰는 캐릭터는 고정하세요. 화면에 보이는 카드 수는 PC와 모바일에서 따로 조절할 수 있습니다." : "Pin characters you use often. Adjust the number of visible cards separately for desktop and mobile.",
+    ];
+    const panel = document.createElement('section');
+    panel.dataset.quickGuide = 'folio';
+    const title = document.createElement('h3');
+    title.textContent = heading;
+    panel.append(title);
+    for (const line of lines) {
+        const paragraph = document.createElement('p');
+        paragraph.textContent = line;
+        panel.append(paragraph);
+    }
+    const manual = document.createElement('a');
+    manual.href = 'https://ambasas2.github.io/' + (ko ? 'ko' : 'en') + '/folio.html';
+    manual.target = '_blank';
+    manual.rel = 'noopener noreferrer';
+    manual.textContent = ko ? '사용 설명서' : 'User guide';
+    panel.append(manual);
+    return new Popup(panel, POPUP_TYPE.TEXT, '', {
+        leftAlign: true, allowVerticalScrolling: true, okButton: ko ? '닫기' : 'Close',
+    }).show();
 }

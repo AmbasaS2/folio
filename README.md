@@ -8,6 +8,8 @@
 
 ## English
 
+Select the question mark in Folio settings for help finding characters and chats.
+
 A character-first welcome screen for SillyTavern. Browse portraits, search and filter by tags, pin characters, leave notes, and manage saved chats.
 
 **Install:** SillyTavern → Extensions → Install extension
@@ -25,6 +27,8 @@ Enabling Folio automatically sets both Recent Chats limits to 1 and hides the na
 <a name="korean"></a>
 
 ## 한국어
+
+폴리오 설정에서 물음표를 누르면 캐릭터와 채팅을 찾는 방법을 볼 수 있습니다.
 
 실리태번 메인 화면을 캐릭터 초상화 중심으로 바꾸는 확장입니다. 검색, 태그, 고정, 메모와 채팅 관리를 지원합니다.
 
