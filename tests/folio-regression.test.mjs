@@ -3594,7 +3594,7 @@ for(const width of [390,1000])test('lorebook connections keep main and native au
         await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
         const parent=page.getByRole('dialog',{name:'Character management',exact:true});
         await parent.locator('.folio-people-lore-count').filter({hasText:'3'}).waitFor();
-        await parent.getByRole('button',{name:'Lorebook connection',exact:true}).click();
+        await parent.getByRole('button',{name:'Linked lorebooks',exact:true}).click();
         const child=page.getByRole('dialog',{name:'Lorebook connection',exact:true});
         await child.getByText('Total 3',{exact:true}).waitFor();
         assert.equal(await child.getByText('Not linked',{exact:true}).count(),1);
@@ -3673,7 +3673,7 @@ for(const width of [390,1000])test('lorebook connections keep main and native au
         assert.ok(await child.evaluate(d=>{const r=d.querySelector('.folio-people-panel').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height<=innerHeight*.84+1;}));
         await child.getByRole('button',{name:'Close',exact:true}).click();
         assert.equal(await parent.locator('.folio-people-lore-count').innerText(),'4');
-        await parent.getByRole('button',{name:'Lorebook connection',exact:true}).click();
+        await parent.getByRole('button',{name:'Linked lorebooks',exact:true}).click();
         await child.getByText('Total 4',{exact:true}).waitFor();
         assert.equal(await child.locator('.fa-book-open').count(),2);
         assert.equal(await child.locator('.folio-people-lore-row .fa-xmark').count(),4);
