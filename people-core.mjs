@@ -458,7 +458,7 @@ function awaitAbortable(work,signal){
         Promise.resolve(work).then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
     });
 }
-async function requestProfile(prompt,settings,signal,{allowPartial=false}={}){
+async function requestProfile(prompt,settings,signal){
     throwIfCancelled(signal);
     const svc=ctx().ConnectionManagerRequestService;
     if(!settings.profile||!svc||typeof svc.sendRequest!=='function')fail('error.profile');
@@ -468,7 +468,7 @@ async function requestProfile(prompt,settings,signal,{allowPartial=false}={}){
         // ST's extracted reading response contains only content/reasoning,
         // discarding the provider's finish reason. Request the same raw reply
         // (not a second generation) so length fallback is based on evidence.
-        result=await awaitAbortable(svc.sendRequest(settings.profile,prompt,settings.tokens??8192,{stream:false,signal,extractData:!allowPartial,includePreset:false,includeInstruct:false,instructSettings:{}}),signal);
+        result=await awaitAbortable(svc.sendRequest(settings.profile,prompt,settings.tokens??8192,{stream:false,signal,extractData:false,includePreset:false,includeInstruct:false,instructSettings:{}}),signal);
     }catch(error){
         throwIfCancelled(signal);
         if(String(error?.message??'').startsWith('error.'))throw error;
@@ -481,7 +481,6 @@ async function requestProfile(prompt,settings,signal,{allowPartial=false}={}){
     // completed translation. Ordinary format discrepancies are reviewable.
     const finish=String(result?.finishReason??result?.finish_reason??result?.stop_reason??result?.choices?.[0]?.finish_reason??result?.choices?.[0]?.stop_reason??result?.candidates?.[0]?.finishReason??result?.details?.finish_reason??'').toLowerCase();
     const truncated=['length','max_tokens','max_output_tokens','model_length','max_tokens_reached','max_new_tokens','max_completion_tokens','max_length'].includes(finish);
-    if(truncated&&!allowPartial)fail('error.truncated');
     // Older services and fixtures may still return an already extracted
     // string. For raw provider responses reuse ST's own content extractor
     // with the translation profile's API, not the currently active RP model.
@@ -505,7 +504,7 @@ async function requestProfile(prompt,settings,signal,{allowPartial=false}={}){
         out=inner.slice(/^(?:\w+)?\s*/.exec(inner)[0].length).trim();
     }
     if(!out)fail(truncated?'error.truncated':'error.translation');
-    return allowPartial?{text:out,truncated}:out;
+    return {text:out,truncated};
 }
 async function googleChunk(source,lang,signal){
     throwIfCancelled(signal);
@@ -565,7 +564,7 @@ export async function translateText(text,lang,settings,signal,options={}){
                 const reading=await translateReadingField({source,targetLanguage:lang,additionalInstructions,
                     fieldHint:peopleFieldGuidance(options.fieldKey),signal,
                     tokens:settings.tokens,
-                    request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:true})});
+                    request:prompt=>requestProfile(prompt,settings,signal)});
                 result=reading.text;
                 if(reading.review.length)options.onReview?.(reading.review);
             }
@@ -592,7 +591,7 @@ export async function translateFields(entries,lang,settings,signal,{onResult,onF
     if(!settings.profile)fail('error.profile');
     return translatePeopleFieldBatch(entries,{
         targetLanguage:lang,tokens:settings.tokens,additionalInstructions:normalizePeopleStyle(settings.prompt),
-        request:prompt=>requestProfile(prompt,settings,signal,{allowPartial:true}),
+        request:prompt=>requestProfile(prompt,settings,signal),
         fallback:async(key,source)=>{
             const review=[];
             const text=await translateText(source,lang,settings,signal,{fieldKey:key,onReview:issues=>review.push(...issues)});
@@ -783,7 +782,7 @@ async function reflectPhrases(original,before,after,language,settings,signal){
         'Example: brown to black hair => [{"find":"brown","replace":"black"}].',
         normalizePeopleStyle(settings.prompt),JSON.stringify({original,before,after})
     ].join('\n');
-    const response=await requestProfile(prompt,settings,signal,{allowPartial:true});
+    const response=await requestProfile(prompt,settings,signal);
     if(response.truncated)fail('error.truncated');
     let edits;
     try{edits=JSON.parse(response.text);}catch{fail('error.structure');}

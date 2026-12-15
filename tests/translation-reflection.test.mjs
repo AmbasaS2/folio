@@ -70,3 +70,17 @@ test('batch groups are planned before generation with each field sent exactly on
     assert.deepEqual(sent,[['greeting:0','greeting:1'],['greeting:2','greeting:3']]);
     assert.deepEqual(done,entries.map(e=>e.source.replaceAll('Hello','안녕')));
 });
+
+test('a late stop preserves the completed prefix and the partial next passage with no replay',async()=>{
+    const source='A quiet traveler walks home.\n'.repeat(90);
+    const sent=[];
+    const result=await translateReadingField({source,tokens:512,request:async prompt=>{
+        sent.push(prompt.split('=== SOURCE TEXT ===\n').at(-1));
+        if(sent.length===1)return sent[0].replaceAll('A quiet traveler walks home.','조용한 여행자가 집으로 걸어간다.');
+        return {text:'조용한 여행자가',truncated:true};
+    }});
+    assert.equal(sent.length,2);
+    assert.ok(result.text.startsWith('조용한 여행자가 집으로 걸어간다.'));
+    assert.ok(result.text.trim().endsWith('조용한 여행자가'));
+    assert.ok(result.review.includes('truncated'));
+});
