@@ -3690,3 +3690,35 @@ for(const width of [390,1000])test('lorebook connections keep main and native au
         await parent.waitFor({state:'detached'});
     }finally{await f.close();}
 });
+
+for(const width of [390,1000])test('format details and retry of a saved localized edit at '+width+'px',async()=>{
+    const f=await fixture({width,settings:{peopleTranslation:{show:true,auto:false,sync:true}}});
+    try{
+        const {page}=f;
+        await page.evaluate(async path=>{
+            const core=await import(path),id='char1.png',source='Owner {{user}}\r\nHair brown';
+            host.peopleCards[id].data.description=source;
+            const empty=await core.loadTranslations('char',id);
+            const description={source,baseline:'소유자\n\n갈색 머리',text:'소유자\n\n검은 머리',pending:true,sourceLanguage:'en',targetLanguage:'ko',review:['protected-tokens','line-alignment']};
+            await core.writeTranslations({...empty,fields:{description}},empty);
+            host.transformTranslation=(text,lang)=>lang==='en'&&text==='검은 머리'?'Hair black':text;
+        },modulePath.replace('index.js','people-core.mjs'));
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const input=page.getByRole('textbox',{name:'Character description',exact:true});
+        const field=page.locator('.folio-people-field').filter({has:input});
+        await field.getByText('Check formatting',{exact:true}).click();
+        assert.match(await field.locator('.folio-review-lines').innerText(),/Only in original Line 1 \{\{user\}\}/);
+        await field.getByRole('button',{name:'Apply to original',exact:true}).click();
+        await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='Owner {{user}}\r\nHair black'&&!Object.values(host.translationFiles)[0].fields.description.pending);
+        assert.equal(await input.inputValue(),'소유자\n\n검은 머리');
+        assert.deepEqual((await f.requests()).filter(r=>r.path==='/api/translate/google').map(r=>r.body.text),['검은 머리']);
+        await input.fill('수정한 소유자\n\n검은 머리');
+        await input.blur();
+        await field.getByText('Original update paused',{exact:true}).waitFor();
+        await field.getByText('Check formatting',{exact:true}).click();
+        assert.match(await field.locator('.folio-review-lines').innerText(),/Line 1 Protected content/);
+        assert.equal(await page.evaluate(()=>host.peopleCards['char1.png'].data.description),'Owner {{user}}\r\nHair black');
+        assert.equal(await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description.pending),true);
+    }finally{await f.close();}
+});
