@@ -261,7 +261,7 @@ function openBulkPicker(kind){
         update();
     }
     search.addEventListener('input',paint);
-    header.append(el('h2','',title),nativeBulkButton(pt('close'),'xmark',close));
+    header.append(el('h2','',title),iconButton(pt('close'),'xmark',close,'folio-people-close folio-people-icon'));
     tools.append(selectAll,count);actions.append(missing,all);
     content.append(search,tools,list,actions);
     panel.append(header,content);dialog.append(panel);bulkPicker={dialog,close};
