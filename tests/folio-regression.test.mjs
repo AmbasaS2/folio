@@ -3608,7 +3608,7 @@ for(const width of [390,1000])test('lorebook connections keep main and native au
         assert.equal(await child.locator('.folio-people-lore-row .fa-xmark').count(),3);
         assert.ok(await child.locator('.folio-people-lore-row').evaluateAll(rows=>rows.every(row=>{const r=row.getBoundingClientRect(),name=row.querySelector('.folio-people-link-name').getBoundingClientRect();return name.left-r.left<12;})));
         const main=child.getByRole('button',{name:'Not linked',exact:true});
-        const panelRect=()=>page.locator('dialog[aria-label="Lorebook connection"] > .folio-people-panel').boundingBox();
+        const panelRect=()=>page.locator('dialog[aria-label="Lorebook connection"] > section.is-lore').boundingBox();
         const originalRect=await panelRect();
         assert.equal(await child.getByRole('button',{name:'Choose',exact:true}).count(),0);
         await main.click();
