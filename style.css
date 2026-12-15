@@ -2756,6 +2756,28 @@ body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
 .folio-people-lore-choice,.folio-people-lore-option{display:flex;align-items:center;gap:8px;text-align:start;justify-content:flex-start;min-height:34px;padding:5px 8px;border-radius:6px;background:var(--folio-people-fill);min-width:0;white-space:normal;overflow-wrap:anywhere}
 .folio-people-lore-choice>input{flex:none}
 .folio-people-lore-choice>span{min-width:0;overflow-wrap:anywhere}
-.folio-people-lore-picker>.folio-people-secondary{align-self:flex-end}
 .folio-people-lore-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--folio-people-line);padding:8px 14px;flex:none;font-size:.88em}
 .folio-people-lore-footer>.folio-people-status{border:0;padding:0;min-height:0;overflow-wrap:anywhere;font-size:inherit}
+
+/* Main/persona selection is a single field. The searchable menu floats above
+   the existing modal rather than reflowing its content. */
+.folio-people-lore-main-row{padding:0 7px 0 0;gap:4px}
+.folio-people-lore-select.folio-people-button{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0;width:100%;min-height:34px;border:0;background:transparent;box-shadow:none;text-align:start;padding:6px 7px;border-radius:5px}
+.folio-people-lore-select>span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.folio-people-lore-select>i{flex:none;opacity:.7;font-size:.85em}
+.folio-people-lore-select[aria-expanded="true"]>i{transform:rotate(180deg)}
+.folio-people-lore-dropdown.folio-people-panel{position:absolute;z-index:2;gap:5px;padding:6px;width:auto;max-height:260px;min-height:0;box-shadow:0 5px 16px #0004}
+.folio-people-lore-dropdown .folio-people-lore-picker{flex:1;min-height:0}
+.folio-people-lore-dropdown .folio-people-lore-search{flex:none}
+.folio-people-lore-dropdown .folio-people-lore-list{flex:1;max-height:none}
+.folio-people-lore-dropdown>.folio-people-status{padding:3px 5px;min-height:0;font-size:.82em;border:0;flex:none}
+.folio-people-lore-dropdown>.folio-people-status:empty{display:none}
+.folio-people-lore-option.folio-people-button{flex:none;border:0;background:transparent;text-align:start;min-height:30px;padding:5px 8px}
+.folio-people-lore-option:hover,.folio-people-lore-option:focus-visible,.folio-people-lore-select:hover{background:var(--folio-people-fill)}
+.folio-people-sub-panel.is-lore-picker{max-height:min(460px,74dvh,100%);width:min(380px,100%)}
+.is-lore-picker>.folio-people-body{min-height:0;overflow:hidden}
+.is-lore-picker .folio-people-lore-picker{flex:1;min-height:0}
+.is-lore-picker .folio-people-lore-search{flex:none}
+.is-lore-picker .folio-people-lore-list{flex:1;max-height:none}
+.is-lore-picker .folio-people-lore-choice{flex:none}
+.is-lore-picker .folio-people-lore-footer>.folio-people-secondary{flex:none;margin-inline-start:auto}

@@ -406,7 +406,9 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         overlay.style.setProperty('--folio-vleft',(viewport?.offsetLeft??0)+'px');
         overlay.style.setProperty('--folio-vwidth',(viewport?.width??window.innerWidth)+'px');
         overlay.style.setProperty('--folio-vheight',(viewport?.height??window.innerHeight)+'px');
-        if(sub?.dialog)for(const name of ['--folio-vtop','--folio-vleft','--folio-vwidth','--folio-vheight'])sub.dialog.style.setProperty(name,overlay.style.getPropertyValue(name));
+        for(const target of [sub?.dialog,sub?.loreLayer?.kind==='extra'?sub.loreLayer.root:null].filter(Boolean))
+            for(const name of ['--folio-vtop','--folio-vleft','--folio-vwidth','--folio-vheight'])target.style.setProperty(name,overlay.style.getPropertyValue(name));
+        sub?.loreLayer?.layout?.();
     };
     const removeViewportListeners=()=>{
         window.removeEventListener('resize',syncViewport);
@@ -588,7 +590,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         else if(translationPartial)setStatus(pt('translationPartial'),true);
     }
     const focused=document.activeElement;
-    const setStatus=(message,error=false)=>{if(closed)return;for(const node of [status,sub?.status].filter(Boolean)){node.textContent=message;node.classList.toggle('is-error',error);}};
+    const setStatus=(message,error=false)=>{if(closed)return;for(const node of [status,sub?.status,sub?.loreLayer?.status].filter(Boolean)){node.textContent=message;node.classList.toggle('is-error',error);}sub?.loreLayer?.layout?.();};
     const markError=error=>{setStatus(safeError(error),true);debug('people.operation.failed',{kind},'warning');};
     const isDirty=()=>[...editors.values()].some(f=>f.input.value!==f.baseline)||!!(nameInput&&initial&&nameInput.value!==initial.name)||dirtyTags||translationUnsaved;
     const close=force=>{
@@ -667,7 +669,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         controller=new AbortController();cancellableRun=cancellable;busy=true;panel.setAttribute('aria-busy','true');setStatus(pt('saving'));
         // Lock user inputs during a transaction. Do not let an in-flight result
         // overwrite text typed after the transaction started.
-        const controls=[...panel.querySelectorAll('button,input,textarea,select'),...(sub?[...sub.panel.querySelectorAll('button,input,textarea,select')]:[])].filter(x=>x!==closeButton&&x!==sub?.dismiss);
+        const controls=[...panel.querySelectorAll('button,input,textarea,select'),...(sub?[...sub.panel.querySelectorAll('button,input,textarea,select')]:[]),...(sub?.loreLayer?[...sub.loreLayer.root.querySelectorAll('button,input,textarea,select')]:[])].filter(x=>x!==closeButton&&x!==sub?.dismiss);
         const states=controls.map(x=>x.disabled);controls.forEach(x=>x.disabled=true);
         try{if(direct)await work();else await core.withPersonLock(kind,id,async()=>{if(closed||controller.signal.aborted)throw new Error('error.cancelled');await work();});if(controller.signal.aborted)throw new Error('error.cancelled');if(!closed)setStatus(pt(translationUnsaved?'translationUnsaved':'saved'),translationUnsaved);finishTranslation(true);return true;}
         catch(error){if(controller.signal.aborted||error?.message==='error.cancelled'){if(!closed)setStatus(pt('error.cancelled'));}else{markError(error);finishTranslation(false,error);}return false;}
@@ -914,7 +916,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
     function closeSub(force=false){
         if(!sub)return true;
         if(!force&&busy)return false;
-        const state=sub;sub=null;
+        const state=sub;state.loreLayer?.close(false);sub=null;
         if(state.dialog.open)state.dialog.close();
         syncNativeToasts();
         state.restore?.();
@@ -924,6 +926,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         return true;
     }
     async function requestCloseSub(){
+        if(sub?.loreLayer?.kind==='main'&&!busy){sub.loreLayer.close();return;}
         if(busy){if(canCancel()){cancelTranslation();closeSub(true);}return;}
         if(await flush())closeSub();
     }
@@ -1009,65 +1012,132 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         const footer=el('footer','folio-people-lore-footer');
         sub.status.before(footer);footer.append(sub.status,total);
         if(!sub.status.classList.contains('is-error'))sub.status.textContent=pt('loreAutoSave');
-        let picking='',query='',selected=new Set();
+        const owner=sub;
         const updateTotal=()=>{paintLoreCount();total.textContent=pt('loreTotal').replace('{0}',loreCount());};
+        const closePicker=(focus=false)=>owner.loreLayer?.close(focus);
+        const focusControl=selector=>parent.querySelector(selector)?.focus({preventScroll:true});
         const saveMain=async value=>{
-            if(await saveSimple(key,value)){picking='';query='';render();return true;}
+            if(await saveSimple(key,value)){closePicker();render();focusControl('.folio-people-lore-select');return true;}
             return false;
         };
         const saveExtras=async values=>{
             const ok=await run(async()=>{extraLore=await core.saveAdditionalLorebooks(id,extraLore,values);refresh();});
-            if(ok){picking='';query='';selected.clear();render();}
+            if(ok){const fromPicker=owner.loreLayer?.kind==='extra';closePicker();render();if(fromPicker)focusControl('.folio-people-lore-add');}
             return ok;
         };
-        const choose=which=>{picking=picking===which?'':which;query='';selected.clear();render();if(picking)parent.querySelector('.folio-people-lore-search')?.focus({preventScroll:true});};
         const row=(name,onRemove)=>{
             const line=el('div','folio-people-link-row folio-people-lore-row');
-            line.append(el('span','folio-people-link-name',name||pt('unlinkedLore')));
-            if(name)line.append(iconButton(pt('unlink')+': '+name,'xmark',onRemove,'folio-people-icon'));
+            line.append(el('span','folio-people-link-name',name));
+            line.append(iconButton(pt('unlink')+': '+name,'xmark',onRemove,'folio-people-icon'));
             return line;
         };
-        function picker(which){
+        function picker(multi,onLayout=()=>{}){
             const box=el('div','folio-people-lore-picker'),search=el('input','text_pole folio-people-lore-search');
-            search.type='search';search.placeholder=pt('findLore');search.setAttribute('aria-label',pt('findLore'));search.value=query;
-            const list=el('div','folio-people-lore-list');
-            const multi=which==='extra';
+            search.type='search';search.placeholder=pt('findLore');search.setAttribute('aria-label',pt('findLore'));
+            const list=el('div','folio-people-lore-list'),selected=new Set();
             const apply=multi?iconButton(pt('add'),'plus',()=>void saveExtras([...extraLore,...selected]),'folio-people-secondary',true):null;
+            const updateApply=()=>{if(apply){apply.disabled=!selected.size;apply.querySelector('span').textContent=pt('add')+(selected.size?' ('+selected.size+')':'');}};
             const populate=()=>{
                 list.replaceChildren();
-                const options=books.filter(name=>name!==initial[key]&&!extraLore.includes(name)&&name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+                const options=books.filter(name=>name!==initial[key]&&!extraLore.includes(name)&&name.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()));
                 for(const name of options){
                     if(multi){
                         const item=el('label','folio-people-lore-choice'),check=el('input');check.type='checkbox';check.checked=selected.has(name);
-                        check.addEventListener('change',()=>{if(check.checked)selected.add(name);else selected.delete(name);apply.disabled=!selected.size;apply.querySelector('span').textContent=pt('add')+(selected.size?' ('+selected.size+')':'');});
+                        check.addEventListener('change',()=>{if(check.checked)selected.add(name);else selected.delete(name);updateApply();});
                         item.append(check,el('span','',name));list.append(item);
                     }else list.append(button(name,()=>void saveMain(name),'folio-people-lore-option'));
                 }
                 if(!options.length)list.append(el('p','folio-people-hint',pt('noMatches')));
+                onLayout();
             };
-            search.addEventListener('input',()=>{query=search.value;populate();});
-            box.append(search,list);
-            if(apply){apply.disabled=!selected.size;apply.querySelector('span').textContent=pt('add')+(selected.size?' ('+selected.size+')':'');box.append(apply);}
-            populate();return box;
+            search.addEventListener('input',populate);
+            box.append(search,list);updateApply();populate();
+            return {box,search,apply};
+        }
+        function openMain(anchor,trigger){
+            if(closed||busy||sub!==owner)return;
+            if(owner.loreLayer?.kind==='main'){closePicker(true);return;}
+            const root=el('div','folio-people-panel folio-people-lore-dropdown');
+            root.id='folio-people-lore-main-picker';root.setAttribute('role','dialog');root.setAttribute('aria-label',pt(kind==='char'?'mainLore':'personaLore'));root.tabIndex=-1;
+            const message=el('div','folio-people-status');message.setAttribute('role','status');
+            const layout=()=>{
+                if(!root.isConnected||!anchor.isConnected)return;
+                const a=anchor.getBoundingClientRect(),d=owner.dialog.getBoundingClientRect(),clip=parent.getBoundingClientRect(),margin=8,gap=4;
+                const below=d.bottom-margin-a.bottom-gap,above=a.top-d.top-margin-gap;
+                const upward=below<230&&above>below;
+                const available=Math.max(0,upward?above:below);
+                // The menu is outside the scrolling panel, but inside its modal.
+                // Keep it on screen even when a mobile keyboard reduces the viewport.
+                const maxHeight=Math.min(260,Math.max(Math.min(110,d.height-2*margin),available));
+                const width=Math.min(a.width,Math.max(0,d.width-2*margin));
+                root.style.width=width+'px';root.style.maxHeight=Math.max(0,maxHeight)+'px';
+                root.style.left=Math.max(margin,Math.min(a.left-d.left,d.width-margin-width))+'px';
+                const h=root.getBoundingClientRect().height;
+                const y=upward?a.top-d.top-gap-h:a.bottom-d.top+gap;
+                root.style.top=Math.max(margin,Math.min(y,d.height-margin-h))+'px';
+                if((a.bottom<=clip.top||a.top>=clip.bottom)&&!busy)closePicker(false);
+            };
+            const {box,search}=picker(false,layout);root.append(box,message);
+            const outside=event=>{if(event.target!==owner.dialog&&!root.contains(event.target)&&!trigger.contains(event.target)&&!busy)closePicker(false);};
+            const focusOutside=event=>{if(event.target!==owner.dialog&&!root.contains(event.target)&&!trigger.contains(event.target)&&!busy)closePicker(false);};
+            const close=(focus=true)=>{
+                if(owner.loreLayer?.root!==root)return;
+                owner.loreLayer=null;
+                owner.dialog.removeEventListener('pointerdown',outside,true);owner.dialog.removeEventListener('focusin',focusOutside);
+                parent.removeEventListener('scroll',layout);root.remove();trigger.setAttribute('aria-expanded','false');trigger.removeAttribute('aria-controls');
+                if(focus&&trigger.isConnected&&!closed)trigger.focus({preventScroll:true});
+            };
+            owner.loreLayer={kind:'main',root,status:message,close,layout};
+            trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-controls',root.id);
+            owner.dialog.append(root);layout();
+            owner.dialog.addEventListener('pointerdown',outside,true);owner.dialog.addEventListener('focusin',focusOutside);parent.addEventListener('scroll',layout,{passive:true});
+            if(window.matchMedia('(pointer:coarse)').matches)root.focus({preventScroll:true});else search.focus({preventScroll:true});
+            layout();
+        }
+        function openExtras(trigger){
+            if(closed||busy||sub!==owner)return;
+            closePicker();
+            const root=el('dialog','folio-people-overlay folio-people-sub-overlay folio-people-lore-add-overlay');
+            root.setAttribute('aria-label',pt('extraLore'));root.dataset.cornerStyle=corner;root.style.fontSize=Math.round(fontScale*1.1)+'%';
+            const popup=el('section','folio-people-panel folio-people-sub-panel is-lore-picker');
+            const header=el('header','folio-people-header'),content=el('div','folio-people-body'),bottom=el('footer','folio-people-lore-footer');
+            const message=el('div','folio-people-status');message.setAttribute('role','status');
+            const close=(focus=true)=>{
+                if(owner.loreLayer?.root!==root)return;
+                owner.loreLayer=null;
+                if(root.open)root.close();syncNativeToasts();root.remove();trigger.setAttribute('aria-expanded','false');
+                if(focus&&trigger.isConnected&&!closed)trigger.focus({preventScroll:true});
+            };
+            const dismiss=iconButton(pt('close'),'xmark',()=>{if(!busy)close();},'folio-people-close folio-people-icon');
+            const {box,search,apply}=picker(true);
+            header.append(el('h2','',pt('extraLore')),dismiss);content.append(box);bottom.append(message,apply);
+            popup.append(header,content,bottom);root.append(popup);
+            owner.loreLayer={kind:'extra',root,status:message,close};
+            trigger.setAttribute('aria-expanded','true');
+            root.addEventListener('cancel',event=>{event.preventDefault();if(!busy)close();});
+            root.addEventListener('click',event=>{if(event.target===root&&!busy)close();});
+            document.body.append(root);syncViewport();
+            try{root.showModal();syncNativeToasts();if(window.matchMedia('(pointer:coarse)').matches)dismiss.focus({preventScroll:true});else search.focus({preventScroll:true});}
+            catch(error){close();markError(error);}
         }
         function render(){
             if(closed||!parent.isConnected)return;
             parent.replaceChildren();
             const main=el('section','folio-people-link-section'),head=sectionHeader(pt(kind==='char'?'mainLore':'personaLore'),'book-open');
-            const selectBook=iconButton(pt(initial[key]?'changeLore':'chooseLore'),'chevron-down',()=>choose('main'),'folio-people-secondary',true);
-            selectBook.setAttribute('aria-expanded',String(picking==='main'));head.append(selectBook);
-            main.append(head,row(initial[key],()=>void saveMain('')));
-            if(picking==='main')main.append(picker('main'));
-            parent.append(main);
+            const mainRow=el('div','folio-people-link-row folio-people-lore-main-row');
+            const selectBook=button('',()=>openMain(mainRow,selectBook),'folio-people-lore-select');
+            selectBook.append(el('span','folio-people-link-name',initial[key]||pt('unlinkedLore')),icon('chevron-down'));
+            selectBook.setAttribute('aria-haspopup','dialog');selectBook.setAttribute('aria-expanded','false');mainRow.append(selectBook);
+            if(initial[key])mainRow.append(iconButton(pt('unlink')+': '+initial[key],'xmark',()=>void saveMain(''),'folio-people-icon'));
+            main.append(head,mainRow);parent.append(main);
             if(kind==='char'){
                 const extra=el('section','folio-people-link-section'),extraHead=sectionHeader(pt('extraLore')+' ('+extraLore.length+')','book-open');
-                const addBook=iconButton(pt('add'),'plus',()=>choose('extra'),'folio-people-secondary',true);
-                addBook.setAttribute('aria-expanded',String(picking==='extra'));extraHead.append(addBook);
+                const addBook=iconButton(pt('add'),'plus',()=>openExtras(addBook),'folio-people-secondary folio-people-lore-add',true);
+                addBook.setAttribute('aria-haspopup','dialog');addBook.setAttribute('aria-expanded','false');extraHead.append(addBook);
                 const rows=el('div','folio-people-link-rows folio-people-lore-list');
                 for(const name of extraLore)rows.append(row(name,()=>void saveExtras(extraLore.filter(x=>x!==name))));
                 if(!extraLore.length)rows.append(el('p','folio-people-hint',pt('emptyExtraLore')));
-                extra.append(extraHead,rows);if(picking==='extra')extra.append(picker('extra'));
-                parent.append(extra);
+                extra.append(extraHead,rows);parent.append(extra);
             }
             updateTotal();
         }
