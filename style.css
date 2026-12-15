@@ -2782,6 +2782,3 @@ body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
 .is-lore-picker .folio-people-lore-choice{flex:none}
 .is-lore-picker .folio-people-lore-footer>.folio-people-secondary{flex:none;margin-inline-start:auto}
 
-.folio-people-field>.folio-field-review{min-width:0;font-size:.88em}
-.folio-field-review>summary{cursor:pointer;width:fit-content;text-decoration:underline;text-underline-offset:3px}
-.folio-review-lines{margin-top:6px;padding:8px 10px;border:1px solid var(--folio-people-line);border-radius:6px;background:var(--folio-people-fill);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;max-height:min(180px,24dvh);overflow:auto;overscroll-behavior:contain}
