@@ -2573,16 +2573,14 @@ test('imperfect reading translation is retained without a paid retry and origina
     }finally{await f.close();}
 });
 
-test('verified original-reflection translation repairs at most once and rejects an unsafe result',async()=>{
+test('unsafe reflection is rejected without a repair request',async()=>{
     const {translateLoreWithValidation}=await import('../people-translation.mjs');
     const source='- Name: Bob {{user}}\n- Age: 21';
     const calls=[];
     await assert.rejects(translateLoreWithValidation({source,targetLanguage:'ko',requireVerified:true,
         request:async prompt=>{calls.push(prompt);return calls.length===1?'Bob':'Bob is 99';},
     }),/error\.structure/);
-    assert.equal(calls.length,2);
-    assert.match(calls[1],/=== ORIGINAL SOURCE ===/);
-    assert.ok(calls[1].includes(source));
+    assert.equal(calls.length,1);
 });
 
 test('translation uses native toastr, identifies the sheet and returns the container to the host',async()=>{
@@ -3360,7 +3358,7 @@ test('image manager updates the shelf directly from the confirmed representative
     }finally{await f.close();}
 });
 
-test('ordinary AI sheet translation sends all fields once and retries only missing IDs',async()=>{
+test('ordinary AI sheet translation sends all fields once and preserves returned fields without resending missing IDs',async()=>{
     const {translatePeopleFieldBatch}=await import('../people-translation.mjs');
     const entries=[{key:'description',source:'The traveler is quiet.'},{key:'first_mes',source:'Welcome home.'},{key:'personality',source:'Cautious and loyal.'}];
     const translated={description:'여행자는 조용하다.',first_mes:'집에 온 것을 환영해.',personality:'신중하고 충실하다.'};
@@ -3379,12 +3377,14 @@ test('ordinary AI sheet translation sends all fields once and retries only missi
     };
     assert.equal((await run(false)).completed,3);
     assert.deepEqual(sent,[['description','first_mes','personality']]);
-    assert.equal((await run(true)).completed,3);
-    assert.deepEqual(sent,[['description','first_mes','personality'],['first_mes','personality']]);
-    assert.deepEqual(done.map(([key])=>key),['description','first_mes','personality']);
+    const partial=await run(true);
+    assert.equal(partial.completed,1);
+    assert.deepEqual(partial.failed.map(x=>x.key),['first_mes','personality']);
+    assert.deepEqual(sent,[['description','first_mes','personality']]);
+    assert.deepEqual(done,[['description',translated.description]]);
 });
 
-test('raw provider length stop splits only the clipped field and preserves completed fields and paragraph boundaries',async()=>{
+test('raw provider length stop retains the clipped field and completed siblings without replay',async()=>{
     const f=await fixture();
     try{
         const result=await f.page.evaluate(async path=>{
@@ -3410,30 +3410,25 @@ test('raw provider length stop splits only the clipped field and preserves compl
         assert.equal(result.completed,2);
         assert.deepEqual(result.failed,[]);
         assert.equal(result.done.description.text,'조용한 여행자.');
-        assert.equal(result.done.first_mes.text,result.expected);
-        assert.ok(!result.done.first_mes.review.includes('truncated'));
+        assert.equal(result.done.first_mes.text,'일부 번역');
+        assert.ok(result.done.first_mes.review.includes('truncated'));
         assert.deepEqual(Object.keys(JSON.parse(result.calls[0].body)),['description','first_mes']);
-        const {splitLongLoreSource,prepareLoreTranslation}=await import('../people-translation.mjs');
-        const parts=splitLongLoreSource(result.source,Math.ceil(result.source.length/2));
-        assert.ok(parts.length>1);
-        assert.equal(parts.join(''),result.source);
-        assert.deepEqual(result.calls.slice(1).map(c=>c.body),parts.map(part=>prepareLoreTranslation(part).promptSource));
-        assert.ok(parts.every(part=>part.length<result.source.length));
+        assert.equal(result.calls.length,1);
         assert.ok(result.calls.every(c=>c.tokens===8192&&c.extractData===false));
     }finally{await f.close();}
 });
 
-test('a long single field first sends the full source and only splits on an explicit output limit',async()=>{
+test('a long single field is split before sending and never repeated',async()=>{
     const f=await fixture();
     try{
         const result=await f.page.evaluate(async path=>{
             const core=await import(path);
             const en='The traveler carefully walks along the familiar road toward the village.';
             const ko='여행자는 익숙한 길을 따라 마을로 조심스럽게 걸어간다.';
-            const source=Array(8).fill(en).join('\n\n'),calls=[],review=[];
+            const source=Array(85).fill(en).join('\n\n'),calls=[],review=[];
             host.ctx.ConnectionManagerRequestService={sendRequest:async(id,prompt)=>{
                 const part=prompt.split('=== SOURCE TEXT ===\n').at(-1);calls.push(part);
-                if(calls.length===1)return {choices:[{finish_reason:'length',message:{content:''}}]};
+
                 return {choices:[{finish_reason:'stop',message:{content:part.replaceAll(en,ko)}}]};
             }};
             const cfg={provider:'profile',profile:'test-profile',source:'en',target:'ko',tokens:4096,prompt:''};
@@ -3441,16 +3436,16 @@ test('a long single field first sends the full source and only splits on an expl
             return {text,source,expected:source.replaceAll(en,ko),calls,review};
         },modulePath.replace('index.js','people-core.mjs'));
         assert.equal(result.text,result.expected);
-        const {splitLongLoreSource,prepareLoreTranslation}=await import('../people-translation.mjs');
-        assert.equal(result.calls[0],prepareLoreTranslation(result.source).promptSource);
-        const parts=splitLongLoreSource(result.source,Math.ceil(result.source.length/2));
+        const {splitLongLoreSource}=await import('../people-translation.mjs');
+        const parts=splitLongLoreSource(result.source,Math.floor(4096*1.15));
+        assert.ok(parts.length>1);
         assert.equal(parts.join(''),result.source);
-        assert.deepEqual(result.calls.slice(1),parts.map(part=>prepareLoreTranslation(part).promptSource));
+        assert.deepEqual(result.calls,parts);
         assert.ok(!result.review.includes('truncated'));
     }finally{await f.close();}
 });
 
-test('malformed JSON without a length stop retries only the clipped field whole, and transport failure does not fan out',async()=>{
+test('malformed JSON without a length stop keeps the decodable prefix, and transport failure does not fan out',async()=>{
     const {translatePeopleFieldBatch}=await import('../people-translation.mjs');
     const entries=[{key:'description',source:'The traveler is quiet.'},{key:'first_mes',source:'Welcome home.'}];
     const recover=[],done=[];
@@ -3460,8 +3455,8 @@ test('malformed JSON without a length stop retries only the clipped field whole,
         onResult:(key,text)=>done.push([key,text]),
     });
     assert.equal(result.completed,2);
-    assert.deepEqual(recover,[{key:'first_mes',source:'Welcome home.',lengthLimited:false}]);
-    assert.deepEqual(done,[['description','여행자는 조용하다.'],['first_mes','어서 와.']]);
+    assert.deepEqual(recover,[]);
+    assert.deepEqual(done,[['description','여행자는 조용하다.'],['first_mes','어서']]);
     let calls=0;
     const failed=await translatePeopleFieldBatch(entries,{
         request:async()=>{calls++;throw Error('error.request');},
@@ -3470,7 +3465,7 @@ test('malformed JSON without a length stop retries only the clipped field whole,
     assert.equal(calls,1);assert.equal(failed.failed.length,2);
 });
 
-test('length recovery retains readable partial output if smaller requests fail and never repeats completed prefix after an ordinary error',async()=>{
+test('length stop keeps readable partial output without a second generation',async()=>{
     const {translateReadingField}=await import('../people-translation.mjs');
     const source=Array(8).fill('The traveler carefully walks along the familiar road toward the village.').join('\n\n');
     const calls=[];
@@ -3479,7 +3474,7 @@ test('length recovery retains readable partial output if smaller requests fail a
         if(calls.length===1)return {text:'여행자는 익숙한 길을 따라',truncated:true};
         throw Error('error.request');
     }});
-    assert.equal(calls.length,2);
+    assert.equal(calls.length,1);
     assert.match(result.text,/여행자는 익숙한 길을 따라/);
     assert.ok(result.review.includes('truncated'));
 });
@@ -3691,7 +3686,7 @@ for(const width of [390,1000])test('lorebook connections keep main and native au
     }finally{await f.close();}
 });
 
-for(const width of [390,1000])test('format details and retry of a saved localized edit at '+width+'px',async()=>{
+for(const width of [390,1000])test('quiet recovery of a saved localized edit at '+width+'px',async()=>{
     const f=await fixture({width,settings:{peopleTranslation:{show:true,auto:false,sync:true}}});
     try{
         const {page}=f;
@@ -3707,8 +3702,7 @@ for(const width of [390,1000])test('format details and retry of a saved localize
         await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
         const input=page.getByRole('textbox',{name:'Character description',exact:true});
         const field=page.locator('.folio-people-field').filter({has:input});
-        await field.getByText('Check formatting',{exact:true}).click();
-        assert.match(await field.locator('.folio-review-lines').innerText(),/Only in original Line 1 \{\{user\}\}/);
+        assert.equal(await field.locator('.folio-field-review,.folio-review-lines').count(),0);
         await field.getByRole('button',{name:'Apply to original',exact:true}).click();
         await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='Owner {{user}}\r\nHair black'&&!Object.values(host.translationFiles)[0].fields.description.pending);
         assert.equal(await input.inputValue(),'소유자\n\n검은 머리');
@@ -3716,9 +3710,36 @@ for(const width of [390,1000])test('format details and retry of a saved localize
         await input.fill('수정한 소유자\n\n검은 머리');
         await input.blur();
         await field.getByText('Original update paused',{exact:true}).waitFor();
-        await field.getByText('Check formatting',{exact:true}).click();
-        assert.match(await field.locator('.folio-review-lines').innerText(),/Line 1 Protected content/);
+        assert.equal(await field.locator('.folio-field-review,.folio-review-lines').count(),0);
         assert.equal(await page.evaluate(()=>host.peopleCards['char1.png'].data.description),'Owner {{user}}\r\nHair black');
         assert.equal(await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description.pending),true);
+    }finally{await f.close();}
+});
+
+for(const width of [390,1000])test('profile edits apply a literal replacement without a formatting panel at '+width+'px',async()=>{
+    const f=await fixture({width,settings:{peopleTranslation:{provider:'profile',profile:'test-profile',show:true,auto:false,sync:true}}});
+    try{
+        const {page}=f;
+        await page.evaluate(async path=>{
+            const core=await import(path),id='char1.png',source='Andrew has short brown hair and green eyes. {{user}}';
+            const text='앤드류는 짧은 갈색 머리와 초록색 눈을 가지고 있다. {{user}}';
+            host.peopleCards[id].data.description=source;
+            const empty=await core.loadTranslations('char',id);
+            const description={source,baseline:text,text,pending:false,sourceLanguage:'en',targetLanguage:'ko',review:[]};
+            await core.writeTranslations({...empty,fields:{description}},empty);
+            host.profileRequests=[];
+            host.ctx.ConnectionManagerRequestService={sendRequest:async(id,prompt)=>{
+                host.profileRequests.push(prompt);
+                return {content:'[{"find":"brown","replace":"black"}]'};
+            }};
+        },modulePath.replace('index.js','people-core.mjs'));
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const input=page.getByRole('textbox',{name:'Character description',exact:true});
+        await input.fill('앤드류는 짧은 검은색 머리와 초록색 눈을 가지고 있다. {{user}}');
+        await input.blur();
+        await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='Andrew has short black hair and green eyes. {{user}}'&&!Object.values(host.translationFiles)[0].fields.description.pending,null,{timeout:5000});
+        assert.equal(await page.evaluate(()=>host.profileRequests.length),1);
+        assert.equal(await page.locator('.folio-field-review,.folio-review-lines').count(),0);
     }finally{await f.close();}
 });

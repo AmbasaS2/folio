@@ -1,6 +1,6 @@
 import * as core from './people-core.mjs';
 import { multiAvatarTarget, readAvatarLibrary, representativeImage } from './multi-avatar.mjs';
-import { immutableCardTokens as coreTokens, readingContentDifferences, readingNumberDifferences, untranslatedPeopleOutput } from './people-translation.mjs';
+import { untranslatedPeopleOutput } from './people-translation.mjs';
 const words={
  'switchToCharacters':['캐릭터 목록으로 전환','Switch to characters'],'switchToPersonas':['페르소나 목록으로 전환','Switch to personas'],
  'searchPersona':['페르소나 검색','Search personas'],'emptyPersona':['등록된 페르소나가 없습니다.','No personas.'],'emptyPersonaSearch':['검색 결과가 없습니다.','No matching personas.'],'manage':['관리','Manage'],'char':['캐릭터 관리','Character management'],'persona':['페르소나 관리','Persona management'],
@@ -40,11 +40,7 @@ const words={
  'translating':['번역 중…','translation in progress…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
  'stale':['원문이 변경됐어. 다시 번역해 주세요.','Original changed. Translate again.'],
  'pending':['원문에 미반영된 번역문','Translation not yet applied to original'],
- 'translationNumericDifference':['숫자 확인','Check numbers'],
- 'translationNumberOriginal':['원문','Original'],
- 'translationNumberTranslated':['번역','Translation'],
  'translationTruncated':['일부만 번역됨 · 재번역 가능','Partial translation · retry available'],
- 'translationAnchorReview':['형식 확인 필요','Check formatting'],
  'translationFieldFailed':['번역 실패 · 원문 표시','Translation failed · showing original'],
  'translationEcho':['미번역 원문','Untranslated original'],
  'cancelClose':['번역 취소 및 닫기','Cancel translation and close'],
@@ -56,20 +52,12 @@ const words={
  'tokenPersona':['페르소나 설명','Persona description'],
  'tokenCounting':['토큰 계산 중…','Counting tokens…'],
  'tokenUnavailable':['토큰 수 확인 불가','Token count unavailable'],
- 'translationTokenDifference':['원문과 매크로 또는 태그 차이 있음','Macros or tags differ from the original'],
- 'translationMissingText':['번역문에 읽을 수 있는 텍스트가 없습니다.','No readable translated text was found.'],
  'translationPartial':['일부 항목 번역 실패','some fields could not be translated'],
- 'reflectionBlocked':['번역문을 저장했습니다. ‘형식 확인 필요’에서 원문 반영이 보류된 이유를 확인해 주세요.','Translation saved. Open Check formatting to see why the original was not updated.'],
- 'reviewLine':['{0}줄','Line {0}'],'reviewMissing':['원문에만 있음','Only in original'],'reviewExtra':['번역문에만 있음','Only in translation'],
- 'reviewNoText':['번역문에서 읽을 수 있는 본문을 찾지 못했습니다.','No readable translated text found.'],
- 'review_align':['수정한 번역문과 대응하는 원문 줄을 특정할 수 없습니다. 원문에서 직접 수정해 주세요.','Cannot identify the matching original lines. Edit the original directly.'],
- 'review_tokens':['수정 구간의 매크로, 태그 또는 코드가 다릅니다. 원문에서 직접 수정해 주세요.','Protected content differs in the edit. Edit the original directly.'],
- 'review_anchors':['번역 과정에서 보호 표시가 중복되거나 남았습니다. 원문과 대조해 주세요.','Duplicate or unresolved formatting markers were detected during translation.'],
- 'review_incomplete':['번역이 잘렸거나 미번역 상태여서 원문에 반영할 수 없습니다.','Partial or untranslated output cannot be applied.'],
+ 'reflectionBlocked':['번역문만 저장했습니다.','Only the translation was saved.'],
  'reviewPending':['원문 반영 보류','Original update paused'],
  'translationUnsaved':['번역문은 표시했지만 저장하지 못했습니다. 저장 버튼으로 다시 시도할 수 있습니다.','Translation is displayed but could not be saved. Use Save to retry.'],
  'translationSaveWarning':['번역 완료 (저장 확인 필요)','translation complete (save needed)'],
- 'error.review':['원문 반영 전 번역문을 재번역하거나 원문과 비교해 주세요.','Retranslate or compare with the original before applying changes.'],
+ 'error.review':['원문만 저장했습니다.','Only the original was saved.'],
  'syncFailed':['원문은 저장됐지만 번역 동기화에 실패했습니다.','Original saved; translation sync failed.'],
  'discard':['저장되지 않은 수정 내용을 버릴까요?','Discard unsaved edits?'],
  'replaceTranslation':['편집한 번역문을 새 번역으로 교체할까요?','Replace the edited translation?'],
@@ -111,7 +99,7 @@ const words={
  'error.translationFile':['번역 파일을 읽지 못했습니다. 기존 파일은 유지합니다.','Could not read translation file. Existing file was preserved.'],
  'error.translation':['번역 결과가 비어 있거나 올바르지 않습니다.','Translation was empty or invalid.'],
  'error.untranslated':['AI가 원문을 그대로 반환했습니다.','AI returned untranslated source text.'],
- 'error.structure':['번역 중 매크로 또는 문서 구조가 변경되어 원문을 유지했습니다.','Macros or document structure changed. Original preserved.'],
+ 'error.structure':['원문을 그대로 유지했습니다.','Original preserved.'],
  'error.align':['원문과 번역문의 줄 구조가 달라 자동 반영할 수 없습니다.','Original and translation lines do not align.'],
  'error.profile':['AI 연결 프로필을 먼저 선택해 주세요.','Choose an AI connection profile first.'],
  'error.truncated':['번역 응답이 잘렸습니다.','Translation response was truncated.'],
@@ -746,38 +734,6 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         // edited line may intentionally correct a numerical translation error.
         return issues.some(issue=>['protected-tokens','missing-text','empty','line-alignment','line-structure'].includes(issue));
     }
-    function showReview(field,record,issues,plan){
-        const details=field.review;
-        details.hidden=true;details.open=false;details.replaceChildren();
-        if(!record)return;
-        const lines=[];
-        if(plan?.reason){
-            const where=plan.line?pt('reviewLine').replace('{0}',plan.line)+' ':'';
-            lines.push(where+pt('review_'+plan.reason));
-        }
-        if(issues.includes('protected-tokens')){
-            const diff=(source,target,label)=>{
-                const counts=new Map();
-                for(const value of coreTokens(target))counts.set(value,(counts.get(value)??0)+1);
-                let offset=0;
-                for(const value of coreTokens(source)){
-                    const pos=source.indexOf(value,offset);
-                    if(pos>=0)offset=pos+value.length;
-                    if(counts.get(value)){counts.set(value,counts.get(value)-1);continue;}
-                    const where=pos<0?'':pt('reviewLine').replace('{0}',source.slice(0,pos).split('\n').length)+' ';
-                    lines.push(label+' '+where+value);
-                }
-            };
-            const src=record.source.replace(/\r\n?/g,'\n'),out=record.text.replace(/\r\n?/g,'\n');
-            diff(src,out,pt('reviewMissing'));diff(out,src,pt('reviewExtra'));
-        }
-        if(issues.includes('missing-text'))lines.push(pt('reviewNoText'));
-        if(record.review?.includes('protected-anchors')&&plan?.reason!=='anchors')lines.push(pt('review_anchors'));
-        if(!lines.length)return;
-        const summary=el('summary','',pt('translationAnchorReview'));
-        details.append(summary,el('div','folio-review-lines',lines.join('\n')));
-        details.hidden=false;
-    }
     function paintField(field){
         // Original view does not need to scan translation diagnostics.
         const record=mode==='translated'?validRecord(field.key):null,stale=mode==='translated'?translationFile?.fields?.[field.key]:null;
@@ -786,16 +742,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         field.baseline=field.input.value;
         const plan=record?.pending?core.reflectionPlan(record.source,record.baseline,record.text,record.review):null;
         const blocked=!!plan?.reason;
-        // Don't turn harmless layout diagnostics into a recurring warning.
-        // A concrete difference remains visible on the affected field only.
-        const contentIssues=record?readingContentDifferences(record.source,record.text):[];
         const labels=[];
-        if(contentIssues.includes('numbers')){
-            const diff=readingNumberDifferences(record.source,record.text);
-            const fmt=values=>values.slice(0,4).map(v=>v.replace(/^date:/,'').replaceAll(':','-')).join(', ')+(values.length>4?'…':'');
-            labels.push(pt('translationNumericDifference')+': '+fmt(diff.missing)+' → '+fmt(diff.extra));
-        }
-        showReview(field,record,contentIssues,plan);
         if(record?.review?.includes('truncated'))labels.push(pt('translationTruncated'));
         if(record?.pending)labels.push(pt(blocked?'reviewPending':'pending'));
         const failed=translationFailures.has(field.key);
@@ -866,13 +813,12 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         h.append(icon(key==='first_mes'||key.startsWith('greeting:')?'comment-dots':'align-left'),el('span','',title));
         const input=el('textarea','text_pole');input.rows=rows;input.setAttribute('aria-label',title);input.spellcheck=false;
         const tokenLabel=el('span','folio-people-field-tokens');h.append(tokenLabel);
-        const review=el('details','folio-field-review');review.hidden=true;
-        const field={key,input,hint,review,tokenLabel,baseline:'',translated:false};
+        const field={key,input,hint,tokenLabel,baseline:'',translated:false};
         field.translate=iconButton(pt('translate'),'arrows-rotate',async()=>{if(await run(()=>translateField(key),{cancellable:true}))paintField(field);},'folio-people-icon');
         field.reflect=iconButton(pt('reflect'),'check',async()=>{if(await run(()=>commitTranslation(key,input.value,true)))paintField(field);},'folio-people-icon');
         const expand=iconButton(pt('expand'),'expand',()=>void expandField(field,section,title),'folio-people-icon');
         field.bar=bar;field.expand=expand;field.section=section;
-        bar.append(h,field.translate,field.reflect,expand);section.append(bar,hint,review,input);editors.set(key,field);paintField(field);
+        bar.append(h,field.translate,field.reflect,expand);section.append(bar,hint,input);editors.set(key,field);paintField(field);
         input.addEventListener('change',()=>void saveField(field));
         return section;
     }
@@ -902,7 +848,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
     async function autoTranslate(){
         const keys=[...new Set(requestedTranslationKeys())].filter(key=>{
             const record=validRecord(key);
-            return currentSource(key).trim()&&(!record||record.review?.includes('truncated'))&&!translationFile?.fields?.[key]?.pending;
+            return currentSource(key).trim()&&!record&&!translationFile?.fields?.[key]?.pending;
         });
         if(!keys.length||closed||mode!=='translated')return;
         await run(async()=>{

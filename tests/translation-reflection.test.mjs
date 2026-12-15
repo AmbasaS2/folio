@@ -22,3 +22,65 @@ test('ambiguous runs, incomplete output, leaked anchors and token edits stay pen
     assert.equal(reflectionPlan('A\nB\n{{user}}\nHair','가\n{{user}}\n머리','가\n{{user}}\n수정').hunks[0].oldStart,3);
     assert.equal(reflectionPlan('A\nB\n{{user}}\nHair','가\n{{user}}\n머리','나\n{{user}}\n머리').reason,'align');
 });
+
+import {translateReadingField,translatePeopleFieldBatch} from '../people-translation.mjs';
+
+test('a profile applies exact edits, rejects ambiguous or invalid edits, and never rewrites the sheet',async()=>{
+    const previous=globalThis.SillyTavern,requests=[];
+    let edits=[{find:'brown',replace:'black'}];
+    globalThis.SillyTavern={getContext:()=>({ConnectionManagerRequestService:{sendRequest:async(id,prompt)=>{
+        requests.push(prompt);return {content:JSON.stringify(edits)};
+    }}})};
+    try{
+        const original='Start\r\nAndrew has short brown hair and green eyes. {{user}}\r\nEnd';
+        const before='시작\n앤드류는 짧은 갈색 머리와 초록색 눈을 가지고 있다. {{user}}\n끝';
+        const translate=()=>translateChanged(original,before,before.replace('갈색','검은색'),'en',
+            {provider:'profile',profile:'test',target:'ko',source:'en'},undefined,{reverse:true});
+        assert.equal(await translate(),original.replace('brown','black'));
+        assert.equal(requests.length,1);
+        assert.ok(!requests[0].includes('Start'));
+        for(const find of ['e','{{user}}','missing']){
+            edits=[{find,replace:'black'}];
+            await assert.rejects(translate(),/error.structure/);
+        }
+    }finally{globalThis.SillyTavern=previous;}
+});
+
+test('profile restores altered markers, repeated macros beyond 96 and a dropped closing tag locally',async()=>{
+    const source=['<{{char}}>',...Array(110).fill('Hello {{user}}.'),'</{{char}}>'].join('\n');
+    let calls=0;
+    const result=await translateReadingField({source,request:async prompt=>{
+        calls++;
+        const wire=prompt.split('=== SOURCE TEXT ===\n').at(-1);
+        assert.ok(!wire.includes('{{user}}'));
+        return wire.split('\n').slice(0,-1).join('\n').replaceAll('Hello','안녕').replace(/\[f(\d+):user\]/g,'【 F$1:사용자 】');
+    }});
+    assert.equal(calls,1);
+    assert.equal(result.text,source.replaceAll('Hello','안녕'));
+});
+
+test('batch groups are planned before generation with each field sent exactly once',async()=>{
+    const entries=Array.from({length:4},(_,i)=>({key:'greeting:'+i,source:'Hello {{user}}. '.repeat(13)}));
+    const sent=[],done=[];
+    await translatePeopleFieldBatch(entries,{tokens:512,request:async prompt=>{
+        const body=prompt.split('=== SOURCE JSON ===\n').at(-1);
+        sent.push(Object.keys(JSON.parse(body)));
+        return body.replaceAll('Hello','안녕');
+    },onResult:(key,text)=>done.push(text)});
+    assert.deepEqual(sent,[['greeting:0','greeting:1'],['greeting:2','greeting:3']]);
+    assert.deepEqual(done,entries.map(e=>e.source.replaceAll('Hello','안녕')));
+});
+
+test('a late stop preserves the completed prefix and the partial next passage with no replay',async()=>{
+    const source='A quiet traveler walks home.\n'.repeat(90);
+    const sent=[];
+    const result=await translateReadingField({source,tokens:512,request:async prompt=>{
+        sent.push(prompt.split('=== SOURCE TEXT ===\n').at(-1));
+        if(sent.length===1)return sent[0].replaceAll('A quiet traveler walks home.','조용한 여행자가 집으로 걸어간다.');
+        return {text:'조용한 여행자가',truncated:true};
+    }});
+    assert.equal(sent.length,2);
+    assert.ok(result.text.startsWith('조용한 여행자가 집으로 걸어간다.'));
+    assert.ok(result.text.trim().endsWith('조용한 여행자가'));
+    assert.ok(result.review.includes('truncated'));
+});
