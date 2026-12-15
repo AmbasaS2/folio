@@ -1023,7 +1023,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         const choose=which=>{picking=picking===which?'':which;query='';selected.clear();render();if(picking)parent.querySelector('.folio-people-lore-search')?.focus({preventScroll:true});};
         const row=(name,onRemove)=>{
             const line=el('div','folio-people-link-row folio-people-lore-row');
-            line.append(icon('book-open'),el('span','folio-people-link-name',name||pt('unlinkedLore')));
+            line.append(el('span','folio-people-link-name',name||pt('unlinkedLore')));
             if(name)line.append(iconButton(pt('unlink')+': '+name,'xmark',onRemove,'folio-people-icon'));
             return line;
         };

@@ -3603,6 +3603,10 @@ for(const width of [390,1000])test('lorebook connections keep main and native au
         const child=page.getByRole('dialog',{name:'Lorebook connection',exact:true});
         await child.getByText('Total 3',{exact:true}).waitFor();
         assert.equal(await child.getByText('Not linked',{exact:true}).count(),1);
+        assert.equal(await child.locator('.fa-book-open').count(),2);
+        assert.equal(await child.locator('.folio-people-lore-row .fa-book-open').count(),0);
+        assert.equal(await child.locator('.folio-people-lore-row .fa-xmark').count(),3);
+        assert.ok(await child.locator('.folio-people-lore-row').evaluateAll(rows=>rows.every(row=>{const r=row.getBoundingClientRect(),name=row.querySelector('.folio-people-link-name').getBoundingClientRect();return name.left-r.left<12;})));
         await child.getByRole('button',{name:'Choose',exact:true}).click();
         await child.getByRole('searchbox').fill('World A');
         await child.getByRole('button',{name:'World A',exact:true}).click();
@@ -3632,5 +3636,7 @@ for(const width of [390,1000])test('lorebook connections keep main and native au
         assert.equal(await parent.locator('.folio-people-lore-count').innerText(),'4');
         await parent.getByRole('button',{name:'Lorebook connection',exact:true}).click();
         await child.getByText('Total 4',{exact:true}).waitFor();
+        assert.equal(await child.locator('.fa-book-open').count(),2);
+        assert.equal(await child.locator('.folio-people-lore-row .fa-xmark').count(),4);
     }finally{await f.close();}
 });

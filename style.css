@@ -2750,7 +2750,6 @@ body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
 .folio-people-lore-count,.folio-people-lore-total{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.8}
 .is-lore .folio-people-section-heading>strong{flex:1;min-width:0;overflow-wrap:anywhere}
 .folio-people-lore-row>.folio-people-link-name{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal}
-.folio-people-lore-row>i{opacity:.7}
 .folio-people-lore-list{display:flex;flex-direction:column;gap:4px;max-height:min(190px,27dvh);min-height:0;overflow:auto;overscroll-behavior:contain}
 .folio-people-lore-picker{display:flex;flex-direction:column;gap:6px;min-width:0}
 .folio-people-lore-picker>.text_pole{width:100%;min-width:0}
