@@ -1,6 +1,6 @@
 import * as core from './people-core.mjs';
 import { multiAvatarTarget, readAvatarLibrary, representativeImage } from './multi-avatar.mjs';
-import { readingContentDifferences, readingNumberDifferences, untranslatedPeopleOutput } from './people-translation.mjs';
+import { immutableCardTokens as coreTokens, readingContentDifferences, readingNumberDifferences, untranslatedPeopleOutput } from './people-translation.mjs';
 const words={
  'switchToCharacters':['캐릭터 목록으로 전환','Switch to characters'],'switchToPersonas':['페르소나 목록으로 전환','Switch to personas'],
  'searchPersona':['페르소나 검색','Search personas'],'emptyPersona':['등록된 페르소나가 없습니다.','No personas.'],'emptyPersonaSearch':['검색 결과가 없습니다.','No matching personas.'],'manage':['관리','Manage'],'char':['캐릭터 관리','Character management'],'persona':['페르소나 관리','Persona management'],
@@ -59,7 +59,14 @@ const words={
  'translationTokenDifference':['원문과 매크로 또는 태그 차이 있음','Macros or tags differ from the original'],
  'translationMissingText':['번역문에 읽을 수 있는 텍스트가 없습니다.','No readable translated text was found.'],
  'translationPartial':['일부 항목 번역 실패','some fields could not be translated'],
- 'reflectionBlocked':['번역문만 저장됨 · 원문과 문서 구조가 달라 자동 반영하지 않았습니다.','Translation saved only. Original not updated because the documents do not align.'],
+ 'reflectionBlocked':['번역문을 저장했습니다. ‘형식 확인 필요’에서 원문 반영이 보류된 이유를 확인해 주세요.','Translation saved. Open Check formatting to see why the original was not updated.'],
+ 'reviewLine':['{0}줄','Line {0}'],'reviewMissing':['원문에만 있음','Only in original'],'reviewExtra':['번역문에만 있음','Only in translation'],
+ 'reviewNoText':['번역문에서 읽을 수 있는 본문을 찾지 못했습니다.','No readable translated text found.'],
+ 'review_align':['수정한 번역문과 대응하는 원문 줄을 특정할 수 없습니다. 원문에서 직접 수정해 주세요.','Cannot identify the matching original lines. Edit the original directly.'],
+ 'review_tokens':['수정 구간의 매크로, 태그 또는 코드가 다릅니다. 원문에서 직접 수정해 주세요.','Protected content differs in the edit. Edit the original directly.'],
+ 'review_anchors':['번역 과정에서 보호 표시가 중복되거나 남았습니다. 원문과 대조해 주세요.','Duplicate or unresolved formatting markers were detected during translation.'],
+ 'review_incomplete':['번역이 잘렸거나 미번역 상태여서 원문에 반영할 수 없습니다.','Partial or untranslated output cannot be applied.'],
+ 'reviewPending':['원문 반영 보류','Original update paused'],
  'translationUnsaved':['번역문은 표시했지만 저장하지 못했습니다. 저장 버튼으로 다시 시도할 수 있습니다.','Translation is displayed but could not be saved. Use Save to retry.'],
  'translationSaveWarning':['번역 완료 (저장 확인 필요)','translation complete (save needed)'],
  'error.review':['원문 반영 전 번역문을 재번역하거나 원문과 비교해 주세요.','Retranslate or compare with the original before applying changes.'],
@@ -721,14 +728,14 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         // Only block an actual original write when the source/translation
         // pair cannot safely be mapped; cosmetic punctuation changes alone
         // are not a reason to reject an otherwise aligned edit.
-        if(reflectionBlocked(rec)){
+        if(core.reflectionPlan(rec.source,rec.baseline,text,rec.review).reason){
             throw new Error('reflectionBlocked');
         }
         beginTranslation('reflect');
-        const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true,fieldKey:key});
+        const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true,fieldKey:key,review:rec.review});
         if(closed||controller.signal.aborted)throw new Error('error.cancelled');
         initial=await core.savePerson(kind,id,initial,patchFor(key,source));
-        await recordField(key,{...pending,source,baseline:text,pending:false,review:[]});
+        await recordField(key,{...pending,source,baseline:text,pending:false,review:core.reviewTranslation(source,text)});
         refresh();void refreshTokenCounts();
     }
     function reflectionBlocked(record){
@@ -739,13 +746,46 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         // edited line may intentionally correct a numerical translation error.
         return issues.some(issue=>['protected-tokens','missing-text','empty','line-alignment','line-structure'].includes(issue));
     }
+    function showReview(field,record,issues,plan){
+        const details=field.review;
+        details.hidden=true;details.open=false;details.replaceChildren();
+        if(!record)return;
+        const lines=[];
+        if(plan?.reason){
+            const where=plan.line?pt('reviewLine').replace('{0}',plan.line)+' ':'';
+            lines.push(where+pt('review_'+plan.reason));
+        }
+        if(issues.includes('protected-tokens')){
+            const diff=(source,target,label)=>{
+                const counts=new Map();
+                for(const value of coreTokens(target))counts.set(value,(counts.get(value)??0)+1);
+                let offset=0;
+                for(const value of coreTokens(source)){
+                    const pos=source.indexOf(value,offset);
+                    if(pos>=0)offset=pos+value.length;
+                    if(counts.get(value)){counts.set(value,counts.get(value)-1);continue;}
+                    const where=pos<0?'':pt('reviewLine').replace('{0}',source.slice(0,pos).split('\n').length)+' ';
+                    lines.push(label+' '+where+value);
+                }
+            };
+            const src=record.source.replace(/\r\n?/g,'\n'),out=record.text.replace(/\r\n?/g,'\n');
+            diff(src,out,pt('reviewMissing'));diff(out,src,pt('reviewExtra'));
+        }
+        if(issues.includes('missing-text'))lines.push(pt('reviewNoText'));
+        if(record.review?.includes('protected-anchors')&&plan?.reason!=='anchors')lines.push(pt('review_anchors'));
+        if(!lines.length)return;
+        const summary=el('summary','',pt('translationAnchorReview'));
+        details.append(summary,el('div','folio-review-lines',lines.join('\n')));
+        details.hidden=false;
+    }
     function paintField(field){
         // Original view does not need to scan translation diagnostics.
         const record=mode==='translated'?validRecord(field.key):null,stale=mode==='translated'?translationFile?.fields?.[field.key]:null;
         field.translated=mode==='translated'&&!!record;
         field.input.value=field.translated?record.text:currentSource(field.key);
         field.baseline=field.input.value;
-        const blocked=!!(record?.pending&&reflectionBlocked(record));
+        const plan=record?.pending?core.reflectionPlan(record.source,record.baseline,record.text,record.review):null;
+        const blocked=!!plan?.reason;
         // Don't turn harmless layout diagnostics into a recurring warning.
         // A concrete difference remains visible on the affected field only.
         const contentIssues=record?readingContentDifferences(record.source,record.text):[];
@@ -755,9 +795,9 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
             const fmt=values=>values.slice(0,4).map(v=>v.replace(/^date:/,'').replaceAll(':','-')).join(', ')+(values.length>4?'…':'');
             labels.push(pt('translationNumericDifference')+': '+fmt(diff.missing)+' → '+fmt(diff.extra));
         }
-        if(contentIssues.includes('protected-tokens')||contentIssues.includes('missing-text')||record?.review?.includes('protected-anchors'))labels.push(pt('translationAnchorReview'));
+        showReview(field,record,contentIssues,plan);
         if(record?.review?.includes('truncated'))labels.push(pt('translationTruncated'));
-        if(record?.pending)labels.push(pt(blocked?'reflectionBlocked':'pending'));
+        if(record?.pending)labels.push(pt(blocked?'reviewPending':'pending'));
         const failed=translationFailures.has(field.key);
         const echo=stale&&stale.source===currentSource(field.key)&&untranslatedPeopleOutput(stale.source,stale.text,core.translationSettings().target);
         field.hint.textContent=mode==='translated'?(record?labels.join(' / '):failed?pt('translationFieldFailed'):echo?pt('translationEcho'):stale?pt('stale'):currentSource(field.key).trim()?pt('missing'):''):'';
@@ -826,12 +866,13 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         h.append(icon(key==='first_mes'||key.startsWith('greeting:')?'comment-dots':'align-left'),el('span','',title));
         const input=el('textarea','text_pole');input.rows=rows;input.setAttribute('aria-label',title);input.spellcheck=false;
         const tokenLabel=el('span','folio-people-field-tokens');h.append(tokenLabel);
-        const field={key,input,hint,tokenLabel,baseline:'',translated:false};
+        const review=el('details','folio-field-review');review.hidden=true;
+        const field={key,input,hint,review,tokenLabel,baseline:'',translated:false};
         field.translate=iconButton(pt('translate'),'arrows-rotate',async()=>{if(await run(()=>translateField(key),{cancellable:true}))paintField(field);},'folio-people-icon');
         field.reflect=iconButton(pt('reflect'),'check',async()=>{if(await run(()=>commitTranslation(key,input.value,true)))paintField(field);},'folio-people-icon');
         const expand=iconButton(pt('expand'),'expand',()=>void expandField(field,section,title),'folio-people-icon');
         field.bar=bar;field.expand=expand;field.section=section;
-        bar.append(h,field.translate,field.reflect,expand);section.append(bar,hint,input);editors.set(key,field);paintField(field);
+        bar.append(h,field.translate,field.reflect,expand);section.append(bar,hint,review,input);editors.set(key,field);paintField(field);
         input.addEventListener('change',()=>void saveField(field));
         return section;
     }
