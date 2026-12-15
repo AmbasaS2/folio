@@ -69,7 +69,7 @@ async function fixture({
             [modulePath.replace('index.js','multi-avatar.mjs')]: ['text/javascript', multiAvatar],
             '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){window.host.stats.avatarRefreshes++;}'],
             '/scripts/tokenizers.js': ['text/javascript', 'export async function getTokenCountAsync(value){return String(value).length;}'],
-            '/scripts/world-info.js': ['text/javascript', 'export const world_names = ["World A","World B"];'],
+            '/scripts/world-info.js': ['text/javascript', 'export const world_names = window.host.worldNames; export const world_info = window.host.worldInfo;'],
             '/scripts/popup.js': ['text/javascript', 'export function fixToastrForDialogs(){const t=document.getElementById("toast-container");if(t)(Array.from(document.querySelectorAll("dialog[open]:not([closing])")).at(-1)??document.body).append(t);}'],
         };
         if (files[url.pathname]) {
@@ -133,6 +133,7 @@ async function fixture({
             files: structuredClone(files), nextName: null, confirm: true, failRename: false, failDelete: false, failSave: false,
             persisted: structuredClone(ctx.extensionSettings),
             persistedPower: structuredClone(ctx.powerUserSettings),
+            worldInfo:{}, persistedWorld:{}, worldNames:["World A","World B", ...Array.from({length:20},(_,i)=>"Book "+i)],
             activePersona:'persona-a.png',
             peopleCards:Object.fromEntries(characters.map(ch=>[ch.avatar,{...ch,data:{name:ch.name,description:'Original description '+ch.avatar,first_mes:'Hello '+ch.avatar,alternate_greetings:[],extensions:{}}}])),
             translationFiles:{},
@@ -157,7 +158,7 @@ async function fixture({
             },
             saveSettings() {
                 stats.saves++;
-                if (!this.failSave) {this.persisted = structuredClone(ctx.extensionSettings);this.persistedPower=structuredClone(ctx.powerUserSettings);}
+                if (!this.failSave) {this.persisted = structuredClone(ctx.extensionSettings);this.persistedPower=structuredClone(ctx.powerUserSettings);this.persistedWorld=structuredClone(this.worldInfo);}
             },
             deleteChat(characterId, fileId) {
                 stats.deletes.push([characterId, fileId]);
@@ -230,7 +231,7 @@ async function fixture({
                 return Promise.resolve({ok:true,json:async()=>({fileName:host.sanitize(body.fileName)})});
             }
             if (path === '/api/settings/get' && options.method === 'POST') {
-                return Promise.resolve({ok:true,json:async()=>({settings:JSON.stringify({extension_settings:host.persisted,power_user:host.persistedPower,tag_map:ctx.tagMap})})});
+                return Promise.resolve({ok:true,json:async()=>({settings:JSON.stringify({extension_settings:host.persisted,power_user:host.persistedPower,world_info:host.persistedWorld,tag_map:ctx.tagMap})})});
             }
             const json = value => Promise.resolve({ok:true,json:async()=>structuredClone(value)});
             if(path==='/api/chats/rename'){
@@ -2351,6 +2352,7 @@ test('people management compact portrait header, single translation toggle, icon
         const child=page.getByRole('dialog',{name:'Advanced definition',exact:true});
         await child.getByRole('textbox',{name:'Personality',exact:true}).waitFor();
         assert.equal(await child.evaluate(d=>d.matches(':modal')),true);
+        assert.ok(await child.evaluate(d=>{const p=d.querySelector('.folio-people-panel'),b=d.querySelector('.folio-people-body');return p.getBoundingClientRect().height<=innerHeight*.84+1&&b.scrollHeight>b.clientHeight;}));
         assert.equal(await page.locator('dialog.folio-people-overlay[open]').count(),2);
         await child.getByRole('button',{name:'Close',exact:true}).click();
         assert.equal(await page.locator('.folio-people-sub-overlay').count(),0);
@@ -2383,8 +2385,15 @@ test('persona toolbar restores management actions and flat connection controls',
         assert.equal(await dialog.getByRole('textbox',{name:'Title',exact:true}).count(),0);
         await dialog.getByRole('menuitem',{name:'Lorebook connection',exact:true}).click();
         const child=page.getByRole('dialog',{name:'Lorebook connection',exact:true});
-        await child.locator('select').waitFor();
-        assert.equal(await child.locator('select').inputValue(),'');
+        await child.getByText('Not linked',{exact:true}).waitFor();
+        await child.getByRole('button',{name:'Choose',exact:true}).click();
+        await child.getByRole('searchbox',{name:'Search lorebooks'}).fill('World B');
+        await child.getByRole('button',{name:'World B',exact:true}).click();
+        await child.getByRole('button',{name:'Unlink: World B',exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].lorebook),'World B');
+        await child.getByRole('button',{name:'Unlink: World B',exact:true}).click();
+        await child.getByText('Not linked',{exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>host.persistedPower.persona_descriptions['persona-b.png'].lorebook),'');
         await child.getByRole('button',{name:'Close',exact:true}).click();
         await dialog.getByRole('button',{name:'Character connections',exact:true}).click();
         const links=page.getByRole('dialog',{name:'Connections',exact:true});
@@ -2978,7 +2987,10 @@ test('management windows stay compact, character totals are distinct, and person
         assert.deepEqual(await buttons.evaluateAll(nodes=>nodes.map(n=>n.className)),['menu_button','menu_button']);
         await buttons.first().click();
         const picker=page.locator('.folio-people-bulk-dialog');
-        assert.equal(await picker.locator('button:not(.menu_button)').count(),0);
+        assert.equal(await picker.locator('button:not(.menu_button)').count(),1);
+        const close=picker.getByRole('button',{name:'Close',exact:true});
+        assert.equal(await close.locator('.fa-xmark').count(),1);
+        assert.equal(await close.innerText(),'');
     }finally{await f.close();}
 });
 
@@ -3572,4 +3584,53 @@ test('metadata outside a character sheet and key case do not cause another reque
         fallback:async()=>{throw Error('unexpected');},
     });
     assert.equal(calls,1);assert.equal(result.completed,2);
+});
+
+for(const width of [390,1000])test('lorebook connections keep main and native auxiliary settings independent at '+width+'px',async()=>{
+    const f=await fixture({width});
+    try{
+        const {page}=f;
+        await page.evaluate(()=>{
+            host.worldInfo.charLore=[{name:'char1',extraBooks:['Book 0','Book 1','Book 2']},{name:'char2',extraBooks:['World B']}];
+            host.worldInfo.globalSelect=['World A'];
+            host.persistedWorld=structuredClone(host.worldInfo);
+        });
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const parent=page.getByRole('dialog',{name:'Character management',exact:true});
+        await parent.locator('.folio-people-lore-count').filter({hasText:'3'}).waitFor();
+        await parent.getByRole('button',{name:'Lorebook connection',exact:true}).click();
+        const child=page.getByRole('dialog',{name:'Lorebook connection',exact:true});
+        await child.getByText('Total 3',{exact:true}).waitFor();
+        assert.equal(await child.getByText('Not linked',{exact:true}).count(),1);
+        await child.getByRole('button',{name:'Choose',exact:true}).click();
+        await child.getByRole('searchbox').fill('World A');
+        await child.getByRole('button',{name:'World A',exact:true}).click();
+        await child.getByText('Total 4',{exact:true}).waitFor();
+        assert.deepEqual(await page.evaluate(()=>host.persistedWorld.charLore[0].extraBooks),['Book 0','Book 1','Book 2']);
+        await child.getByRole('button',{name:'Unlink: World A',exact:true}).click();
+        await child.getByText('Total 3',{exact:true}).waitFor();
+        await child.getByRole('button',{name:'Add',exact:true}).click();
+        const search=child.getByRole('searchbox');
+        await search.fill('Book 1');
+        await child.getByRole('checkbox',{name:'Book 10',exact:true}).check();
+        await search.fill('Book 2');
+        await search.fill('Book 4');
+        await child.getByRole('checkbox',{name:'Book 4',exact:true}).check();
+        await search.fill('');
+        assert.ok(await child.locator('.folio-people-lore-picker .folio-people-lore-list').evaluate(el=>el.scrollHeight>el.clientHeight));
+        await child.getByRole('button',{name:'Add',exact:true}).last().click();
+        await child.getByText('Total 5',{exact:true}).waitFor();
+        await child.getByRole('button',{name:'Unlink: Book 1',exact:true}).click();
+        await child.getByText('Total 4',{exact:true}).waitFor();
+        const persisted=await page.evaluate(()=>({world:host.persistedWorld,main:host.peopleCards['char1.png'].data.extensions.world}));
+        assert.deepEqual(persisted.world.charLore,[{name:'char1',extraBooks:['Book 0','Book 2','Book 10','Book 4']},{name:'char2',extraBooks:['World B']}]);
+        assert.deepEqual(persisted.world.globalSelect,['World A']);
+        assert.equal(persisted.main,'');
+        assert.ok(await child.evaluate(d=>{const r=d.querySelector('.folio-people-panel').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height<=innerHeight*.84+1;}));
+        await child.getByRole('button',{name:'Close',exact:true}).click();
+        assert.equal(await parent.locator('.folio-people-lore-count').innerText(),'4');
+        await parent.getByRole('button',{name:'Lorebook connection',exact:true}).click();
+        await child.getByText('Total 4',{exact:true}).waitFor();
+    }finally{await f.close();}
 });

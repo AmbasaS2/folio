@@ -2739,3 +2739,24 @@ body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
 .folio-settings .folio-enabled-help > summary:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor,currentColor); outline-offset: -2px; }
 .folio-settings .folio-enabled-help:not([open]) > .folio-enabled-help-text { display: none; }
 .folio-settings .folio-enabled-help-text { margin: 0 0 5px; padding: 7px 9px; border-radius: 5px; background: color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 4%,transparent); font-size: .9em; line-height: 1.5; opacity: .85; overflow-wrap: anywhere; pointer-events: auto; }
+
+/* Bounded people subdialogs; their headers and save status stay visible. */
+.folio-people-sub-panel.is-advanced,
+.folio-people-sub-panel.is-lore{max-height:min(720px,84dvh,100%)}
+.folio-people-sub-panel.is-advanced .folio-people-body{gap:10px}
+.folio-people-sub-panel.is-advanced .folio-people-field:not(.is-expanded) textarea{min-height:76px}
+.folio-people-lore-open{width:100%;justify-content:flex-start;min-width:0;min-height:34px}
+.folio-people-lore-open>span:first-of-type{flex:1;text-align:start;white-space:normal}
+.folio-people-lore-count,.folio-people-lore-total{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.8}
+.is-lore .folio-people-section-heading>strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.folio-people-lore-row>.folio-people-link-name{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.folio-people-lore-row>i{opacity:.7}
+.folio-people-lore-list{display:flex;flex-direction:column;gap:4px;max-height:min(190px,27dvh);min-height:0;overflow:auto;overscroll-behavior:contain}
+.folio-people-lore-picker{display:flex;flex-direction:column;gap:6px;min-width:0}
+.folio-people-lore-picker>.text_pole{width:100%;min-width:0}
+.folio-people-lore-choice,.folio-people-lore-option{display:flex;align-items:center;gap:8px;text-align:start;justify-content:flex-start;min-height:34px;padding:5px 8px;border-radius:6px;background:var(--folio-people-fill);min-width:0;white-space:normal;overflow-wrap:anywhere}
+.folio-people-lore-choice>input{flex:none}
+.folio-people-lore-choice>span{min-width:0;overflow-wrap:anywhere}
+.folio-people-lore-picker>.folio-people-secondary{align-self:flex-end}
+.folio-people-lore-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--folio-people-line);padding:8px 14px;flex:none;font-size:.88em}
+.folio-people-lore-footer>.folio-people-status{border:0;padding:0;min-height:0;overflow-wrap:anywhere;font-size:inherit}

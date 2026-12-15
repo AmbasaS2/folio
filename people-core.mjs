@@ -311,7 +311,48 @@ export async function setPersonaChatLock(id,locked){
     await api.setPersonaLockState(locked,'chat');
     if(Boolean(ctx().chatMetadata?.persona===id)!==locked)fail('error.verify');
 }
-export async function getLorebooks(){return [...((await import('../../../world-info.js')).world_names??[])];}
+const worldModule=()=>import('../../../world-info.js');
+// Native ST keys charLore by the avatar filename without its final extension,
+// not the display name. The main book belongs to the card, extras to settings.
+export const characterLoreKey=id=>String(id).replace(/\.[^/.]+$/,'');
+export const normalizeLorebooks=values=>[...new Set((Array.isArray(values)?values:[]).filter(v=>typeof v==='string'&&v.length))];
+export function additionalLorebooks(world,id){
+    return normalizeLorebooks(world?.charLore?.find(entry=>entry.name===characterLoreKey(id))?.extraBooks);
+}
+export async function getLorebooks(){return normalizeLorebooks((await worldModule()).world_names);}
+export async function readAdditionalLorebooks(id){
+    return additionalLorebooks((await worldModule()).world_info,id);
+}
+export async function saveAdditionalLorebooks(id,expected,values){
+    if(!ctx().characters?.some(ch=>ch.avatar===id))fail('error.missing');
+    const world=(await worldModule()).world_info,next=normalizeLorebooks(values);
+    if(!world||typeof world!=='object')fail('error.unavailable');
+    const read=()=>additionalLorebooks(world,id);
+    if(!eq(read(),expected))fail('error.conflict');
+    const disk=(await getSettingsDisk())?.world_info;
+    // The native settings save serializes the complete charLore array. Refuse
+    // stale settings rather than overwriting another character's newer links.
+    if(!eq(disk?.charLore??[],world.charLore??[])||!eq(read(),expected))fail('error.conflict');
+    if(eq(expected,next))return next;
+    const name=characterLoreKey(id),before=world.charLore;
+    const entries=Array.isArray(before)?before:[];
+    const previousIndex=entries.findIndex(entry=>entry.name===name),previous=entries[previousIndex];
+    const replace=(list,entry,insertAt=list.length)=>{
+        const index=list.findIndex(item=>item.name===name),out=[...list];
+        if(index<0){if(entry)out.splice(insertAt,0,entry);}else if(entry)out[index]=entry;else out.splice(index,1);
+        return out;
+    };
+    world.charLore=replace(entries,next.length?{...previous,name,extraBooks:next}:null);
+    try{
+        await(await host()).saveSettings();
+        if(!eq(additionalLorebooks((await getSettingsDisk())?.world_info,id),next))fail('error.verify');
+        return next;
+    }catch(error){
+        // Restore only this character if no newer edit superseded ours.
+        if(eq(read(),next))world.charLore=replace(world.charLore,previous??null,previousIndex<0?world.charLore.length:previousIndex);
+        throw error;
+    }
+}
 export async function exportCharacter(id,format){
     if(!['png','json'].includes(format))fail('error.field');
     const blob=await(await request('/api/characters/export',{avatar_url:id,format})).blob();

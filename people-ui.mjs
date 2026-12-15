@@ -29,6 +29,10 @@ const words={
  'system_prompt':['시스템 프롬프트','System prompt'],'post_history_instructions':['대화 기록 이후 지침','Post-history instructions'],
  'creator_notes':['제작자 메모','Creator notes'],'depth_prompt':['캐릭터 깊이 프롬프트','Character depth prompt'],
  'advanced':['고급 정의','Advanced definition'],'world':['로어북 연결','Lorebook connection'],'none':['없음','None'],
+ 'mainLore':['메인 로어북','Main lorebook'],'extraLore':['추가 로어북','Additional lorebooks'],'personaLore':['페르소나 로어북','Persona lorebook'],
+ 'findLore':['로어북 검색','Search lorebooks'],'chooseLore':['선택','Choose'],'changeLore':['변경','Change'],'unlinkedLore':['연결 안 됨','Not linked'],
+ 'emptyExtraLore':['추가 로어북 없음','No additional lorebooks'],
+ 'loreCount':['{0}개','{0}'],'loreTotal':['총 {0}개','Total {0}'],'loreAutoSave':['자동 저장','Auto-save'],
  'connected':['연결된 페르소나','Connected personas'],'connections':['연결 설정','Connections'],'connect':['연결','Connect'],
  'tags':['태그','Tags'],'addTag':['태그 추가','Add tag'],'tagPlaceholder':['태그 입력 또는 선택','Enter or choose a tag'],'original':['원문','Original'],'translated':['번역','Translation'],'translate':['번역하기','Translate'],
  'retranslate':['재번역','Retranslate'],'characterSheet':['캐릭터 시트','Character sheet'],'personaSheet':['페르소나 시트','Persona sheet'],'translationDone':['번역 완료','translation complete'],'translationFailed':['번역 실패','translation failed'],'reflecting':['원문 반영 중…','original update in progress…'],'reflectionDone':['원문 반영 완료','original updated'],'reflectionFailed':['원문 반영 실패','original update failed'],'reflect':['원문에 반영','Apply to original'],'expand':['크게 편집','Expand editor'],'save':['저장','Save'],'close':['닫기','Close'],
@@ -897,7 +901,9 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
             if(failure){if(!completed)throw failure;translationPartial=true;}
         },{cancellable:true});
     }
-    let modeButton,portrait;
+    let modeButton,portrait,loreCountNode,extraLore=[];
+    const loreCount=()=>new Set([initial?.[kind==='char'?'world':'lorebook'],...extraLore].filter(Boolean)).size;
+    const paintLoreCount=()=>{if(loreCountNode)loreCountNode.textContent=pt('loreCount').replace('{0}',loreCount());};
     function updateModeButton(){
         const next=mode==='original'?'translated':'original';
         for(const b of [modeButton,sub?.modeButton].filter(Boolean)){
@@ -921,13 +927,13 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         if(busy){if(canCancel()){cancelTranslation();closeSub(true);}return;}
         if(await flush())closeSub();
     }
-    async function openSub(title,build,{wide=false,restore=null,translationView=false}={}){
+    async function openSub(title,build,{wide=false,restore=null,translationView=false,variant=''}={}){
         if(closed||busy||sub)return false;
         stopInitialView();
         if(!await flush())return false;
         const dialog=el('dialog','folio-people-overlay folio-people-sub-overlay');
         dialog.setAttribute('aria-label',title);dialog.dataset.cornerStyle=corner;dialog.style.fontSize=Math.round(fontScale*1.1)+'%';
-        const popup=el('section','folio-people-panel folio-people-sub-panel'+(wide?' is-wide':''));
+        const popup=el('section','folio-people-panel folio-people-sub-panel'+(wide?' is-wide':'')+(variant?' is-'+variant:''));
         const top=el('header','folio-people-header'),h=el('h2','',title),dismiss=iconButton(pt('close'),'xmark',()=>void requestCloseSub(),'folio-people-close folio-people-icon');
         const content=el('div','folio-people-body'),message=el('div','folio-people-status',status.textContent);
         message.setAttribute('role','status');
@@ -994,9 +1000,78 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
     }
     async function loreControl(parent,key){
         const books=await core.getLorebooks();
-        if(closed)return;
-        const values=[...new Set([...(initial[key]?[initial[key]]:[]),...books])];
-        const s=simpleSelect(parent,key,pt('world'),[['',pt('none')],...values.map(x=>[x,x])]);s.parentElement.querySelector('span').hidden=true;
+        if(kind==='char')extraLore=await core.readAdditionalLorebooks(id);
+        // Refresh the card's binding, without replacing pending editor fields.
+        const current=await core.readPerson(kind,id);
+        if(closed||!parent.isConnected)return;
+        initial[key]=current[key];paintLoreCount();
+        const total=el('span','folio-people-lore-total');
+        const footer=el('footer','folio-people-lore-footer');
+        sub.status.before(footer);footer.append(sub.status,total);
+        if(!sub.status.classList.contains('is-error'))sub.status.textContent=pt('loreAutoSave');
+        let picking='',query='',selected=new Set();
+        const updateTotal=()=>{paintLoreCount();total.textContent=pt('loreTotal').replace('{0}',loreCount());};
+        const saveMain=async value=>{
+            if(await saveSimple(key,value)){picking='';query='';render();return true;}
+            return false;
+        };
+        const saveExtras=async values=>{
+            const ok=await run(async()=>{extraLore=await core.saveAdditionalLorebooks(id,extraLore,values);refresh();});
+            if(ok){picking='';query='';selected.clear();render();}
+            return ok;
+        };
+        const choose=which=>{picking=picking===which?'':which;query='';selected.clear();render();if(picking)parent.querySelector('.folio-people-lore-search')?.focus({preventScroll:true});};
+        const row=(name,onRemove)=>{
+            const line=el('div','folio-people-link-row folio-people-lore-row');
+            line.append(icon('book-open'),el('span','folio-people-link-name',name||pt('unlinkedLore')));
+            if(name)line.append(iconButton(pt('unlink')+': '+name,'xmark',onRemove,'folio-people-icon'));
+            return line;
+        };
+        function picker(which){
+            const box=el('div','folio-people-lore-picker'),search=el('input','text_pole folio-people-lore-search');
+            search.type='search';search.placeholder=pt('findLore');search.setAttribute('aria-label',pt('findLore'));search.value=query;
+            const list=el('div','folio-people-lore-list');
+            const multi=which==='extra';
+            const apply=multi?iconButton(pt('add'),'plus',()=>void saveExtras([...extraLore,...selected]),'folio-people-secondary',true):null;
+            const populate=()=>{
+                list.replaceChildren();
+                const options=books.filter(name=>name!==initial[key]&&!extraLore.includes(name)&&name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+                for(const name of options){
+                    if(multi){
+                        const item=el('label','folio-people-lore-choice'),check=el('input');check.type='checkbox';check.checked=selected.has(name);
+                        check.addEventListener('change',()=>{if(check.checked)selected.add(name);else selected.delete(name);apply.disabled=!selected.size;apply.querySelector('span').textContent=pt('add')+(selected.size?' ('+selected.size+')':'');});
+                        item.append(check,el('span','',name));list.append(item);
+                    }else list.append(button(name,()=>void saveMain(name),'folio-people-lore-option'));
+                }
+                if(!options.length)list.append(el('p','folio-people-hint',pt('noMatches')));
+            };
+            search.addEventListener('input',()=>{query=search.value;populate();});
+            box.append(search,list);
+            if(apply){apply.disabled=!selected.size;apply.querySelector('span').textContent=pt('add')+(selected.size?' ('+selected.size+')':'');box.append(apply);}
+            populate();return box;
+        }
+        function render(){
+            if(closed||!parent.isConnected)return;
+            parent.replaceChildren();
+            const main=el('section','folio-people-link-section'),head=sectionHeader(pt(kind==='char'?'mainLore':'personaLore'),'book-open');
+            const selectBook=iconButton(pt(initial[key]?'changeLore':'chooseLore'),'chevron-down',()=>choose('main'),'folio-people-secondary',true);
+            selectBook.setAttribute('aria-expanded',String(picking==='main'));head.append(selectBook);
+            main.append(head,row(initial[key],()=>void saveMain('')));
+            if(picking==='main')main.append(picker('main'));
+            parent.append(main);
+            if(kind==='char'){
+                const extra=el('section','folio-people-link-section'),extraHead=sectionHeader(pt('extraLore')+' ('+extraLore.length+')','book-open');
+                const addBook=iconButton(pt('add'),'plus',()=>choose('extra'),'folio-people-secondary',true);
+                addBook.setAttribute('aria-expanded',String(picking==='extra'));extraHead.append(addBook);
+                const rows=el('div','folio-people-link-rows folio-people-lore-list');
+                for(const name of extraLore)rows.append(row(name,()=>void saveExtras(extraLore.filter(x=>x!==name))));
+                if(!extraLore.length)rows.append(el('p','folio-people-hint',pt('emptyExtraLore')));
+                extra.append(extraHead,rows);if(picking==='extra')extra.append(picker('extra'));
+                parent.append(extra);
+            }
+            updateTotal();
+        }
+        render();
     }
     function renderConnections(parent){
         const power=c().powerUserSettings,chars=c().characters??[],people=core.personaList();
@@ -1209,14 +1284,19 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         toolbar.append(menu);identity.append(toolbar);previewIdentity.replaceWith(identity);if(tokenSummary)body.append(tokenSummary);
         if(avatarTarget)void syncAvatarLibrary();
         actions.append(...commonItems);
-        const openLore=()=>openSub(pt('world'),content=>loreControl(content,kind==='char'?'world':'lorebook'));
+        const openLore=()=>openSub(pt('world'),content=>loreControl(content,kind==='char'?'world':'lorebook'),{variant:'lore'});
+        const loreButton=iconButton(pt('world'),'book-open',openLore,'folio-people-secondary folio-people-lore-open',true);
+        loreCountNode=el('span','folio-people-lore-count');loreButton.append(loreCountNode,icon('chevron-right'));
+        body.append(loreButton);
+        if(kind==='char'){loreCountNode.textContent='–';void core.readAdditionalLorebooks(id).then(books=>{if(!closed&&!sub?.panel.classList.contains('is-lore')){extraLore=books;paintLoreCount();}}).catch(()=>{});}
+        else paintLoreCount();
         body.append(buildTags());
         if(kind==='char'){
             actions.append(
                 menuItem('advanced','sliders',()=>openSub(pt('advanced'),content=>{
-                    for(const k of core.CHAR_FIELDS.filter(k=>!['description','first_mes','creator_notes'].includes(k)))content.append(textField(k,pt(k),5));
-                    content.append(textField('depth_prompt',pt('depth_prompt'),4));simpleInput(content,'depth',pt('depth'),'number');simpleSelect(content,'role',pt('role'),[['system',pt('system')],['user',pt('user')],['assistant',pt('assistant')]]);
-                },{translationView:true}),{opens:true}),
+                    for(const k of core.CHAR_FIELDS.filter(k=>!['description','first_mes','creator_notes'].includes(k)))content.append(textField(k,pt(k),3));
+                    content.append(textField('depth_prompt',pt('depth_prompt'),3));simpleInput(content,'depth',pt('depth'),'number');simpleSelect(content,'role',pt('role'),[['system',pt('system')],['user',pt('user')],['assistant',pt('assistant')]]);
+                },{translationView:true,variant:'advanced'}),{opens:true}),
                 menuItem('world','book-open',openLore,{opens:true}),
                 menuItem('connected','user-group',()=>openSub(pt('connected'),renderConnections),{opens:true}),
                 menuItem('export','file-export',()=>openSub(pt('export'),content=>{
