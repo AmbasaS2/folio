@@ -28,7 +28,7 @@ const words={
  'personality':['성격','Personality'],'scenario':['시나리오','Scenario'],'mes_example':['대화 예시','Dialogue examples'],
  'system_prompt':['시스템 프롬프트','System prompt'],'post_history_instructions':['대화 기록 이후 지침','Post-history instructions'],
  'creator_notes':['제작자 메모','Creator notes'],'depth_prompt':['캐릭터 깊이 프롬프트','Character depth prompt'],
- 'advanced':['고급 정의','Advanced definition'],'world':['로어북 연결','Lorebook connection'],'none':['없음','None'],
+ 'advanced':['고급 정의','Advanced definition'],'linkedBooks':['연결된 로어북','Linked lorebooks'],'world':['로어북 연결','Lorebook connection'],'none':['없음','None'],
  'mainLore':['메인 로어북','Main lorebook'],'extraLore':['추가 로어북','Additional lorebooks'],'personaLore':['페르소나 로어북','Persona lorebook'],
  'findLore':['로어북 검색','Search lorebooks'],'chooseLore':['선택','Choose'],'changeLore':['변경','Change'],'unlinkedLore':['연결 안 됨','Not linked'],
  'emptyExtraLore':['추가 로어북 없음','No additional lorebooks'],
@@ -1342,7 +1342,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         if(avatarTarget)void syncAvatarLibrary();
         actions.append(...commonItems);
         const openLore=()=>openSub(pt('world'),content=>loreControl(content,kind==='char'?'world':'lorebook'),{variant:'lore'});
-        const loreButton=iconButton(pt('world'),'book-open',openLore,'folio-people-secondary folio-people-lore-open',true);
+        const loreButton=iconButton(pt('linkedBooks'),'book-open',openLore,'folio-people-secondary folio-people-lore-open',true);
         loreCountNode=el('span','folio-people-lore-count');loreButton.append(loreCountNode,icon('chevron-right'));
         body.append(loreButton);
         if(kind==='char'){loreCountNode.textContent='–';void core.readAdditionalLorebooks(id).then(books=>{if(!closed&&!sub?.panel.classList.contains('is-lore')){extraLore=books;paintLoreCount();}}).catch(()=>{});}
