@@ -26,6 +26,9 @@ test('native auxiliary lorebook storage preserves independent links and detects 
         assert.deepEqual(fixture.disk.charLore,[{name:'name.with.dots',extraBooks:['B','C'],metadata:1},{name:'other',extraBooks:['A']}]);
         assert.deepEqual(fixture.disk.globalSelect,['A']);
         await assert.rejects(core.saveAdditionalLorebooks(id,['B'],[]),/error.conflict/);
+        fixture.disk.charLore[1].extraBooks=['C'];
+        await assert.rejects(core.saveAdditionalLorebooks(id,['B','C'],[]),/error.conflict/);
+        fixture.disk=structuredClone(world);
         fixture.fail=true;
         await assert.rejects(core.saveAdditionalLorebooks(id,['B','C'],[]),/error.verify/);
         assert.deepEqual(await core.readAdditionalLorebooks(id),['B','C']);

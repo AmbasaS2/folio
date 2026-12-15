@@ -328,14 +328,18 @@ export async function saveAdditionalLorebooks(id,expected,values){
     const world=(await worldModule()).world_info,next=normalizeLorebooks(values);
     if(!world||typeof world!=='object')fail('error.unavailable');
     const read=()=>additionalLorebooks(world,id);
-    if(!eq(read(),expected)||!eq(additionalLorebooks((await getSettingsDisk())?.world_info,id),expected)||!eq(read(),expected))fail('error.conflict');
+    if(!eq(read(),expected))fail('error.conflict');
+    const disk=(await getSettingsDisk())?.world_info;
+    // The native settings save serializes the complete charLore array. Refuse
+    // stale settings rather than overwriting another character's newer links.
+    if(!eq(disk?.charLore??[],world.charLore??[])||!eq(read(),expected))fail('error.conflict');
     if(eq(expected,next))return next;
     const name=characterLoreKey(id),before=world.charLore;
     const entries=Array.isArray(before)?before:[];
-    const previous=entries.find(entry=>entry.name===name);
-    const replace=(list,entry)=>{
+    const previousIndex=entries.findIndex(entry=>entry.name===name),previous=entries[previousIndex];
+    const replace=(list,entry,insertAt=list.length)=>{
         const index=list.findIndex(item=>item.name===name),out=[...list];
-        if(index<0){if(entry)out.push(entry);}else if(entry)out[index]=entry;else out.splice(index,1);
+        if(index<0){if(entry)out.splice(insertAt,0,entry);}else if(entry)out[index]=entry;else out.splice(index,1);
         return out;
     };
     world.charLore=replace(entries,next.length?{...previous,name,extraBooks:next}:null);
@@ -345,7 +349,7 @@ export async function saveAdditionalLorebooks(id,expected,values){
         return next;
     }catch(error){
         // Restore only this character if no newer edit superseded ours.
-        if(eq(read(),next))world.charLore=replace(world.charLore,previous??null);
+        if(eq(read(),next))world.charLore=replace(world.charLore,previous??null,previousIndex<0?world.charLore.length:previousIndex);
         throw error;
     }
 }

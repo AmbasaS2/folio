@@ -2987,7 +2987,10 @@ test('management windows stay compact, character totals are distinct, and person
         assert.deepEqual(await buttons.evaluateAll(nodes=>nodes.map(n=>n.className)),['menu_button','menu_button']);
         await buttons.first().click();
         const picker=page.locator('.folio-people-bulk-dialog');
-        assert.equal(await picker.locator('button:not(.menu_button)').count(),0);
+        assert.equal(await picker.locator('button:not(.menu_button)').count(),1);
+        const close=picker.getByRole('button',{name:'Close',exact:true});
+        assert.equal(await close.locator('.fa-xmark').count(),1);
+        assert.equal(await close.innerText(),'');
     }finally{await f.close();}
 });
 
