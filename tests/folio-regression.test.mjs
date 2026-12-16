@@ -3743,3 +3743,20 @@ for(const width of [390,1000])test('profile edits apply a literal replacement wi
         assert.equal(await page.locator('.folio-field-review,.folio-review-lines').count(),0);
     }finally{await f.close();}
 });
+
+test('desktop memo centers in the visible host and focuses input', async () => {
+    const f = await fixture({ width: 1081 });
+    const { page } = f;
+    try {
+        await page.addStyleTag({content:'#chat {position:fixed; inset:80px 40px 0 4px; overflow:auto}'});
+        await page.locator('.folio-memo-edit').first().click();
+        for (const width of [1081, 800]) {
+            await page.setViewportSize({ width, height: 674 });
+            await page.waitForTimeout(250);
+            const box = await page.locator('.folio-drawer').boundingBox();
+            assert.ok(Math.abs(box.x + box.width / 2 - (width - 36) / 2) < 1, JSON.stringify(box));
+            assert.ok(Math.abs(box.y + box.height / 2 - 377) < 1, JSON.stringify(box));
+            assert.ok(await page.locator('.folio-memo-input').evaluate(el => el === document.activeElement));
+        }
+    } finally { await f.close(); }
+});

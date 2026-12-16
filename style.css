@@ -853,16 +853,19 @@
     box-shadow: 0 4px 18px color-mix(in srgb, var(--folio-ink) 12%, transparent);
 }
 
-/* Desktop chat drawer is a bottom sheet inside the existing host chat area.
-   Reuse the host geometry measured on open/resize; leave the memo editor alone. */
+/* Use the visible host bounds for the chat sheet and centered memo editor. */
 @media (min-width: 38.01rem) {
-    .folio-overlay:has(.folio-drawer-header-with-search) {
+    .folio-overlay:has(.folio-drawer-header-with-search, .folio-memo-editor) {
         padding: var(--folio-dock-top, 0px)
             var(--folio-dock-end, 0px)
             var(--folio-dock-bottom, 0px)
             max(0px, calc(100vw - var(--folio-dock-end, 0px) - var(--folio-dock-width, 100vw)));
         align-items: flex-end;
         justify-content: center;
+    }
+
+    .folio-overlay:has(.folio-memo-editor) {
+        align-items: center;
     }
 
     .folio-drawer:has(.folio-drawer-header-with-search) {
