@@ -38,7 +38,7 @@ async function fixture({
     device = width < 608 ? 'mobile' : 'desktop',
     hasTouch = device === 'mobile',
     userAgent = device === 'mobile' ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' : undefined,
-    emulateWebKitMemo = false,
+    emulateWebKitMemo = false, composer = false,
     platform, maxTouchPoints, recentChats = '{"maxDisplayed":1,"collapsedDisplayed":1}',
 } = {}) {
     const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch, userAgent });
@@ -82,6 +82,16 @@ async function fixture({
         return route.abort();
     });
     await page.goto(base);
+    if (composer) await page.evaluate(() => {
+        const chat = document.getElementById('chat');
+        const shell = document.createElement('div');
+        shell.id = 'sheld';
+        shell.style.cssText = 'height:500px;display:flex;flex-direction:column';
+        chat.replaceWith(shell);
+        shell.append(chat);
+        chat.style.cssText = 'flex:1;min-height:0;overflow:auto';
+        shell.insertAdjacentHTML('beforeend', '<form id="send_form"><textarea></textarea></form>');
+    });
     await page.evaluate(({ count, settings, defer, settingsHtml, files, recentChats }) => {
         const stats = { requests: [], saves: 0, accountWrites: 0, nativeWelcomeRefreshes: 0, avatarRefreshes: 0, selections: [], opened: [], active: [], commands: [], deletes: [], renames: [], fastRenames: [], renameEvents: [], reloads: 0, remoteRenames: [], observers: [], notices: [] };
         const eventNames = ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHARACTER_RENAMED', 'CHARACTER_DELETED', 'CHAT_CHANGED', 'CHAT_RENAMED', 'CHAT_DELETED','CHARACTER_EDITED','PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_CREATED','PERSONA_DELETED','PERSONA_RENAMED','multi_avatar_changed'];
@@ -3760,3 +3770,43 @@ test('desktop memo centers in the visible host and focuses input', async () => {
         }
     } finally { await f.close(); }
 });
+
+for (const width of [390, 1280]) {
+    test('late composer rows leave the untouched Folio header visible at ' + width, async () => {
+        const f = await fixture({ width, composer: true });
+        try {
+            const { page, tick } = f;
+            await page.evaluate(() => {
+                const chat = document.getElementById('chat');
+                // Simulate the host preserving the distance from the bottom.
+                let height = chat.offsetHeight;
+                new ResizeObserver(() => {
+                    const delta = chat.offsetHeight - height;
+                    if (Math.abs(delta) > 1) chat.scrollTop -= delta;
+                    height = chat.offsetHeight;
+                }).observe(chat);
+            });
+            await tick();
+            const top = () => page.locator('#chat').evaluate(node => node.scrollTop);
+            const header = () => page.locator('.folio-header').evaluate(node => node.getBoundingClientRect().top);
+            const initial = await header();
+            await page.locator('#send_form').evaluate(form => form.insertAdjacentHTML('afterbegin', '<div id="row" style="height:36px"></div>'));
+            await tick();
+            await tick();
+            assert.equal(await top(), 0);
+            assert.equal(await header(), initial);
+            await page.locator('#row').evaluate(row => { row.style.height = '62px'; });
+            await tick();
+            await tick();
+            assert.equal(await top(), 0);
+            assert.equal(await page.locator('[data-folio-settling]').count(), 0);
+            await page.mouse.move(100, 250);
+            await page.mouse.wheel(0, 120);
+            await page.waitForFunction(() => document.getElementById('chat').scrollTop > 0, null, { timeout: 2000 });
+            const start = await top();
+            await page.locator('#row').evaluate(row => { row.style.height = '82px'; });
+            await tick();
+            assert.equal(await top(), start + 20);
+        } finally { await f.close(); }
+    });
+}

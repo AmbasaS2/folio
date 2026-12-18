@@ -2324,6 +2324,53 @@ async function mountSettings() {
     return mountPromise;
 }
 
+// SillyTavern preserves distance from the bottom when a composer row appears.
+// The welcome shelf has no message to follow. During its initial layout only,
+// keep that resize from consuming the beginning of a tall, untouched shelf.
+let stopShelfLayout = null;
+function watchInitialShelfLayout(root, chat) {
+    stopShelfLayout?.();
+    const shell = chat.parentElement;
+    const form = document.getElementById('send_form');
+    if (!shell || !form || !shell.contains(form) || !CSS.supports('overflow', 'clip')) return;
+
+    const controller = new AbortController();
+    const options = { capture: true, passive: true, signal: controller.signal };
+    let frame = 0;
+    let lastHeight = chat.clientHeight;
+    const observer = new MutationObserver(check);
+    function stop() {
+        observer.disconnect();
+        controller.abort();
+        cancelAnimationFrame(frame);
+        root.removeAttribute('data-folio-settling');
+        if (stopShelfLayout === stop) stopShelfLayout = null;
+    }
+    function check() {
+        if (!root.isConnected || root.parentElement !== chat || chat.scrollTop !== 0) return stop();
+        const height = chat.clientHeight;
+        if (height < lastHeight - 1 && chat.scrollHeight > height + 1) {
+            root.setAttribute('data-folio-settling', '');
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                frame = requestAnimationFrame(() => root.removeAttribute('data-folio-settling'));
+            });
+        }
+        lastHeight = height;
+    }
+    stopShelfLayout = stop;
+    for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+        document.addEventListener(event, stop, options);
+    }
+    chat.addEventListener('scroll', stop, options);
+    observer.observe(shell, { childList: true });
+    observer.observe(form, { childList: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] });
+    for (const id of ['extensionTopBar', 'custom-style']) {
+        const element = document.getElementById(id);
+        if (element) observer.observe(element, { childList: true, attributeFilter: ['style', 'class', 'hidden', 'media'] });
+    }
+}
+
 function mountFolio(welcomePanel) {
     if (!folioRuntimeActive || !(welcomePanel instanceof HTMLElement)) return;
     const chatElement = welcomePanel.parentElement;
@@ -2371,6 +2418,7 @@ function mountFolio(welcomePanel) {
     mountWelcomeShortcuts(welcomePanel, chatElement);
     keepWelcomeShortcutsLast(chatElement);
     welcomePanel.classList.add('folio-welcome-replaced');
+    watchInitialShelfLayout(completedRoot, chatElement);
 }
 
 function mountCurrentWelcome() {
@@ -3465,6 +3513,7 @@ function recordCurrentCharacterAsRecent() {
 
 function clearDetachedRootReferences() {
     if (!rootElement || rootElement.isConnected) return;
+    stopShelfLayout?.();
     closePeopleEditor(true);
     activeListSequence += 1;
     activeListController?.abort();
@@ -3521,6 +3570,7 @@ function syncRecentChatsSettings(active, storage) {
 }
 
 function stopFolioRuntime() {
+    stopShelfLayout?.();
     void stopPeopleBulkTranslation();
     closePeopleEditor(true);
     clearAvatarImages();knownMultiAvatarApi=null;

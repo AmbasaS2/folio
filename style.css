@@ -1,3 +1,9 @@
+/* Limit the resize guard to the initial shelf layout, never an open chat. */
+#sheld > #chat:has(> #character-folio-root[data-folio-settling]) {
+    min-height: 0;
+    overflow: clip !important;
+}
+
 /* Keep the welcome shelf close to the top without changing normal chat spacing. */
 #chat:has(> #character-folio-root) {
     padding-block-start: 2px;
