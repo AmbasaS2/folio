@@ -53,8 +53,7 @@ const words={
  'tokenCounting':['토큰 계산 중…','Counting tokens…'],
  'tokenUnavailable':['토큰 수 확인 불가','Token count unavailable'],
  'translationPartial':['일부 항목 번역 실패','some fields could not be translated'],
- 'reflectionBlocked':['번역문만 저장했습니다.','Only the translation was saved.'],
- 'reviewPending':['원문 반영 보류','Original update paused'],
+ 'reflectWholeConfirm':['수정 부분에 대응하는 원문을 찾지 못했습니다. 이 항목 전체를 다시 번역해 원문에 반영할까요?','Could not locate the edited portion of the original. Translate and replace this entire field instead?'],
  'translationUnsaved':['번역문은 표시했지만 저장하지 못했습니다. 저장 버튼으로 다시 시도할 수 있습니다.','Translation is displayed but could not be saved. Use Save to retry.'],
  'translationSaveWarning':['번역 완료 (저장 확인 필요)','translation complete (save needed)'],
  'error.review':['원문만 저장했습니다.','Only the original was saved.'],
@@ -713,14 +712,16 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         // never destroys either the original or the edited translation.
         if(!await recordField(key,pending))return;
         if(!pending.pending||(!force&&!cfg.sync))return;
-        // Only block an actual original write when the source/translation
-        // pair cannot safely be mapped; cosmetic punctuation changes alone
-        // are not a reason to reject an otherwise aligned edit.
-        if(core.reflectionPlan(rec.source,rec.baseline,text,rec.review).reason){
-            throw new Error('reflectionBlocked');
-        }
         beginTranslation('reflect');
-        const source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true,fieldKey:key,review:rec.review});
+        let source;
+        try{
+            source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true,fieldKey:key,review:rec.review});
+        }catch(error){
+            if(closed||controller.signal.aborted||!['error.align','error.structure'].includes(error?.message))throw error;
+            // Do not silently replace an entire original field when a local edit is ambiguous.
+            if(!window.confirm(pt('reflectWholeConfirm')))throw new Error('error.cancelled');
+            source=await core.translateWholeReflection(rec.source,text,cfg.source,cfg,controller.signal,{fieldKey:key});
+        }
         if(closed||controller.signal.aborted)throw new Error('error.cancelled');
         initial=await core.savePerson(kind,id,initial,patchFor(key,source));
         await recordField(key,{...pending,source,baseline:text,pending:false,review:core.reviewTranslation(source,text)});
@@ -740,11 +741,9 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         field.translated=mode==='translated'&&!!record;
         field.input.value=field.translated?record.text:currentSource(field.key);
         field.baseline=field.input.value;
-        const plan=record?.pending?core.reflectionPlan(record.source,record.baseline,record.text,record.review):null;
-        const blocked=!!plan?.reason;
         const labels=[];
         if(record?.review?.includes('truncated'))labels.push(pt('translationTruncated'));
-        if(record?.pending)labels.push(pt(blocked?'reviewPending':'pending'));
+        if(record?.pending)labels.push(pt('pending'));
         const failed=translationFailures.has(field.key);
         const echo=stale&&stale.source===currentSource(field.key)&&untranslatedPeopleOutput(stale.source,stale.text,core.translationSettings().target);
         field.hint.textContent=mode==='translated'?(record?labels.join(' / '):failed?pt('translationFieldFailed'):echo?pt('translationEcho'):stale?pt('stale'):currentSource(field.key).trim()?pt('missing'):''):'';
@@ -753,7 +752,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         field.translate.hidden=mode!=='translated';
         field.translate.title=pt(record?'retranslate':'translate');
         field.translate.setAttribute('aria-label',field.translate.title);
-        field.reflect.hidden=!(field.translated&&record?.pending&&!blocked);
+        field.reflect.hidden=!(field.translated&&record?.pending);
         field.input.readOnly=mode==='translated'&&!record;
     }
     async function saveField(field){
