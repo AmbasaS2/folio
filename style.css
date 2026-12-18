@@ -1256,9 +1256,9 @@
     line-height: 1.45;
 }
 
-/* Respect Folio's font scale even when a host theme styles all textareas. */
+/* Use Folio's 15px baseline rather than the host theme's font size. */
 #character-folio-overlay .folio-memo-editor textarea.folio-memo-input {
-    font-size: 0.9em !important;
+    font-size: var(--folio-memo-font-size, 15px) !important;
 }
 
 .folio-memo-input:focus {
@@ -1821,12 +1821,6 @@
 /* Keep normal (untransformed) compact inputs. On WebKit, grow text only while
    editing to avoid unnecessarily triggering the input-focus zoom behavior. */
 @supports (-webkit-touch-callout: none) {
-    /* iOS focuses the memo immediately on open. Keep its zoom-safe font size
-       throughout editing so Save/Cancel do not shift when focus is lost. */
-    #character-folio-overlay .folio-memo-editor textarea.folio-memo-input {
-        font-size: max(16px, 0.9em) !important;
-    }
-
     @media (max-width: 38rem) {
         .folio-drawer .folio-chat-search:focus {
             font-size: 16px;
