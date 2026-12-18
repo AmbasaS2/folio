@@ -359,6 +359,113 @@ export async function exportCharacter(id,format){
     const blob=await(await request('/api/characters/export',{avatar_url:id,format})).blob();
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=id.replace(/\.png$/i,'')+'.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+// Use the same preserved-name import endpoint as ST's Replace / Update.
+export const CHARACTER_IMPORT_ACCEPT='.png,.json,.yaml,.yml,.charx,.byaf';
+export async function replaceCharacter(id,file){
+    const format=file?.name?.split('.').pop()?.toLowerCase();
+    if(!file||!CHARACTER_IMPORT_ACCEPT.split(',').includes('.'+format))fail('error.cardFile');
+    const c=ctx(),api=await host();
+    if(api.isGenerating?.()||api.is_send_press)fail('error.generating');
+    if(!c.characters?.some(ch=>ch.avatar===id))fail('error.missing');
+    if(c.characters?.[c.characterId]?.avatar===id&&c.menuType==='character_edit')fail('error.nativeEditor');
+    const before=await(await request('/api/characters/get',{avatar_url:id})).json();
+    if(before?.avatar!==id||before.shallow)fail('error.missing');
+    if(api.isGenerating?.()||api.is_send_press)fail('error.generating');
+    const form=new FormData();
+    form.append('avatar',file);form.append('file_type',format);
+    form.append('user_name',api.name1??c.name1??'User');form.append('preserved_name',id);
+    const response=await request('/api/characters/import',null,{body:form,headers:c.getRequestHeaders({omitContentType:true})});
+    const result=await response.json();
+    if(result.error||result.file_name+'.png'!==id)fail('error.cardFile');
+    try{
+    // Native import keeps the chat directory but resets the selected chat.
+    // Preserve its pointer and the local favorite flag without importing tags.
+    const local={avatar:id};
+    if(typeof before.chat==='string'&&before.chat)local.chat=before.chat;
+    if(before.fav!==undefined){local.fav=before.fav;local.data={extensions:{fav:before.data?.extensions?.fav??before.fav}};}
+    if(Object.keys(local).length>1)await request('/api/characters/merge-attributes',local);
+    // The server invalidates thumbnails; also refresh the browser's cached one.
+    try{const thumbnail=c.getThumbnailUrl?.('avatar',id);if(thumbnail)await fetch(thumbnail,{cache:'reload'});}catch{}
+    await c.getOneCharacter?.(id);
+    const raw=await(await request('/api/characters/get',{avatar_url:id})).json();
+    if(raw?.avatar!==id||raw.shallow||(local.chat!==undefined&&raw.chat!==local.chat))fail('error.verify');
+    const saved=characterSnapshot(raw);
+    await api.printCharacters?.();
+    const now=ctx(),index=now.characters?.findIndex(ch=>ch.avatar===id);
+    if(index>=0&&now.eventTypes?.CHARACTER_EDITED)await now.eventSource?.emit?.(now.eventTypes.CHARACTER_EDITED,{detail:{id:index,character:now.characters[index]}});
+    return saved;
+    }catch(error){
+        // Import was already committed; do not leave the old editor writable.
+        try{await c.getOneCharacter?.(id);}catch{}
+        throw Object.assign(new Error('error.cardApplied'),{applied:true,cause:error});
+    }
+}
+function downloadJson(data,filename){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+// Native persona backup format: settings only, not avatar image files.
+export function exportPersonas(){
+    const p=ctx().powerUserSettings;
+    downloadJson({personas:p.personas,persona_descriptions:p.persona_descriptions,default_persona:p.default_persona},'personas_'+new Date().toISOString().slice(0,10).replaceAll('-','')+'.json');
+}
+const objectRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const safePersonaId=id=>typeof id==='string'&&id.length>0&&!/[\\/\u0000-\u001f<>:"|?*]/u.test(id)&&!['.','..','__proto__','constructor','prototype'].includes(id);
+export function parsePersonaBackup(value){
+    if(!objectRecord(value)||!objectRecord(value.personas)||!objectRecord(value.persona_descriptions))fail('error.personaFile');
+    for(const [id,name] of Object.entries(value.personas))if(!safePersonaId(id)||typeof name!=='string'||!name.trim())fail('error.personaFile');
+    for(const [id,descriptor] of Object.entries(value.persona_descriptions)){
+        if(!safePersonaId(id)||!objectRecord(descriptor))fail('error.personaFile');
+        for(const key of ['description','title','lorebook'])if(descriptor[key]!=null&&typeof descriptor[key]!=='string')fail('error.personaFile');
+        for(const key of ['position','depth','role'])if(descriptor[key]!=null&&!Number.isFinite(Number(descriptor[key])))fail('error.personaFile');
+        if(descriptor.connections!=null&&(!Array.isArray(descriptor.connections)||descriptor.connections.some(link=>!objectRecord(link)||!['character','group'].includes(link.type)||typeof link.id!=='string')))fail('error.personaFile');
+    }
+    if(value.default_persona!=null&&value.default_persona!==''&&!safePersonaId(value.default_persona))fail('error.personaFile');
+    return value;
+}
+// Restore uses ST's additive semantics: keep existing names/descriptions and
+// images, create missing avatars using the same default image, restore default.
+export async function restorePersonas(file){
+    let data;
+    try{data=parsePersonaBackup(JSON.parse(await file.text()));}catch{fail('error.personaFile');}
+    const c=ctx(),power=c.powerUserSettings,api=await personas(),native=await host();
+    const avatars=await api.getUserAvatars(false);
+    if(!Array.isArray(avatars))fail('error.request');
+    const existing=new Set(avatars);
+    let created=0,descriptions=0,skipped=0;
+    const additions=[],restoredNames=new Map(),restoredDescriptions=new Map();
+    // Upload all missing images before adding their names to settings.
+    for(const [id,name] of Object.entries(data.personas)){
+        if(own(power.personas,id)){skipped++;continue;}
+        if(!existing.has(id)){
+            const image=await fetch(native.default_user_avatar??'img/user-default.png');
+            if(!image.ok)fail('error.request');
+            const form=new FormData();form.append('avatar',await image.blob(),'avatar.png');form.append('overwrite_name',id);
+            const uploaded=await(await request('/api/avatars/upload',null,{body:form,headers:c.getRequestHeaders({omitContentType:true})})).json();
+            if(uploaded.path!==id)fail('error.verify');
+            existing.add(id);
+        }
+        additions.push([id,name]);
+    }
+    for(const [id,name] of additions){
+        if(own(power.personas,id)){skipped++;continue;}
+        power.personas[id]=name;restoredNames.set(id,name);created++;
+    }
+    for(const [id,descriptor] of Object.entries(data.persona_descriptions)){
+        if(!own(power.personas,id)||own(power.persona_descriptions,id))continue;
+        power.persona_descriptions[id]=structuredClone(descriptor);restoredDescriptions.set(id,descriptor);descriptions++;
+    }
+    if(data.default_persona&&own(power.personas,data.default_persona))power.default_persona=data.default_persona;
+    await api.getUserAvatars(true);
+    api.setPersonaDescription();
+    await native.saveSettings();
+    const saved=(await getSettingsDisk())?.power_user;
+    for(const [id,name] of restoredNames)if(saved?.personas?.[id]!==name)fail('error.verify');
+    for(const [id,descriptor] of restoredDescriptions)for(const [key,value] of Object.entries(descriptor))if(!eq(saved?.persona_descriptions?.[id]?.[key],value))fail('error.verify');
+    if(data.default_persona&&own(power.personas,data.default_persona)&&saved?.default_persona!==data.default_persona)fail('error.verify');
+    if(c.eventTypes?.PERSONA_UPDATED)await c.eventSource?.emit?.(c.eventTypes.PERSONA_UPDATED,api.user_avatar);
+    return {created,descriptions,skipped};
+}
 export async function duplicateCharacter(id){return(await host()).duplicateCharacter({avatar:id});}
 export async function convertCharacter(id){
     const i=ctx().characters.findIndex(c=>c.avatar===id);if(i<0)fail('error.missing');
