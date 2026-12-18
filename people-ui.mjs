@@ -56,7 +56,6 @@ const words={
  'reflectWholeConfirm':['수정 부분에 대응하는 원문을 찾지 못했습니다. 이 항목 전체를 다시 번역해 원문에 반영할까요?','Could not locate the edited portion of the original. Translate and replace this entire field instead?'],
  'translationUnsaved':['번역문은 표시했지만 저장하지 못했습니다. 저장 버튼으로 다시 시도할 수 있습니다.','Translation is displayed but could not be saved. Use Save to retry.'],
  'translationSaveWarning':['번역 완료 (저장 확인 필요)','translation complete (save needed)'],
- 'error.review':['원문만 저장했습니다.','Only the original was saved.'],
  'syncFailed':['원문은 저장됐지만 번역 동기화에 실패했습니다.','Original saved; translation sync failed.'],
  'discard':['저장되지 않은 수정 내용을 버릴까요?','Discard unsaved edits?'],
  'replaceTranslation':['편집한 번역문을 새 번역으로 교체할까요?','Replace the edited translation?'],
@@ -678,24 +677,31 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         finally{clearProgressToast();translationJob=null;cancellableRun=false;busy=false;if(!closed){panel.removeAttribute('aria-busy');controls.forEach((x,i)=>{if(x.isConnected)x.disabled=states[i];});if(avatarPending&&!avatarInvalidated)void syncAvatarLibrary();if(avatarButton)avatarButton.disabled=avatarInvalidated;}}
     }
     async function commitSource(key,text){
-        const previous=currentSource(key),record=translationFile?.fields?.[key];
+        const previous=currentSource(key);
         if(previous===text)return;
         initial=await core.savePerson(kind,id,initial,patchFor(key,text));
         refresh();void refreshTokenCounts();
         const cfg=core.translationSettings();
-        if(cfg.forward&&record&&record.source===previous&&!record.pending&&record.sourceLanguage===cfg.source&&record.targetLanguage===cfg.target){
+        if(!cfg.forward||closed||controller.signal.aborted)return;
+        // Translation storage is optional. A failed read must not veto the source edit.
+        let record;
+        try{record=(await records()).fields[key];}
+        catch(error){throw new Error('syncFailed',{cause:error});}
+        if(record&&record.source===previous&&!record.pending&&record.sourceLanguage===cfg.source&&record.targetLanguage===cfg.target){
             try{
                 if(closed)throw new Error('error.cancelled');
                 beginTranslation();
-                // A source edit must never silently retranslate the entire
-                // field. If the existing mapping is unsafe, keep its saved
-                // translation and let the user explicitly retranslate it.
-                if(reflectionBlocked(record))throw new Error('error.review');
-                const translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal,{fieldKey:key});
+                const review=[];
+                const translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal,{
+                    fieldKey:key,onReview:issues=>review.push(...issues),
+                });
                 if(closed||controller.signal.aborted)throw new Error('error.cancelled');
-                const issues=core.reviewTranslation(text,translated);
+                const issues=[...new Set([...review,...core.reviewTranslation(text,translated)])];
                 await recordField(key,{...record,source:text,text:translated,baseline:translated,pending:false,review:issues});
-            }catch(error){setStatus(pt('syncFailed'),true);debug('people.translation.sync.failed',{kind},'warning');throw error;}
+            }catch(error){
+                if(controller.signal.aborted||error?.message==='error.cancelled')throw error;
+                throw new Error('syncFailed',{cause:error});
+            }
         }
     }
     async function translateField(key,{defer=false}={}){
@@ -735,14 +741,6 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         await recordField(key,{...pending,source,baseline:text,pending:false,review:core.reviewTranslation(source,text)});
         refresh();void refreshTokenCounts();
     }
-    function reflectionBlocked(record){
-        if(!record)return false;
-        if(record.review?.some(issue=>['truncated','untranslated','protected-anchors'].includes(issue)))return true;
-        const issues=core.reviewTranslation(record.source,record.baseline);
-        // Numeric wording alone does not invalidate the line mapping; an
-        // edited line may intentionally correct a numerical translation error.
-        return issues.some(issue=>['protected-tokens','missing-text','empty','line-alignment','line-structure'].includes(issue));
-    }
     function paintField(field){
         // Original view does not need to scan translation diagnostics.
         const record=mode==='translated'?validRecord(field.key):null,stale=mode==='translated'?translationFile?.fields?.[field.key]:null;
@@ -768,11 +766,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         const value=field.input.value;
         const result=await run(async()=>{
             if(field.translated)await commitTranslation(field.key,value);
-            else{
-                // Read translation metadata only on first actual edit or translation view.
-                if(core.translationSettings().forward)await records();
-                await commitSource(field.key,value);
-            }
+            else await commitSource(field.key,value);
         });
         if(result)paintField(field);
         else if(field.translated&&validRecord(field.key)?.text===value)paintField(field);

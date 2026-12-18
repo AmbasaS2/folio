@@ -3822,3 +3822,32 @@ for (const width of [390, 1280]) {
         } finally { await f.close(); }
     });
 }
+
+for(const unavailable of [false,true])test('source edits survive '+(unavailable?'unavailable translation storage':'an unrelated macro warning'),async()=>{
+    const f=await fixture({settings:{peopleTranslation:{show:false,forward:true,auto:false}}});
+    try{
+        const {page}=f;
+        await page.evaluate(async({path,unavailable})=>{
+            const core=await import(path),id='char1.png',source='Owner {{user}}\nHair brown';
+            host.peopleCards[id].data.description=source;
+            const empty=await core.loadTranslations('char',id);
+            const description={source,text:'소유자\n\n갈색 머리',baseline:'소유자\n\n갈색 머리',pending:false,sourceLanguage:'en',targetLanguage:'ko',review:['protected-tokens','line-alignment']};
+            await core.writeTranslations({...empty,fields:{description}},empty);
+            host.transformTranslation=text=>text==='Hair black'?'검은 머리':text;
+            if(unavailable){
+                const fetch=window.fetch;
+                window.fetch=(url,options)=>url==='/api/files/verify'?Promise.resolve({ok:false,status:503}):fetch(url,options);
+            }
+        },{path:modulePath.replace('index.js','people-core.mjs'),unavailable});
+        await page.locator('.folio-card[data-avatar="char1.png"] .folio-card-open').click({button:'right'});
+        await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
+        const input=page.getByRole('textbox',{name:'Character description',exact:true});
+        await input.fill('Owner {{user}}\nHair black');
+        await input.blur();
+        await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='Owner {{user}}\nHair black'&&!document.querySelector('.folio-people-panel').hasAttribute('aria-busy'),null,{timeout:4000});
+        const saved=await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description);
+        assert.equal(saved.text,unavailable?'소유자\n\n갈색 머리':'소유자\n\n검은 머리');
+        assert.deepEqual((await f.requests()).filter(r=>r.path==='/api/translate/google').map(r=>r.body.text),unavailable?[]:['Hair black']);
+        if(unavailable)assert.equal(await page.locator('.folio-people-status').innerText(),'Original saved; translation sync failed.');
+    }finally{await f.close();}
+});

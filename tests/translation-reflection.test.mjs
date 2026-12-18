@@ -101,3 +101,31 @@ test('reflection retries accept plain text but never save edit commands as origi
         assert.equal(replies.length,0);
     }finally{globalThis.SillyTavern=previous;}
 });
+
+test('forward edits tolerate reflow and preserve unrelated translated lines',async()=>{
+    const previous=globalThis.fetch,host=globalThis.SillyTavern,sent=[];
+    try{
+        globalThis.SillyTavern={getContext:()=>({getRequestHeaders:()=>({})})};
+        globalThis.fetch=async(url,options)=>{
+            sent.push(JSON.parse(options.body).text);
+            return {ok:true,text:async()=>'검은색\n머리'};
+        };
+        const settings={source:'en',target:'ko',provider:'google'};
+        const result=await translateChanged('소유자\r\n\r\n갈색 머리\r\n끝','Owner {{user}}\nHair brown\nEnd','Owner {{user}}\nHair black\nEnd','ko',settings);
+        assert.equal(result,'소유자\r\n\r\n검은색\r\n머리\r\n끝');
+        assert.deepEqual(sent,['Hair black']);
+    }finally{globalThis.fetch=previous;globalThis.SillyTavern=host;}
+});
+
+test('a fenced profile response updates only the requested original phrase',async()=>{
+    const previous=globalThis.SillyTavern;
+    let calls=0;
+    globalThis.SillyTavern={getContext:()=>({ConnectionManagerRequestService:{
+        sendRequest:async()=>{calls++;return {content:'```json\n[{"find":"brown","replace":"black"}]\n```'};},
+    }})};
+    try{
+        const settings={provider:'profile',profile:'test',target:'ko',source:'en'};
+        assert.equal(await translateChanged('Hair brown {{user}}','갈색 {{user}}','검정 {{user}}','en',settings,undefined,{reverse:true}),'Hair black {{user}}');
+        assert.equal(calls,1);
+    }finally{globalThis.SillyTavern=previous;}
+});
