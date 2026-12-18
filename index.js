@@ -2034,6 +2034,7 @@ function applyVisualSettings() {
 function applyContentFontScale(scale) {
     const contentFontSize = `${scale}%`;
     rootElement?.style.setProperty('--folio-content-font-size', contentFontSize);
+    overlayElement?.style.setProperty('--folio-memo-font-size', `${15 * scale / 100}px`);
     for (const element of [overlayElement, activeMenuElement]) {
         if (element instanceof HTMLElement) element.style.fontSize = contentFontSize;
     }
