@@ -1253,8 +1253,12 @@
     outline: 0;
     background: var(--SmartThemeChatTintColor);
     color: var(--SmartThemeBodyColor);
-    font-size: 0.9em;
     line-height: 1.45;
+}
+
+/* Respect Folio's font scale even when a host theme styles all textareas. */
+#character-folio-overlay .folio-memo-editor textarea.folio-memo-input {
+    font-size: 0.9em !important;
 }
 
 .folio-memo-input:focus {
@@ -1812,16 +1816,17 @@
         width: 44px;
         flex-basis: 44px;
     }
-
-    .folio-memo-input {
-        font-size: max(16px, 0.9em);
-    }
-
 }
 
 /* Keep normal (untransformed) compact inputs. On WebKit, grow text only while
    editing to avoid unnecessarily triggering the input-focus zoom behavior. */
 @supports (-webkit-touch-callout: none) {
+    /* iOS focuses the memo immediately on open. Keep its zoom-safe font size
+       throughout editing so Save/Cancel do not shift when focus is lost. */
+    #character-folio-overlay .folio-memo-editor textarea.folio-memo-input {
+        font-size: max(16px, 0.9em) !important;
+    }
+
     @media (max-width: 38rem) {
         .folio-drawer .folio-chat-search:focus {
             font-size: 16px;
