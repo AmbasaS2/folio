@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reflectionPlan,translateChanged} from '../people-core.mjs';
+import {reflectionPlan,translateChanged,translateWholeReflection} from '../people-core.mjs';
 test('reflect around unmatched macros and blank lines while preserving original bytes',async()=>{
     const source='Owner {{user}}\r\nHair brown\r\n\r\nEnd',base='주인\n\n갈색\n끝',next='주인\n\n검정\n끝';
     const previous=globalThis.fetch,host=globalThis.SillyTavern;
@@ -83,4 +83,21 @@ test('a late stop preserves the completed prefix and the partial next passage wi
     assert.ok(result.text.startsWith('조용한 여행자가 집으로 걸어간다.'));
     assert.ok(result.text.trim().endsWith('조용한 여행자가'));
     assert.ok(result.review.includes('truncated'));
+});
+
+test('reflection retries accept plain text but never save edit commands as original prose',async()=>{
+    const previous=globalThis.SillyTavern;
+    const settings={provider:'profile',profile:'test',target:'ko',source:'en'};
+    const commands='[{"find":"missing","replace":"black"}]';
+    const replies=[commands,'Hair black',commands,commands,commands];
+    globalThis.SillyTavern={getContext:()=>({ConnectionManagerRequestService:{
+        sendRequest:async()=>({content:replies.shift()}),
+    }})};
+    try{
+        const apply=()=>translateChanged('Start\r\nHair brown\r\nEnd','시작\n갈색 머리\n끝','시작\n검은 머리\n끝','en',settings,undefined,{reverse:true});
+        assert.equal(await apply(),'Start\r\nHair black\r\nEnd');
+        await assert.rejects(apply(),/error.structure/);
+        await assert.rejects(translateWholeReflection('Hair brown','검은 머리','en',settings),/error.structure/);
+        assert.equal(replies.length,0);
+    }finally{globalThis.SillyTavern=previous;}
 });

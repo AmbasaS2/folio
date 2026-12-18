@@ -921,6 +921,18 @@ async function reflectPhrases(original,before,after,language,settings,signal,{co
     return text;
 }
 
+// A model may repeat the edit protocol when asked for plain text on retry.
+// Its JSON can still contain every protected macro, so token checks alone miss it.
+function rejectEditPayload(text){
+    let body=text.trim();
+    if(body.startsWith('```')&&body.endsWith('```'))body=body.slice(3,-3).replace(/^json/i,'').trim();
+    if(!body.startsWith('[')&&!body.startsWith('{'))return;
+    let payload;
+    try{payload=JSON.parse(body);}catch{return;}
+    const items=Array.isArray(payload)?payload:[payload];
+    if(items.some(item=>item&&typeof item==='object'&&Object.hasOwn(item,'find')&&Object.hasOwn(item,'replace')))fail('error.structure');
+}
+
 export async function translateChanged(source,baseline,next,language,settings,signal,{reverse=false,fieldKey='',review=[]}={}){
     review=Array.isArray(review)?review:[];
     const original=splitDocument(source),before=splitDocument(baseline),after=splitDocument(next);
@@ -974,6 +986,7 @@ export async function translateChanged(source,baseline,next,language,settings,si
             const issues=[];
             const translated=await translateText(revised.join('\n'),language,settings,signal,{reflection:context,requireVerified:!reverse,fieldKey,onReview:value=>issues.push(...value)});
             if(reverse&&issues.some(issue=>['truncated','untranslated','protected-anchors','protected-tokens','empty','missing-text'].includes(issue)))fail('error.structure');
+            if(reverse&&settings.provider!=='google')rejectEditPayload(translated);
             replacement=splitDocument(translated).lines;
             if(replacement.length!==revised.length)fail('error.align');
         }
@@ -1004,6 +1017,7 @@ export async function translateWholeReflection(source,next,language,settings,sig
     const issues=[];
     const translated=await translateText(next,language,settings,signal,{fieldKey,onReview:value=>issues.push(...value)});
     throwIfCancelled(signal);
+    if(settings.provider!=='google')rejectEditPayload(translated);
     if(issues.some(issue=>['truncated','untranslated','protected-anchors','protected-tokens','empty','missing-text'].includes(issue))
         ||!eq(immutableCardTokens(source),immutableCardTokens(translated)))fail('error.structure');
     return translated;

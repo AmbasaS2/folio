@@ -2354,8 +2354,9 @@ test('people management compact portrait header, single translation toggle, icon
         await dialog.locator('.folio-people-menu-toggle').click();
         const menu=dialog.locator('.folio-people-menu-list');
         await menu.waitFor({state:'visible'});
-        assert.equal(await menu.getByRole('menuitem').count(),9);
-        assert.equal(await menu.locator('.folio-people-menu-item>i:first-child').count(),9);
+        assert.equal(await menu.getByRole('menuitem').count(),10);
+        assert.equal(await menu.getByRole('menuitem',{name:'Replace / Update',exact:true}).count(),1);
+        assert.equal(await menu.locator('.folio-people-menu-item>i:first-child').count(),10);
         const fits=await menu.evaluate(el=>{const r=el.getBoundingClientRect();const p=el.closest('.folio-people-panel').getBoundingClientRect();return r.left>=p.left&&r.right<=p.right;});
         assert.ok(fits);
         await menu.getByRole('menuitem',{name:'Advanced definition',exact:true}).click();
@@ -3333,7 +3334,7 @@ test('replacement avatar invalidates the original portrait immediately without r
         await page.getByRole('menuitem',{name:'Character management',exact:true}).click();
         const dialog=page.getByRole('dialog',{name:'Character management',exact:true});
         await dialog.getByRole('textbox',{name:'Character description',exact:true}).waitFor();
-        await dialog.locator('input[type=file]').setInputFiles({name:'new.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aUZwAAAAASUVORK5CYII=','base64')});
+        await dialog.locator('input[type=file][accept="image/*"]').setInputFiles({name:'new.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aUZwAAAAASUVORK5CYII=','base64')});
         await page.waitForFunction(()=>document.querySelector('.folio-people-photo img')?.getAttribute('src')?.includes('folio='));
         await page.waitForFunction(()=>document.querySelector('.folio-card[data-avatar="char1.png"] img.folio-portrait')?.getAttribute('src')?.includes('folio='));
         const updated=await card.locator('img.folio-portrait').getAttribute('src');
@@ -3717,9 +3718,20 @@ for(const width of [390,1000])test('quiet recovery of a saved localized edit at 
         await page.waitForFunction(()=>host.peopleCards['char1.png'].data.description==='Owner {{user}}\r\nHair black'&&!Object.values(host.translationFiles)[0].fields.description.pending);
         assert.equal(await input.inputValue(),'소유자\n\n검은 머리');
         assert.deepEqual((await f.requests()).filter(r=>r.path==='/api/translate/google').map(r=>r.body.text),['검은 머리']);
+        const prompts=[];
+        page.once('dialog',async dialog=>{
+            prompts.push([dialog.type(),dialog.message()]);
+            await dialog.dismiss();
+        });
         await input.fill('수정한 소유자\n\n검은 머리');
         await input.blur();
-        await field.getByText('Original update paused',{exact:true}).waitFor();
+        await field.getByText('Translation not yet applied to original',{exact:true}).waitFor();
+        assert.equal(prompts.length,1);
+        assert.equal(prompts[0][0],'confirm');
+        assert.match(prompts[0][1],/replace this entire field/);
+        assert.equal(await field.getByRole('button',{name:'Apply to original',exact:true}).isVisible(),true);
+        assert.equal(await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description.text),'수정한 소유자\n\n검은 머리');
+        assert.deepEqual((await f.requests()).filter(r=>r.path==='/api/translate/google').map(r=>r.body.text),['검은 머리']);
         assert.equal(await field.locator('.folio-field-review,.folio-review-lines').count(),0);
         assert.equal(await page.evaluate(()=>host.peopleCards['char1.png'].data.description),'Owner {{user}}\r\nHair black');
         assert.equal(await page.evaluate(()=>Object.values(host.translationFiles)[0].fields.description.pending),true);
