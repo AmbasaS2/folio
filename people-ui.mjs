@@ -61,6 +61,14 @@ const words={
  'discard':['저장되지 않은 수정 내용을 버릴까요?','Discard unsaved edits?'],
  'replaceTranslation':['편집한 번역문을 새 번역으로 교체할까요?','Replace the edited translation?'],
  'add':['추가','Add'],'remove':['삭제','Remove'],'duplicate':['복사','Duplicate'],'delete':['삭제','Delete'],
+ 'replaceCard':['교체 / 업데이트','Replace / Update'],
+ 'replaceCardConfirm':['캐릭터 카드를 교체할까요? 기존 채팅과 연결 정보는 유지되지만 카드 내용 및 이미지가 바뀝니다.','Replace this character card? Existing chats and connections are preserved, but card content and image will change.'],
+ 'personaBackup':['페르소나 백업','Back up personas'],'personaRestore':['페르소나 가져오기','Restore personas'],
+ 'personaRestoreConfirm':['백업에 있는 페르소나를 가져올까요? 기존 페르소나는 유지하며, 기본 페르소나 설정은 백업에 따라 변경될 수 있습니다.','Restore personas from this backup? Existing personas are kept; the default persona may change.'],
+ 'error.cardFile':['올바른 캐릭터 카드 파일을 선택해 주세요.','Select a valid character card file.'],
+ 'error.cardApplied':['카드는 교체했지만 갱신 결과를 확인하지 못했습니다. 화면을 새로고침해 주세요.','The card was replaced, but refresh could not be verified. Reload the page.'],
+ 'error.personaFile':['올바른 페르소나 백업 JSON을 선택해 주세요.','Select a valid persona backup JSON file.'],
+ 'error.generating':['응답 생성을 중지한 후 교체해 주세요.','Stop generation before replacing a card.'],
  'export':['내보내기','Export'],'convert':['페르소나로 변환','Convert to persona'],
  'apply':['이 페르소나 사용','Use this persona'],'active':['사용 중','In use'],'default':['기본 페르소나','Default persona'],
  'position':['삽입 위치','Prompt position'],'positionHelp':['페르소나 설명을 AI에게 전달할 프롬프트의 어느 위치에 넣을지 정합니다. 특별한 이유가 없다면 기본 프롬프트를 사용하면 됩니다.','Choose where the persona description is inserted into the AI prompt. The default prompt is recommended for normal use.'],'positionHelpDefault':['기본 프롬프트: 이야기 문자열 / 프롬프트 관리자에 포함합니다.','Default prompt: included in the story string / prompt manager.'],'positionHelpNote':['작가 노트: 작가 노트 위나 아래에 넣습니다.','Author’s note: insert above or below the author’s note.'],'positionHelpDepth':['채팅 깊이: 최근 메시지 기준으로 지정한 위치와 역할에 넣습니다.','Chat depth: insert at the chosen distance from recent messages and with the chosen role.'],'positionHelpNone':['삽입 안 함: AI에게 페르소나 설명을 전달하지 않습니다.','Do not insert: the persona description is not sent to the AI.'],'positionHelpLabel':['삽입 위치 안내','About prompt position'],'depth':['깊이','Depth'],'role':['역할','Role'],
@@ -1274,6 +1282,26 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         // saved translation reads run independently, without hiding the editor.
         const top=el('div','folio-people-top'),photoWrap=el('div','folio-people-photo'),file=el('input');
         file.type='file';file.accept='image/*';file.hidden=true;
+        const importFile=el('input');importFile.type='file';importFile.accept=kind==='char'?core.CHARACTER_IMPORT_ACCEPT:'.json';importFile.hidden=true;
+        photoWrap.append(importFile);
+        importFile.addEventListener('change',async()=>{
+            const selected=importFile.files?.[0];importFile.value='';
+            if(!selected||closed||busy)return;
+            if(!window.confirm(pt(kind==='char'?'replaceCardConfirm':'personaRestoreConfirm')))return;
+            if(!await flush()||closed)return;
+            let applied=false;
+            const ok=await run(async()=>{
+                try{if(kind==='char')await core.replaceCharacter(id,selected);else await core.restorePersonas(selected);}
+                catch(error){applied=!!error?.applied;throw error;}
+            });
+            if(ok||applied){
+                const version=kind==='char'?String(Date.now()):portraitVersion;
+                refresh(kind==='char'?{portraitVersion:version}:{});
+                close(true);
+                if(ok)await openPeopleEditor({kind,id,refresh,portraitVersion:version,fontScale,corner,debug});
+                else bulkNotice(pt('error.cardApplied'),'warning');
+            }
+        });
         portrait=el('img');portrait.alt='';portrait.decoding='async';
         portrait.src=bustOriginal(nativeOriginal());photoWrap.append(portrait,file);
         const previewName=kind==='char'?c().characters?.find(ch=>ch.avatar===id)?.name:c().powerUserSettings?.personas?.[id];
@@ -1358,6 +1386,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
                 menuItem('export','file-export',()=>openSub(pt('export'),content=>{
                     const choices=el('div','folio-people-export-options');for(const format of ['png','json'])choices.append(iconButton(format.toUpperCase(),format==='png'?'file-image':'file-code',()=>void run(()=>core.exportCharacter(id,format)),'folio-people-secondary',true));content.append(choices);
                 }),{opens:true}),
+                menuItem('replaceCard','file-import',()=>importFile.click()),
                 menuItem('duplicate','clone',async()=>{if(await flush()&&await run(()=>core.duplicateCharacter(id)))refresh();}),
                 menuItem('convert','user',async()=>{if(await flush()&&await run(()=>core.convertCharacter(id)))refresh();}),
                 menuItem('delete','trash-can',async()=>{if(!await flush()||!window.confirm(pt('deleteCharacterConfirm')))return;if(await run(async()=>{if(!await core.deleteCharacter(id))throw new Error('error.request');})){refresh();close(true);}},{danger:true})
@@ -1365,6 +1394,8 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         }else{
             if(active===id&&c().getCurrentChatId?.()&&c().chat?.length)actions.append(menuItem('syncName','arrows-rotate',async()=>{if(await flush())await run(()=>core.syncPersonaName(id));}));
             actions.append(menuItem('world','book-open',openLore,{opens:true}),
+                menuItem('personaBackup','file-export',async()=>{if(await flush())await run(()=>core.exportPersonas());}),
+                menuItem('personaRestore','file-import',()=>importFile.click()),
                 menuItem('duplicate','clone',async()=>{if(await flush()&&await run(async()=>{if(!await core.duplicatePersona(id))throw new Error('error.request');}))refresh();}),
                 menuItem('delete','trash-can',async()=>{if(!await flush()||!window.confirm(pt('deleteConfirm')))return;if(await run(async()=>{if(String(await core.deletePersona(id))!=='true')throw new Error('error.request');})){refresh();close(true);}},{danger:true})
             );
