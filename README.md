@@ -56,3 +56,5 @@ Folio를 활성화하면 Recent Chats의 두 표시 개수가 1로 설정되고 
 
 Copyright © 2026 AmbasaS2  
 GNU Affero General Public License v3.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).
+
+**Settings migration:** Remove only legacy extension settings whose live and saved copies match exactly; leave differing or unverified values intact.
