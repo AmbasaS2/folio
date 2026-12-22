@@ -195,11 +195,19 @@ const bulkText=(key,...values)=>pt(key).replace(/\{(\d+)\}/g,(_,i)=>String(value
 function renderBulkTranslation(){
     for(const b of document.querySelectorAll('[data-folio-bulk-kind]')){
         const active=bulkJob?.kind===b.dataset.folioBulkKind;
-        b.disabled=!!bulkJob&&(!active||bulkJob.controller.signal.aborted);
+        const disabled=!!bulkJob&&(!active||bulkJob.controller.signal.aborted);
+        if(b.disabled!==disabled)b.disabled=disabled;
         const text=active?pt(bulkJob.controller.signal.aborted?'bulkCancelling':'bulkCancel'):bulkLabel(b.dataset.folioBulkKind);
-        b.replaceChildren(icon(active?'stop':bulkIcon(b.dataset.folioBulkKind)),el('span','',text));b.title=text;b.setAttribute('aria-label',text);
+        const glyph=active?'stop':bulkIcon(b.dataset.folioBulkKind);
+        if(b.dataset.folioBulkGlyph!==glyph||b.title!==text||b.children.length!==2){
+            b.replaceChildren(icon(glyph),el('span','',text));b.dataset.folioBulkGlyph=glyph;
+            b.title=text;b.setAttribute('aria-label',text);
+        }
     }
-    for(const status of document.querySelectorAll('[data-folio-bulk-status]')){status.textContent=bulkMessage;status.hidden=!bulkMessage;}
+    for(const status of document.querySelectorAll('[data-folio-bulk-status]')){
+        if(status.textContent!==bulkMessage)status.textContent=bulkMessage;
+        if(status.hidden!==!bulkMessage)status.hidden=!bulkMessage;
+    }
 }
 function bulkNotice(message,type='info'){
     syncNativeToasts();
@@ -375,12 +383,18 @@ export function installPeopleSettings(container){
     promptArea.append(promptHeader,promptInput);
     body.append(tokenLabel,promptArea,bulkTranslationSettings());
     function profiles(){
-        profile.replaceChildren();
         let list=[];try{list=c().ConnectionManagerRequestService?.getSupportedProfiles?.()??[];}catch{}
-        for(const [value,name]of [['',pt('chooseProfile')],...list.map(p=>[p.id,p.name??p.id])]){const o=el('option','',name);o.value=value;profile.append(o);}
         const selected=settings().profile;
-        if(selected&&!list.some(p=>p.id===selected)){const o=el('option','',selected);o.value=selected;profile.append(o);}
-        profile.value=selected;
+        const options=[['',pt('chooseProfile')],...list.map(p=>[p.id,p.name??p.id])];
+        if(selected&&!list.some(p=>p.id===selected))options.push([selected,selected]);
+        const unchanged=profile.options.length===options.length&&options.every(([value,name],i)=>
+            profile.options[i].value===String(value)&&profile.options[i].textContent===String(name));
+        if(!unchanged){
+            const fragment=document.createDocumentFragment();
+            for(const [value,name]of options){const o=el('option','',name);o.value=value;fragment.append(o);}
+            profile.replaceChildren(fragment);
+        }
+        if(profile.value!==selected)profile.value=selected;
         const hidden=provider.value!=='profile';
         for(const node of [profileLabel,tokenLabel,promptArea])node.hidden=hidden;
         providerRow.classList.toggle('is-single',hidden);

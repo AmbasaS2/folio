@@ -4205,3 +4205,26 @@ test('native persona lock changes repaint only the visible connection preview wi
         await page.evaluate(()=>shelfRenderObserver.disconnect());
     }finally{await f.close();}
 });
+
+test('settings resync preserves unchanged profile options and action nodes', async () => {
+    const f = await fixture({ width: 390 });
+    try {
+        const result = await f.page.evaluate(() => {
+            let profiles = [{ id: 'example-profile', name: 'Example profile' }];
+            host.ctx.ConnectionManagerRequestService = { getSupportedProfiles: () => profiles };
+            host.emit('APP_READY');
+            const profile = document.querySelector('[data-folio-translation="profile"]');
+            const action = document.querySelector('[data-folio-bulk-kind]');
+            const option = profile.options[1];
+            const glyph = action.firstElementChild;
+            host.emit('EXTENSION_SETTINGS_LOADED');
+            host.emit('APP_READY');
+            const unchanged = profile.options[1] === option && action.firstElementChild === glyph;
+            profiles = [{ id: 'example-profile', name: 'Renamed profile' }];
+            host.emit('EXTENSION_SETTINGS_LOADED');
+            const revised = profile.options[1].textContent === 'Renamed profile';
+            return { unchanged, revised };
+        });
+        assert.deepEqual(result, { unchanged: true, revised: true });
+    } finally { await f.close(); }
+});

@@ -2476,7 +2476,7 @@ async function requestFolioDataCleanup(button, container = settingsElement) {
 function bindSettingsControls(container) {
     const settings = getFolioSettings();
     syncSettingsControls(container, settings);
-    installPeopleSettings(container);
+    if (!container.querySelector('[data-folio-people-settings]')) installPeopleSettings(container);
     if (container.dataset.folioBound === 'true') return;
     container.dataset.folioBound = 'true';
     const guideButton = container.querySelector('#folio-quick-guide');
