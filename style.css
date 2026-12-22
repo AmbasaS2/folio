@@ -1,0 +1,2860 @@
+/* Limit the resize guard to the initial shelf layout, never an open chat. */
+#sheld > #chat:has(> #character-folio-root[data-folio-settling]) {
+    min-height: 0;
+    overflow: clip !important;
+}
+
+/* Keep the welcome shelf close to the top without changing normal chat spacing. */
+#chat:has(> #character-folio-root) {
+    padding-block-start: 2px;
+}
+
+#character-folio-root {
+    --folio-radius-large: 12px;
+    --folio-radius-medium: 7px;
+    --folio-radius-small: 5px;
+    --folio-columns: 4;
+    --folio-portrait-ratio: 2 / 3;
+    --folio-content-font-size: 100%;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: auto;
+    flex: 0 0 auto;
+    align-self: stretch;
+    margin: 0 0 16px;
+    padding: 6px clamp(6px, 1vw, 12px) 8px;
+    overflow: visible;
+    background: transparent;
+    border-radius: var(--folio-radius-large);
+    color: var(--SmartThemeBodyColor);
+    font-family: inherit;
+}
+
+#character-folio-root[data-corner-style="sharp"] {
+    --folio-radius-large: 4px;
+    --folio-radius-medium: 3px;
+    --folio-radius-small: 2px;
+}
+
+#character-folio-root,
+#character-folio-root *,
+#character-folio-root *::before,
+#character-folio-root *::after,
+.folio-overlay,
+.folio-overlay *,
+.folio-overlay *::before,
+.folio-overlay *::after,
+.folio-menu,
+.folio-menu *,
+.folio-menu *::before,
+.folio-menu *::after,
+.folio-settings,
+.folio-settings *,
+.folio-settings *::before,
+.folio-settings *::after,
+.folio-shortcuts-host,
+.folio-shortcuts-host *,
+.folio-shortcuts-host *::before,
+.folio-shortcuts-host *::after {
+    box-sizing: border-box;
+}
+
+#character-folio-root button,
+#character-folio-root input,
+#character-folio-root select,
+#character-folio-root textarea,
+.folio-overlay button,
+.folio-overlay input,
+.folio-overlay select,
+.folio-overlay textarea,
+.folio-menu button,
+.folio-settings button,
+.folio-settings input,
+.folio-settings select,
+.folio-settings textarea {
+    color: inherit;
+    font-family: inherit;
+}
+
+#character-folio-root button,
+.folio-overlay button,
+.folio-menu button {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.folio-shell {
+    min-height: 0;
+}
+
+.folio-shortcuts-host {
+    display: flex;
+    width: 100%;
+    padding: 0 10px 10px;
+    justify-content: center;
+    color: var(--SmartThemeBodyColor);
+    font-family: inherit;
+}
+
+.folio-shortcuts-host .welcomeShortcuts {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+}
+
+.folio-shortcuts-host .welcomeShortcutsSeparator {
+    margin: 0 2px;
+    color: var(--SmartThemeBorderColor);
+    font-size: 1.1em;
+}
+
+#character-folio-root,
+.folio-overlay,
+.folio-menu {
+    --folio-surface: var(--SmartThemeBlurTintColor, Canvas);
+    --folio-ink: var(--SmartThemeBodyColor, CanvasText);
+    --folio-line: color-mix(in srgb, var(--folio-ink) 15%, transparent);
+    --folio-accent: var(--SmartThemeQuoteColor, var(--folio-ink));
+    --folio-muted: color-mix(in srgb, var(--folio-ink) 75%, var(--folio-surface));
+    --folio-tint: color-mix(in srgb, var(--folio-accent) 16%, var(--folio-surface));
+    /* Keep card information distinct from the UI surface, with theme-linked tags. */
+    --folio-bubble-accent: var(--SmartThemeUnderlineColor, var(--folio-accent));
+    --folio-card-bubble: color-mix(in srgb, var(--folio-surface) 80%, var(--SmartThemeBorderColor, var(--folio-ink)) 20%);
+    --folio-tag-bubble: color-mix(in srgb, var(--folio-card-bubble) 72%, var(--folio-bubble-accent) 28%);
+    --folio-toolbar-fill: color-mix(in srgb, var(--folio-card-bubble) 86%, var(--folio-ink) 14%);
+    --folio-memo-fill: color-mix(in srgb, var(--folio-card-bubble) 88%, var(--folio-ink) 12%);
+    --folio-search-fill: color-mix(in srgb, var(--folio-ink) 3%, var(--folio-surface));
+    --folio-search-line: color-mix(in srgb, var(--folio-ink) 10%, transparent);
+}
+
+/* The title sits outside the compact controls; recent chats have their own surface. */
+.folio-shelf-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    margin: 0 0 8px;
+    padding: 0;
+    background: transparent;
+}
+
+.folio-shelf-controls .folio-header {
+    margin-bottom: 0;
+}
+
+.folio-shelf-controls .folio-recent {
+    margin-bottom: 0;
+    padding: 4px 6px;
+    border-bottom: 0;
+    border-radius: var(--folio-radius-medium);
+    background: var(--folio-toolbar-fill);
+    font-size: var(--folio-content-font-size);
+}
+
+/* Keep the title and all shelf controls on one compact row. */
+.folio-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 0 0 7px;
+}
+
+#character-folio-root .folio-title {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    color: var(--SmartThemeBodyColor, var(--folio-ink));
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.folio-filter-controls {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-inline-start: auto;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: var(--folio-radius-large);
+    background: var(--folio-toolbar-fill);
+    color: var(--folio-ink);
+    /* Preserve the compact 12px baseline, independent of the host font. */
+    font-size: 12px;
+}
+
+.folio-search-wrap {
+    position: relative;
+    flex: 0 1 128px;
+    width: 128px;
+    min-width: 54px;
+    margin-inline-end: 3px;
+    font-size: var(--folio-content-font-size);
+}
+
+.folio-search-icon {
+    position: absolute;
+    inset-inline-start: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+    color: var(--folio-muted);
+    font-size: 11px;
+    pointer-events: none;
+}
+
+#character-folio-root .folio-search {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 27px;
+    min-height: 27px;
+    margin: 0;
+    padding: 2px 5px 2px 23px;
+    /* iRiver applies !important to all native search inputs under #sheld;
+       match the drawer search locally without changing the host theme. */
+    border: 1px solid var(--folio-search-line) !important;
+    border-radius: var(--folio-radius-medium);
+    background-color: var(--folio-search-fill) !important;
+    background-image: none;
+    box-shadow: none;
+    color: var(--folio-ink);
+    font-size: inherit;
+    line-height: 1.15;
+    appearance: none;
+}
+
+#character-folio-root .folio-search:focus-visible {
+    outline: 1px solid var(--folio-accent);
+    outline-offset: -1px;
+}
+
+.folio-search::placeholder {
+    color: var(--folio-muted);
+    opacity: 1;
+}
+
+.folio-search::-webkit-search-decoration {
+    -webkit-appearance: none;
+}
+
+#character-folio-root .folio-tag-filter,
+#character-folio-root .folio-sort-control {
+    display: inline-flex;
+    max-width: 29%;
+    min-width: 0;
+    height: 27px;
+    min-height: 27px;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    margin: 0;
+    padding: 0 3px;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+    box-shadow: none;
+    color: var(--folio-muted);
+    font-size: 11px;
+}
+
+#character-folio-root .folio-tag-filter.is-filtered {
+    background: var(--folio-tint);
+    color: var(--folio-ink);
+}
+
+#character-folio-root :is(.folio-tag-filter, .folio-sort-control, .folio-view-button):hover {
+    color: var(--folio-accent);
+}
+
+.folio-tag-filter-label,
+.folio-sort-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.folio-chevron {
+    display: inline-block;
+    width: .42em;
+    height: .42em;
+    flex: 0 0 auto;
+    margin-top: -.18em;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+    opacity: .75;
+}
+
+.folio-view-toggle {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 1px;
+    padding: 1px 0 1px 5px;
+    border: 0;
+    border-inline-start: 1px solid var(--folio-line);
+}
+
+#character-folio-root .folio-view-button {
+    display: grid;
+    width: 26px;
+    height: 23px;
+    min-height: 23px;
+    margin: 0;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+    color: var(--folio-muted);
+    box-shadow: none;
+    font-size: 11px;
+}
+
+#character-folio-root .folio-view-button[aria-pressed="true"] {
+    background: var(--folio-tint);
+    color: var(--folio-ink);
+}
+
+#character-folio-root :is(button, input):focus-visible,
+.folio-drawer :is(button, input):focus-visible {
+    outline: 2px solid var(--folio-accent);
+    outline-offset: 1px;
+}
+
+.folio-recent {
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--folio-line);
+}
+
+.folio-recent[hidden] {
+    display: none;
+}
+
+.folio-recent-title,
+.folio-recent-track,
+.folio-recent-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.folio-recent-title {
+    margin-bottom: 3px;
+    color: var(--folio-muted);
+    font-size: .8em;
+}
+
+.folio-recent-track {
+    overflow: auto;
+    padding: 2px;
+    gap: 4px;
+}
+
+.folio-recent-button {
+    flex: 0 0 auto;
+    min-height: 24px;
+    max-width: min(28em, 95%);
+    padding: 2px 7px;
+    gap: 4px;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: var(--folio-search-fill);
+    color: var(--folio-ink);
+    text-align: start;
+    line-height: 1.2;
+}
+
+/* Override host button defaults without changing the hit area. */
+#character-folio-root .folio-recent-button {
+    font-size: .76em;
+}
+
+.folio-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--folio-columns), minmax(0, 1fr));
+    gap: 12px clamp(7px, 1.25vw, 12px);
+    align-items: start;
+    font-size: var(--folio-content-font-size);
+}
+
+.folio-card {
+    position: relative;
+    min-width: 0;
+}
+
+.folio-card-open {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--folio-radius-medium);
+    background: transparent;
+    box-shadow: none;
+    text-align: start;
+    touch-action: pan-y;
+    -webkit-touch-callout: none;
+}
+
+.folio-portrait-wrap {
+    position: relative;
+    display: grid;
+    width: 100%;
+    aspect-ratio: var(--folio-portrait-ratio);
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: inherit;
+    background: var(--folio-tint);
+}
+
+.folio-card-open:hover {
+    outline: 1px solid var(--folio-line);
+    outline-offset: 1px;
+}
+
+#character-folio-root[data-card-style="minimal"] {
+    --folio-portrait-ratio: 4 / 5;
+}
+
+#character-folio-root[data-portrait-ratio="square"] {
+    --folio-portrait-ratio: 1;
+}
+
+.folio-portrait,
+.folio-portrait-placeholder {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.folio-portrait {
+    object-fit: cover;
+    opacity: 0;
+}
+
+.folio-portrait.is-loaded {
+    opacity: 1;
+}
+
+.folio-portrait-placeholder {
+    display: grid;
+    place-items: center;
+    color: var(--folio-muted);
+    font-size: 1.35em;
+}
+
+.folio-portrait-placeholder[hidden] {
+    display: none;
+}
+
+/* Resume belongs to the information row, never on the portrait. */
+#character-folio-root .folio-resume {
+    display: grid;
+    flex: 0 0 29px;
+    width: 29px;
+    height: 26px;
+    min-height: 26px;
+    margin: -3px -3px -3px auto;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+    color: var(--folio-muted);
+    box-shadow: none;
+}
+
+.folio-resume-icon {
+    font-size: 11px;
+    line-height: 1;
+}
+
+#character-folio-root .folio-resume:hover,
+#character-folio-root .folio-resume:focus-visible {
+    background: var(--folio-tint);
+    color: var(--folio-accent);
+}
+
+/* Name and tags share the information surface; the note has a nested tint. */
+.folio-card-body {
+    min-width: 0;
+    margin-top: 4px;
+    padding: 5px 6px;
+    border-radius: var(--folio-radius-medium);
+    background: var(--folio-card-bubble);
+    box-shadow: none;
+}
+
+.folio-character-name,
+.folio-portrait-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--folio-ink);
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.4;
+    font-size: .94em;
+    font-weight: 650;
+}
+
+.folio-character-name {
+    width: auto;
+    flex: 0 1 auto;
+}
+
+.folio-name-line {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+}
+
+.folio-pin-badge {
+    flex: 0 0 auto;
+    color: var(--folio-muted);
+    font-size: .65em;
+}
+
+.folio-character-name:hover {
+    color: var(--folio-accent);
+}
+
+.folio-portrait-name {
+    display: none;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-portrait-name {
+    position: absolute;
+    inset-block-end: 5px;
+    inset-inline-end: 5px;
+    display: block;
+    max-width: 85%;
+    padding: 2px 6px;
+    border-radius: var(--folio-radius-small);
+    background: var(--folio-card-bubble);
+    box-shadow: none;
+    font-size: .82em;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-character-name {
+    display: none;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-card-meta {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-name-line {
+    order: 1;
+    margin-inline-start: auto;
+    flex: 0 0 auto;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-name-line:not(:has(.folio-resume, .folio-pin-badge)) {
+    display: none;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-card-tags {
+    margin-top: 0;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="portrait"] .folio-card-body:not(:has(.folio-card-tag, .folio-memo-edit, .folio-resume, .folio-pin-badge)) {
+    display: none;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-grid {
+    gap: 8px clamp(5px, 1vw, 9px);
+}
+
+/* The rounded image stays intact while the information surface reaches behind
+   its lower corners. List rows keep their independent thumbnail geometry. */
+#character-folio-root[data-view="grid"] .folio-card-open {
+    position: relative;
+    z-index: 1;
+}
+
+#character-folio-root[data-view="grid"] .folio-card-body {
+    margin-top: calc(-1 * var(--folio-radius-medium));
+    padding-block-start: calc(var(--folio-radius-medium) + 5px);
+    border-radius: 0 0 var(--folio-radius-medium) var(--folio-radius-medium);
+}
+
+#character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-card-body {
+    padding: calc(var(--folio-radius-medium) + 4px) 5px 4px;
+}
+
+#character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-character-name {
+    font-size: .86em;
+    font-weight: 550;
+}
+
+.folio-card-tags {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 3px;
+    margin: 3px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.folio-card-tag {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 1px 3px;
+    border: 1px solid transparent;
+    border-radius: var(--folio-radius-small);
+    background: var(--folio-tag-bubble);
+    color: color-mix(in srgb, var(--folio-ink) 85%, var(--folio-tag-bubble) 15%);
+    font-size: .69em;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.folio-card-tag-overflow {
+    flex: 0 0 auto;
+}
+
+#character-folio-root .folio-memo-edit {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 4px 0 0;
+    padding: 3px 5px;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: var(--folio-memo-fill);
+    color: var(--folio-ink);
+    text-align: start;
+    font-size: .76em;
+}
+
+.folio-memo {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: inherit;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.folio-memo-placeholder {
+    opacity: .8;
+}
+
+#character-folio-root .folio-memo-edit:hover {
+    color: var(--folio-accent);
+}
+
+#character-folio-root[data-view="list"] .folio-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+}
+
+#character-folio-root[data-view="list"] .folio-card {
+    display: grid;
+    grid-template-columns: 43px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    min-height: 48px;
+    padding: 3px 0;
+    border-bottom: 1px solid var(--folio-line);
+}
+
+#character-folio-root[data-view="list"] .folio-portrait-wrap {
+    height: 47px;
+    aspect-ratio: auto;
+    border-radius: var(--folio-radius-small);
+}
+
+#character-folio-root[data-view="list"] .folio-card-body {
+    margin-top: 0;
+    padding: 4px 6px;
+}
+
+#character-folio-root[data-view="list"] .folio-card-tags {
+    margin-top: 1px;
+}
+
+#character-folio-root[data-view="list"] .folio-memo-edit {
+    margin: 2px 0 0;
+}
+
+#character-folio-root[data-view="list"] .folio-memo,
+#character-folio-root[data-view="grid"][data-card-style="minimal"] .folio-memo {
+    display: block;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.folio-pager {
+    display: flex;
+    min-height: 34px;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+
+.folio-pager[hidden] {
+    display: none !important;
+}
+
+.folio-character-pager {
+    margin-top: 7px;
+}
+
+.folio-page-button {
+    display: grid;
+    width: 34px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    font-size: 1.15em;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.folio-page-button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--SmartThemeEmColor) 10%, transparent);
+    color: var(--SmartThemeEmColor);
+}
+
+.folio-page-button:focus-visible:not(:disabled) {
+    outline: 2px solid var(--SmartThemeEmColor);
+    outline-offset: 1px;
+    background: color-mix(in srgb, var(--SmartThemeEmColor) 10%, transparent);
+    color: var(--SmartThemeEmColor);
+}
+
+.folio-page-button:disabled {
+    opacity: 0.34;
+    cursor: default;
+}
+
+.folio-page-status {
+    min-width: 3em;
+    color: var(--SmartThemeQuoteColor);
+    font-size: 0.8em;
+    text-align: center;
+}
+
+.folio-button {
+    min-height: 38px;
+    margin: 0;
+    padding: 7px 15px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 64%, transparent);
+    border-radius: var(--folio-radius-small);
+    background: var(--SmartThemeChatTintColor);
+    background: color-mix(in srgb, var(--SmartThemeChatTintColor) 76%, transparent);
+    color: var(--SmartThemeBodyColor);
+    font-size: 0.9em;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.folio-button:hover {
+    border-color: color-mix(in srgb, var(--SmartThemeEmColor) 54%, var(--SmartThemeBorderColor));
+    background: color-mix(in srgb, var(--SmartThemeChatTintColor) 92%, transparent);
+}
+
+.folio-button:active {
+    transform: translateY(1px);
+}
+
+.folio-button:focus-visible {
+    outline: 2px solid var(--SmartThemeEmColor);
+    outline-offset: 2px;
+}
+
+.folio-button.primary {
+    border-color: color-mix(in srgb, var(--SmartThemeEmColor) 72%, var(--SmartThemeBorderColor));
+    background: color-mix(in srgb, var(--SmartThemeEmColor) 20%, var(--SmartThemeChatTintColor));
+}
+
+.folio-overlay[hidden] {
+    display: none !important;
+}
+
+.folio-overlay {
+    --folio-radius-large: 12px;
+    --folio-radius-medium: 7px;
+    --folio-radius-small: 5px;
+    position: fixed;
+    z-index: 100000;
+    inset: 0;
+    display: flex;
+    height: 100vh;
+    height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top, 0px), var(--folio-host-top, 0px))
+        max(8px, env(safe-area-inset-right, 0px), min(var(--folio-host-end, 0px), 50vw))
+        max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    align-items: flex-start;
+    justify-content: flex-end;
+    overflow: hidden;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    font-family: inherit;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    overscroll-behavior: contain;
+}
+
+.folio-overlay[data-corner-style="sharp"],
+.folio-menu[data-corner-style="sharp"],
+.folio-settings[data-corner-style="sharp"] {
+    --folio-radius-large: 4px;
+    --folio-radius-medium: 3px;
+    --folio-radius-small: 2px;
+}
+
+.folio-overlay.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.folio-drawer {
+    display: flex;
+    width: min(26rem, 100%, var(--folio-host-width, 100%));
+    min-width: 0;
+    max-height: min(100%, 42rem);
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--folio-line);
+    border-radius: var(--folio-radius-large);
+    background: var(--folio-surface);
+    background: rgb(from var(--folio-surface) r g b / 1);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--folio-ink) 12%, transparent);
+}
+
+/* Use the visible host bounds for the chat sheet and centered memo editor. */
+@media (min-width: 38.01rem) {
+    .folio-overlay:has(.folio-drawer-header-with-search, .folio-memo-editor) {
+        padding: var(--folio-dock-top, 0px)
+            var(--folio-dock-end, 0px)
+            var(--folio-dock-bottom, 0px)
+            max(0px, calc(100vw - var(--folio-dock-end, 0px) - var(--folio-dock-width, 100vw)));
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    .folio-overlay:has(.folio-memo-editor) {
+        align-items: center;
+    }
+
+    .folio-drawer:has(.folio-drawer-header-with-search) {
+        width: 100%;
+        max-height: min(100%, 55vh, 42rem);
+        max-height: min(100%, 55dvh, 42rem);
+        border-radius: var(--folio-radius-large) var(--folio-radius-large) 0 0;
+    }
+}
+
+/* Initial dialog focus is not a visible button focus. Keyboard focus on the
+   actual controls remains visible. */
+.folio-drawer:focus {
+    outline: none;
+}
+
+.folio-drawer-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px;
+    align-items: center;
+    flex: 0 0 auto;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--folio-line);
+}
+
+.folio-drawer-header-with-search {
+    grid-template-columns: minmax(0, 1fr) minmax(60px, 34%) auto auto;
+}
+
+.folio-drawer-sort-control,
+.folio-close {
+    display: grid;
+    width: 27px;
+    height: 30px;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    cursor: pointer;
+}
+
+.folio-close {
+    font-size: 1.2em;
+}
+
+.folio-drawer-sort-control:hover,
+.folio-drawer-sort-control:focus-visible,
+.folio-close:hover,
+.folio-close:focus-visible {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 9%, transparent);
+}
+
+.folio-drawer-character {
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
+    gap: 7px;
+    align-items: center;
+}
+
+.folio-drawer-avatar {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    object-fit: cover;
+    border-radius: var(--folio-radius-medium);
+    background: var(--SmartThemeChatTintColor);
+}
+
+.folio-drawer-avatar-placeholder {
+    display: grid;
+    place-items: center;
+    color: var(--SmartThemeQuoteColor);
+    font-size: 1em;
+    font-weight: 650;
+}
+
+.folio-drawer-avatar-placeholder[hidden] {
+    display: none;
+}
+
+.folio-drawer-title {
+    min-width: 0;
+    overflow: hidden;
+    margin: 0;
+    color: var(--SmartThemeBodyColor);
+    font-size: 1em;
+    font-weight: 700;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.folio-drawer-body {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 3px 8px 7px;
+}
+
+.folio-chat-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.folio-chat-search-icon {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--folio-muted);
+    font-size: 0.82em;
+}
+
+.folio-drawer .folio-chat-search {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    min-height: 28px;
+    margin: 0;
+    padding: 2px 5px 2px 23px;
+    font-size: 13px;
+    line-height: 1.35;
+    border: 1px solid var(--folio-line);
+    border-radius: var(--folio-radius-medium);
+    background: var(--folio-surface);
+    box-shadow: none;
+    color: var(--folio-ink);
+    appearance: none;
+}
+
+.folio-chat-search::placeholder {
+    color: var(--folio-muted);
+    opacity: 1;
+}
+
+.folio-chat-search::-webkit-search-decoration {
+    -webkit-appearance: none;
+}
+
+.folio-chat-results {
+    display: contents;
+}
+
+.folio-chat-pinned-icon {
+    flex: 0 0 auto;
+    margin-inline-end: 5px;
+    color: var(--SmartThemeEmColor);
+    font-size: 0.8em;
+}
+
+.folio-chat-content {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 48%, transparent) transparent;
+}
+
+.folio-chat-item.is-last {
+    border-radius: var(--folio-radius-small);
+    background: var(--folio-tint);
+}
+
+.folio-chat-last {
+    flex: 0 0 auto;
+    margin-inline-start: 5px;
+    color: var(--SmartThemeBodyColor, var(--folio-ink));
+    opacity: .65;
+    font-size: .72em;
+    line-height: 1;
+}
+
+
+.folio-chat-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.folio-chat-item {
+    display: flex;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    align-items: stretch;
+    border-bottom: 1px solid var(--folio-line);
+}
+
+.folio-chat-row {
+    display: flex;
+    min-width: 0;
+    min-height: 32px;
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 4px 6px;
+    align-items: center;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    text-align: start;
+    cursor: pointer;
+}
+
+.folio-chat-row:hover,
+.folio-chat-row:focus-visible {
+    background: color-mix(in srgb, var(--SmartThemeEmColor) 9%, transparent);
+}
+
+.folio-chat-row:focus-visible {
+    box-shadow: inset 3px 0 0 var(--SmartThemeEmColor);
+}
+
+.folio-chat-row:disabled,
+.folio-chat-row[aria-busy="true"] {
+    opacity: 0.58;
+    cursor: progress;
+}
+
+.folio-chat-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: inherit;
+    font-size: 0.9em;
+    line-height: 1.4;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.folio-chat-action {
+    display: grid;
+    width: 28px;
+    flex: 0 0 28px;
+    margin: 0;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    outline: 0;
+    background: transparent;
+    color: var(--SmartThemeQuoteColor);
+    font-size: 1em;
+    cursor: pointer;
+}
+
+.folio-chat-rename,
+.folio-chat-delete {
+    display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .folio-chat-item:is(:hover, :focus-within) :is(.folio-chat-rename, .folio-chat-delete) {
+        display: grid;
+    }
+}
+
+.folio-chat-action:hover,
+.folio-chat-action:focus-visible {
+    background: color-mix(in srgb, var(--SmartThemeEmColor) 12%, var(--folio-surface));
+    color: var(--SmartThemeEmColor);
+}
+
+.folio-chat-footer {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 4px;
+}
+
+.folio-chat-footer .folio-button {
+    min-height: 30px;
+    padding: 3px 6px;
+}
+
+.folio-chat-pager {
+    min-height: 30px;
+    gap: 2px;
+}
+
+.folio-chat-pager .folio-page-status {
+    min-width: 2.6em;
+}
+
+.folio-chat-pager .folio-page-button {
+    width: 25px;
+    height: 30px;
+}
+
+.folio-start-chat {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    margin-inline-start: 0;
+}
+
+.folio-state,
+.folio-chat-error {
+    display: grid;
+    min-height: 11rem;
+    margin: 0;
+    padding: 24px 16px;
+    place-items: center;
+    align-content: center;
+    gap: 10px;
+    color: var(--SmartThemeQuoteColor);
+    text-align: center;
+}
+
+.folio-grid > .folio-state {
+    grid-column: 1 / -1;
+    width: 100%;
+}
+
+.folio-drawer .folio-state {
+    min-height: 3rem;
+    padding: 7px 5px;
+    gap: 6px;
+}
+
+.folio-state-message {
+    max-width: 28rem;
+    margin: 0;
+    font-size: 0.82em;
+    line-height: 1.5;
+}
+
+.folio-spinner {
+    width: 27px;
+    height: 27px;
+    border: 2px solid color-mix(in srgb, var(--SmartThemeBorderColor) 56%, transparent);
+    border-top-color: var(--SmartThemeEmColor);
+    border-radius: 50%;
+    animation: folio-spin 680ms linear infinite;
+}
+
+@keyframes folio-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.folio-memo-editor {
+    display: grid;
+    gap: 11px;
+}
+
+.folio-memo-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.folio-memo-input {
+    width: 100%;
+    min-height: 76px;
+    max-height: 150px;
+    margin: 0;
+    padding: 10px 11px;
+    resize: vertical;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 70%, transparent);
+    border-radius: var(--folio-radius-small);
+    outline: 0;
+    background: var(--SmartThemeChatTintColor);
+    color: var(--SmartThemeBodyColor);
+    line-height: 1.45;
+}
+
+/* Use Folio's 15px baseline rather than the host theme's font size. */
+#character-folio-overlay .folio-memo-editor textarea.folio-memo-input {
+    font-size: var(--folio-memo-font-size, 15px) !important;
+}
+
+.folio-memo-input:focus {
+    border-color: var(--SmartThemeEmColor);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--SmartThemeEmColor) 18%, transparent);
+}
+
+.folio-memo-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 7px;
+}
+
+.folio-memo-actions .folio-button {
+    min-height: 32px;
+    padding: 5px 12px;
+    font-size: 0.875em;
+}
+
+.folio-menu {
+    --folio-radius-large: 12px;
+    --folio-radius-medium: 7px;
+    --folio-radius-small: 5px;
+    position: fixed;
+    z-index: 100005;
+    display: grid;
+    width: max-content;
+    min-width: 11rem;
+    max-width: min(18rem, calc(100vw - 24px));
+    max-height: min(22rem, calc(100dvh - 24px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 68%, transparent);
+    border-radius: var(--folio-radius-medium);
+    background: var(--SmartThemeBlurTintColor);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 97%, var(--SmartThemeChatTintColor));
+    color: var(--SmartThemeBodyColor);
+    font-family: inherit;
+    box-shadow: 0 12px 36px color-mix(in srgb, var(--SmartThemeBorderColor) 30%, transparent);
+}
+
+.folio-menu-item {
+    position: relative;
+    width: 100%;
+    min-height: 36px;
+    margin: 0;
+    padding: 8px 30px 8px 10px;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+    outline: 0;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    font-size: 0.86em;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+}
+
+.folio-menu-item:hover,
+.folio-menu-item:focus-visible {
+    background: color-mix(in srgb, var(--SmartThemeEmColor) 11%, transparent);
+    color: var(--SmartThemeEmColor);
+}
+
+.folio-menu-item.is-selected::after {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    color: var(--SmartThemeEmColor);
+    content: "✓";
+    transform: translateY(-50%);
+}
+
+/* Shelf filters size to their labels, not a fixed 11rem minimum. */
+.folio-menu-filter {
+    min-width: 0;
+    max-width: min(15rem, calc(100vw - 24px));
+    grid-template-columns: minmax(0, 1fr);
+    padding: 3px;
+}
+
+.folio-menu-filter .folio-menu-item {
+    min-width: 0;
+    min-height: 30px;
+    padding: 5px 20px 5px 7px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.folio-menu-filter .folio-menu-item.is-selected::after {
+    right: 5px;
+}
+
+.folio-menu-compact {
+    min-width: 0;
+    padding: 3px;
+}
+
+.folio-menu-compact .folio-menu-item {
+    width: auto;
+    min-width: 0;
+    min-height: 32px;
+    padding: 6px 27px 6px 9px;
+    font-size: 0.82em;
+    white-space: nowrap;
+}
+
+.folio-menu-compact .folio-menu-item.is-selected::after {
+    right: 8px;
+}
+
+.folio-settings {
+    --folio-radius-large: 12px;
+    --folio-radius-medium: 7px;
+    --folio-radius-small: 5px;
+    color: var(--SmartThemeBodyColor);
+    font-family: inherit;
+    font-size: inherit;
+}
+
+.folio-settings .inline-drawer-header,
+.folio-settings .inline-drawer-content,
+.folio-settings b,
+.folio-settings span,
+.folio-settings label,
+.folio-settings select,
+.folio-settings option {
+    font-family: inherit;
+}
+
+.folio-settings .inline-drawer-content {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.folio-settings-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding-block: 3px 0;
+}
+
+.folio-settings .folio-settings-callout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(127, 127, 127, .3));
+    border-radius: var(--folio-radius-medium);
+    background: rgba(127, 127, 127, .03);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor, currentColor) 3%, transparent);
+}
+
+.folio-settings-callout-heading {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px 9px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(127, 127, 127, .2));
+    line-height: 1.25;
+    font-size: .9em;
+}
+
+.folio-settings-callout-heading > i {
+    flex: 0 0 auto;
+}
+
+.folio-settings .folio-device-settings > summary {
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.folio-settings .folio-device-settings > summary::-webkit-details-marker {
+    display: none;
+}
+
+.folio-settings .folio-device-settings > summary::marker {
+    content: '';
+}
+
+.folio-settings .folio-device-settings:not([open]) > summary {
+    border-bottom: 0;
+}
+
+.folio-settings .folio-device-settings:not([open]) > .folio-settings-callout-body {
+    display: none;
+}
+
+.folio-settings-chevron {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-inline-start: auto;
+    margin-inline-end: 3px;
+    border-inline-end: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    opacity: .65;
+}
+
+.folio-device-settings[open] .folio-settings-chevron {
+    transform: rotate(45deg);
+}
+
+.folio-settings-callout-heading > strong {
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.folio-settings-callout-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    min-width: 0;
+    padding: 7px 9px;
+}
+
+.folio-settings-callout-body > * {
+    min-width: 0;
+}
+
+.folio-settings-callout-body .folio-setting-row,
+.folio-settings-callout-body .folio-column-option {
+    min-width: 0;
+}
+
+.folio-settings-callout-body :is(.folio-setting-label, .folio-column-option > span) {
+    overflow-wrap: anywhere;
+}
+
+/* Position the enabled control like the other settings, while keeping
+   the SillyTavern checkbox appearance and native tick colors. */
+.folio-settings .folio-enabled-setting {
+    display: inline-flex;
+    justify-self: start;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    font-size: 0.9em;
+    line-height: 1.3;
+}
+
+.folio-settings .checkbox_label input[type="checkbox"] {
+    flex: 0 0 auto;
+    margin: 0;
+    transform: none;
+}
+
+.folio-setting-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    align-items: stretch;
+    color: var(--SmartThemeBodyColor);
+    font-size: 0.9em;
+}
+
+.folio-setting-label {
+    display: block;
+    min-width: 0;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.folio-settings select.text_pole {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 32px;
+    margin: 0;
+    padding-block: 4px;
+    font-size: inherit;
+}
+
+.folio-quality-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.folio-column-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.folio-column-option {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+    font-size: 0.9em;
+    line-height: 1.3;
+}
+
+.folio-column-option > span {
+    font-weight: 600;
+}
+
+.folio-range-title {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.folio-setting-value {
+    flex: 0 0 auto;
+    color: var(--SmartThemeQuoteColor);
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.folio-setting-slider {
+    width: 100%;
+    min-width: 0;
+    margin: 7px 0 5px;
+}
+
+/* Common settings are one flat group, with equal-sized rows. */
+.folio-settings [aria-labelledby="folio-settings-common-title"] > .folio-settings-callout-body {
+    gap: 0;
+    padding: 3px 10px;
+}
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-enabled-setting,
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-common-translation-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 4px 2px;
+    font-size: .95em;
+    line-height: 1.35;
+    color: inherit;
+    cursor: pointer;
+}
+.folio-settings .folio-enabled-setting > i,
+.folio-settings .folio-common-translation-row > i,
+.folio-settings .folio-data-cleanup-button > i {
+    width: 16px;
+    flex: 0 0 16px;
+    text-align: center;
+    opacity: .8;
+    font-size: 1em;
+}
+.folio-settings .folio-enabled-setting > .folio-setting-label,
+.folio-settings .folio-common-translation-row > strong {
+    font-size: inherit;
+    font-weight: 500;
+    line-height: inherit;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.folio-settings .folio-enabled-setting > input[type="checkbox"] {
+    margin-inline-start: auto;
+}
+.folio-settings .folio-settings-actions {
+    display: flow-root;
+    margin: 0;
+    padding: 0 2px;
+    min-width: 0;
+    border-top: 1px solid color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 9%,transparent);
+}
+.folio-settings .folio-data-cleanup-button {
+    display: inline-flex;
+    float: left;
+    float: inline-start;
+    width: auto;
+    max-width: calc(100% - 34px);
+    min-height: 34px;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    margin-inline-end: 3px;
+    padding: 4px 0;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: none;
+    color: inherit;
+    background: transparent;
+    font-family: inherit;
+    font-size: .95em;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: start;
+    white-space: normal;
+}
+.folio-settings .folio-data-cleanup-button:hover {
+    color: var(--SmartThemeQuoteColor, currentColor);
+    background: transparent;
+}
+.folio-settings .folio-cleanup-help {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.folio-settings .folio-cleanup-help > summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 34px;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    font-size: .95em;
+    list-style: none;
+    cursor: pointer;
+    vertical-align: middle;
+    opacity: .65;
+}
+.folio-settings .folio-cleanup-help > summary::-webkit-details-marker {display:none}
+.folio-settings .folio-cleanup-help > summary::marker {content:''}
+.folio-settings .folio-cleanup-help > summary:hover,
+.folio-settings .folio-cleanup-help[open] > summary {opacity:1}
+.folio-settings .folio-cleanup-help > summary:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor, currentColor);
+    outline-offset: -2px;
+}
+.folio-settings .folio-cleanup-help:not([open]) > .folio-cleanup-help-text {display:none}
+.folio-cleanup-help-text {
+    clear: both;
+    margin: 0 0 5px;
+    padding: 7px 9px;
+    border-radius: 5px;
+    background: color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 4%,transparent);
+    font-size: .9em;
+    line-height: 1.5;
+    opacity: .85;
+    overflow-wrap: anywhere;
+}
+
+.folio-settings-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+@media (max-width: 38rem) {
+    #character-folio-root {
+        padding: 6px 4px 7px;
+    }
+
+    #character-folio-root .folio-title {
+        font-size: 16px;
+    }
+
+    .folio-filter-controls {
+        gap: 1px;
+        padding-inline: 4px;
+    }
+
+    .folio-view-toggle {
+        padding-inline-start: 3px;
+    }
+
+    .folio-menu-filter .folio-menu-item {
+        min-height: 36px;
+    }
+
+    .folio-search-wrap {
+        flex-basis: clamp(60px, 25vw, 104px);
+        width: clamp(60px, 25vw, 104px);
+    }
+
+    #character-folio-root .folio-tag-filter,
+    #character-folio-root .folio-sort-control {
+        width: 21px;
+        flex: 0 0 21px;
+        padding: 0;
+    }
+
+    .folio-tag-filter-label,
+    .folio-sort-label,
+    .folio-tag-filter-caret,
+    .folio-sort-caret {
+        display: none;
+    }
+
+    .folio-drawer {
+        width: 100%;
+        max-height: min(78%, 38rem, calc(100% - env(safe-area-inset-top, 0px)));
+        border-radius: var(--folio-radius-large) var(--folio-radius-large) 0 0;
+    }
+
+    .folio-overlay {
+        padding: 0;
+        align-items: flex-end;
+        background: color-mix(in srgb, var(--folio-ink) 8%, transparent);
+    }
+
+    .folio-drawer-header {
+        padding-left: max(8px, env(safe-area-inset-left, 0px));
+        padding-right: max(8px, env(safe-area-inset-right, 0px));
+    }
+
+    .folio-drawer-body {
+        padding-left: max(8px, env(safe-area-inset-left, 0px));
+        padding-right: max(8px, env(safe-area-inset-right, 0px));
+        padding-block-end: max(7px, env(safe-area-inset-bottom, 0px));
+    }
+
+    .folio-drawer-sort-control,
+    .folio-close {
+        width: 36px;
+        height: 40px;
+    }
+
+    .folio-chat-pager .folio-page-button {
+        width: 34px;
+        height: 36px;
+    }
+
+    .folio-chat-footer .folio-button {
+        min-height: 36px;
+    }
+
+    .folio-chat-row {
+        min-height: 44px;
+    }
+
+    .folio-chat-more {
+        width: 44px;
+        flex-basis: 44px;
+    }
+}
+
+/* Keep normal (untransformed) compact inputs. On WebKit, grow text only while
+   editing to avoid unnecessarily triggering the input-focus zoom behavior. */
+@supports (-webkit-touch-callout: none) {
+    @media (max-width: 38rem) {
+        .folio-drawer .folio-chat-search:focus {
+            font-size: 16px;
+        }
+
+        /* Keep the memo drawer in place until it closes. Blurring the textarea
+           on pointer-down must not move the Save/Cancel buttons before click. */
+        .folio-overlay:has(.folio-chat-search:focus, .folio-memo-editor) {
+            align-items: flex-start;
+            padding-top: env(safe-area-inset-top, 0px);
+        }
+
+        .folio-overlay:has(.folio-chat-search:focus, .folio-memo-editor) .folio-drawer {
+            max-height: min(78%, clamp(13rem, 45svh, 26rem));
+            border-radius: var(--folio-radius-large);
+        }
+    }
+}
+
+@media screen and (max-width: 1000px) {
+    .folio-shortcuts-host .welcomeShortcuts a span {
+        display: none;
+    }
+}
+
+.folio-display-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    margin: 0;
+}
+
+.folio-settings .folio-display-toggles .checkbox_label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+    font-size: 0.9em;
+    line-height: 1.3;
+}
+
+
+/* Chat drawer: compact, quiet list rhythm without altering the native shelf
+   or memo editor. Colors and radii still follow the selected theme/profile. */
+.folio-drawer:has(.folio-drawer-header-with-search) {
+    border-color: color-mix(in srgb, var(--folio-ink) 12%, transparent);
+    box-shadow: -3px 3px 16px color-mix(in srgb, var(--folio-ink) 12%, transparent);
+}
+
+.folio-drawer-header-with-search {
+    gap: 4px;
+    padding-block: 5px;
+    padding-inline: 8px;
+    border-bottom-color: color-mix(in srgb, var(--folio-ink) 9%, transparent);
+}
+
+.folio-drawer-header-with-search .folio-drawer-title {
+    font-weight: 550;
+    letter-spacing: -0.015em;
+}
+
+.folio-drawer-header-with-search .folio-drawer-avatar {
+    border-radius: var(--folio-radius-medium);
+}
+
+.folio-drawer-header-with-search .folio-drawer-sort-control,
+.folio-drawer-header-with-search .folio-close {
+    color: var(--folio-muted);
+    font-size: 12px;
+    line-height: 1;
+}
+
+.folio-drawer-header-with-search .folio-drawer-sort-control > i,
+.folio-drawer-header-with-search .folio-close > i {
+    font-size: inherit;
+    line-height: 1;
+}
+
+.folio-drawer-header-with-search .folio-chat-search {
+    border-color: var(--folio-search-line);
+    background: var(--folio-search-fill);
+}
+
+.folio-drawer-header-with-search .folio-chat-search:focus-visible {
+    outline: 1px solid var(--folio-accent);
+    outline-offset: -1px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-drawer-body {
+    padding-block-start: 4px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-list {
+    gap: 2px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item {
+    position: relative;
+    border: 0;
+    border-radius: var(--folio-radius-small);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item:is(:hover, :focus-within) {
+    background: color-mix(in srgb, var(--folio-accent) 8%, transparent);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item.is-last {
+    background: var(--folio-tint);
+    box-shadow: none;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-row {
+    padding-inline: 8px 4px;
+    border-radius: var(--folio-radius-small);
+    background: transparent;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-row:focus-visible {
+    outline: 1px solid var(--folio-accent);
+    outline-offset: -1px;
+    box-shadow: none;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-title {
+    font-weight: 400;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-item.is-last .folio-chat-title {
+    font-weight: 500;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-action {
+    align-self: stretch;
+    color: var(--folio-muted);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-action:is(:hover, :focus-visible) {
+    color: var(--SmartThemeEmColor);
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-footer {
+    justify-content: space-between;
+    border-top: 1px solid color-mix(in srgb, var(--folio-ink) 9%, transparent);
+    margin-top: 4px;
+    padding-top: 4px;
+}
+
+.folio-drawer:has(.folio-drawer-header-with-search) .folio-start-chat {
+    margin-inline-start: auto;
+    border-radius: var(--folio-radius-medium);
+    font-weight: 500;
+}
+
+@media (max-width: 38rem) {
+    .folio-drawer-header-with-search {
+        padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
+        gap: 1px;
+    }
+
+    .folio-drawer-header-with-search .folio-drawer-sort-control,
+    .folio-drawer-header-with-search .folio-close {
+        width: 28px;
+        height: 40px;
+    }
+}
+
+/* Match the narrow drawer's sparse controls and unbroken list on desktop.
+   Keep the original mobile rules, typography settings and chat behavior. */
+@media (min-width: 38.01rem) {
+    .folio-drawer-header-with-search {
+        grid-template-columns: minmax(0, 1fr) minmax(60px, min(34%, 180px)) auto auto;
+        gap: 1px;
+        padding: 5px 8px;
+    }
+
+    .folio-drawer-header-with-search .folio-drawer-sort-control,
+    .folio-drawer-header-with-search .folio-close {
+        width: 24px;
+        height: 36px;
+    }
+
+    .folio-drawer:has(.folio-drawer-header-with-search) .folio-drawer-body {
+        padding: 4px 8px 7px;
+    }
+
+    .folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-row {
+        min-height: 40px;
+        padding-block: 5px;
+    }
+
+    .folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-action {
+        width: 28px;
+        flex-basis: 28px;
+    }
+
+    .folio-drawer:has(.folio-drawer-header-with-search) .folio-chat-footer .folio-start-chat {
+        min-height: 34px;
+        padding-inline: 8px;
+    }
+}
+
+/* People management: host theme, independently scrollable, no hidden card DOM. */
+#character-folio-root .folio-mode-button {
+    display:flex;align-items:center;background:none;color:inherit;border:0;padding:3px 0;font:inherit;cursor:pointer;
+    text-underline-offset:4px;
+}
+#character-folio-root .folio-mode-button:hover,#character-folio-root .folio-mode-button:focus-visible{text-decoration:underline}
+
+.folio-people-overlay {
+    --folio-people-radius:11px;
+    --folio-people-line:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 18%,transparent);
+    --folio-people-fill:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 6%,transparent);
+    --folio-people-surface:var(--SmartThemeBlurTintColor,#242424);
+    position:fixed;inset:auto;top:var(--folio-vtop,0px);left:var(--folio-vleft,0px);
+    width:var(--folio-vwidth,100vw);height:var(--folio-vheight,100dvh);
+    max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;box-sizing:border-box;
+    display:none;align-items:center;justify-content:center;overflow:hidden;
+    padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    background:transparent;color:var(--SmartThemeBodyColor,#eee);font-family:inherit;overscroll-behavior:contain;
+}
+dialog.folio-people-overlay[open]{display:flex}
+dialog.folio-people-overlay::backdrop{background:rgba(0,0,0,.45)}
+.folio-people-overlay[data-corner-style="sharp"]{--folio-people-radius:3px}
+.folio-people-overlay *,.folio-people-overlay *::before,.folio-people-overlay *::after{box-sizing:border-box}
+.folio-people-panel{
+    width:min(600px,100%);max-height:min(100%,900px);display:flex;flex-direction:column;min-width:0;min-height:0;flex:0 1 auto;
+    border:1px solid var(--folio-people-line);border-radius:var(--folio-people-radius);
+    background:var(--folio-people-surface);background:rgb(from var(--folio-people-surface) r g b / 1);
+    box-shadow:0 10px 36px #0005;overflow:hidden;outline:none
+}
+.folio-people-header{display:flex;align-items:center;flex:0 0 auto;gap:10px;padding:13px 16px;border-bottom:1px solid var(--folio-people-line)}
+.folio-people-header h2{font-size:1.12em;line-height:1.4;margin:0;flex:1}
+.folio-people-body{padding:14px 16px;display:flex;flex:1 1 auto;flex-direction:column;gap:13px;overflow:auto;overscroll-behavior:contain;min-height:0}
+.folio-people-body>*{flex-shrink:0}
+.folio-people-position{display:flex;flex-direction:column;gap:6px;min-width:0}
+.folio-people-position-heading{display:flex;align-items:center;gap:7px;position:relative}
+.folio-people-position-heading>strong{font-size:.95em}
+.folio-people-position-explanation{grid-column:1/-1;min-width:0;padding:9px 11px;background:var(--folio-people-fill);border:1px solid var(--folio-people-line);border-radius:var(--folio-people-radius);font-size:.85em;line-height:1.55;overflow-wrap:anywhere}
+.folio-people-position-explanation[hidden]{display:none!important}
+.folio-people-position-explanation p{margin:0 0 6px}
+.folio-people-position-explanation p:last-child{margin:0}
+.folio-people-depth{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.folio-people-top{display:flex;align-items:flex-start;gap:14px;min-width:0}
+.folio-people-photo{flex:0 0 86px;display:flex;flex-direction:column;gap:5px}
+.folio-people-photo img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:var(--folio-people-radius);background:var(--folio-people-fill)}
+.folio-people-identity{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.folio-people-label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.91em}
+.folio-people-label>span{opacity:.85}
+.folio-people-button{font:inherit;color:inherit;min-height:28px;border:1px solid var(--folio-people-line,var(--SmartThemeBorderColor,#7775));background:var(--folio-people-fill,var(--SmartThemeBlurTintColor,#3335));border-radius:calc(var(--folio-people-radius,8px)*.65);cursor:pointer;padding:5px 9px;text-align:center;line-height:1.25;max-width:100%;white-space:normal}
+.folio-people-button:hover,.folio-people-button[aria-pressed="true"]{background:color-mix(in srgb,var(--SmartThemeBodyColor,#eee) 15%,transparent)}
+.folio-people-button:disabled{opacity:.5;cursor:wait}
+.folio-people-close{width:30px;height:30px;font-size:1.25em;padding:2px}
+.folio-people-photo .folio-people-button{font-size:.78em}
+.folio-people-panel input:not([type="checkbox"]):not([type="file"]),.folio-people-panel select,.folio-people-panel textarea{width:100%;min-width:0;color:inherit;font:inherit;border:1px solid var(--folio-people-line);border-radius:calc(var(--folio-people-radius)*.65);padding:7px 9px;background:var(--folio-people-fill)}
+.folio-people-panel input[type="file"][hidden],.folio-people-panel [hidden]{display:none!important}
+.folio-people-panel select option{background:var(--folio-people-surface);color:inherit}
+.folio-people-section{border:1px solid var(--folio-people-line,var(--SmartThemeBorderColor,#7775));border-radius:var(--folio-people-radius,8px);min-width:0}
+.folio-people-section>summary{cursor:pointer;padding:9px 11px;font-weight:600;font-size:.92em;line-height:1.4}
+.folio-people-section[open]>summary{border-bottom:1px solid var(--folio-people-line,var(--SmartThemeBorderColor,#7775))}
+.folio-people-section-body{display:flex;flex-direction:column;gap:9px;padding:10px;min-width:0}
+.folio-people-section-body .folio-people-section{margin:0}
+.folio-people-tags,.folio-people-connections{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.folio-people-tags select,.folio-people-connections select{width:auto;max-width:100%;flex:1 1 100px}
+.folio-people-view-toggle{display:flex;justify-content:flex-end;gap:3px;align-items:center}
+.folio-people-view-toggle .folio-people-button{min-width:65px}
+.folio-people-view-toggle .folio-people-button[aria-pressed="true"]{font-weight:700;border-color:var(--SmartThemeBodyColor,#ddd)}
+.folio-people-field{min-width:0;display:flex;flex-direction:column;gap:6px}
+.folio-people-field-bar{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.folio-people-field-bar>strong{flex:1 1 120px;font-size:.95em}
+.folio-people-field-bar button{font-size:.78em}
+.folio-people-panel textarea{line-height:1.6;resize:vertical;min-height:100px;white-space:pre-wrap;overflow-wrap:anywhere}
+.folio-people-field.is-expanded textarea{height:60dvh;min-height:220px}
+.folio-people-hint{font-size:.8em;opacity:.8}
+.folio-people-hint:empty{display:none}
+.folio-people-active{font-size:.8em;opacity:.8}
+.folio-people-status{flex:0 0 auto;padding:9px 16px;border-top:1px solid var(--folio-people-line);font-size:.84em;opacity:.9;min-height:34px}
+.folio-people-status.is-error{color:var(--SmartThemeQuoteColor,#e8ab7d);opacity:1}
+.folio-people-footer{display:flex;justify-content:flex-end;gap:6px}
+.folio-settings .folio-people-section{margin-top:8px}
+.folio-settings .folio-people-section-body{gap:8px}
+.folio-settings .folio-people-label select{width:100%}
+@media(max-width:608px){
+    .folio-people-overlay{padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+    .folio-people-panel{max-height:100%;width:100%}
+    .folio-people-header{padding:10px 12px}
+    .folio-people-body{padding:10px 12px;gap:10px}
+    .folio-people-photo{flex-basis:70px}
+    .folio-people-top{gap:10px}
+    .folio-people-button{min-height:34px}
+
+}
+
+
+/* People editor: a compact portrait card, flat sections, small contextual actions. */
+#character-folio-root .folio-mode-button {
+    border-radius:6px;padding:3px 5px;margin-inline-start:-5px;
+    transition:background-color .15s ease,color .15s ease;
+}
+#character-folio-root .folio-mode-button:hover,
+#character-folio-root .folio-mode-button:focus-visible{
+    text-decoration:none;background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 10%,transparent);
+}
+.folio-people-overlay{
+    --folio-people-radius:10px;
+    --folio-people-line:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 17%,transparent);
+    --folio-people-fill:color-mix(in srgb,var(--SmartThemeBodyColor,#ddd) 5%,transparent);
+    --folio-people-accent:var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#777));
+    padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+}
+.folio-people-panel{width:min(448px,100%);max-height:min(100%,840px);border-radius:var(--folio-people-radius);font-size:1em}
+.folio-people-header{padding:10px 14px;gap:8px}
+.folio-people-header h2{font-size:1.04em;font-weight:650}
+.folio-people-body{padding:13px 15px 16px;gap:15px}
+.folio-people-top{flex-direction:column;align-items:center;gap:9px;position:relative;padding:1px 0 5px}
+.folio-people-photo{flex:0 0 auto;width:112px;gap:0}
+.folio-people-photo img{width:112px;aspect-ratio:2/3;border-radius:calc(var(--folio-people-radius)*.85);box-shadow:0 2px 10px #0002}
+.folio-people-identity{width:100%;flex:0 1 auto;align-items:center;gap:6px}
+.folio-people-panel input.folio-people-name{
+    text-align:center;font-weight:650;font-size:1.12em;
+    width:min(100%,290px);padding:5px 9px;background:transparent;border-color:transparent;
+    border-radius:5px;box-shadow:none;line-height:1.3;
+}
+.folio-people-panel input.folio-people-name:hover,.folio-people-panel input.folio-people-name:focus{border-color:var(--folio-people-line);background:var(--folio-people-fill)}
+.folio-people-person-toolbar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:100%;position:relative;z-index:2}
+.folio-people-button{
+    padding:4px 8px;min-height:26px;font-size:.87em;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.35;
+    border-radius:calc(var(--folio-people-radius)*.55);
+    background:var(--folio-people-fill);border-color:var(--folio-people-line);
+    transition:background-color .12s ease,border-color .12s ease;
+}
+.folio-people-icon{
+    width:26px;height:26px;min-height:26px;flex:0 0 26px;padding:0;
+    border-color:transparent;background:transparent;font-size:.88em
+}
+.folio-people-icon:hover,.folio-people-icon:focus-visible{background:var(--folio-people-fill);border-color:var(--folio-people-line)}
+.folio-people-close{font-size:.95em}
+.folio-people-active{display:inline-flex;align-items:center;gap:5px;font-size:.83em;font-weight:550;color:var(--folio-people-accent)}
+.folio-people-secondary{min-height:27px;font-size:.84em;padding:4px 9px;white-space:nowrap}
+.folio-people-menu{position:relative;min-width:0;font-size:.85em}
+.folio-people-menu-toggle{display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 9px;min-height:27px;border:1px solid var(--folio-people-line);border-radius:calc(var(--folio-people-radius)*.55);background:var(--folio-people-fill);cursor:pointer;list-style:none;white-space:nowrap}
+.folio-people-menu-toggle::-webkit-details-marker{display:none}
+.folio-people-menu-toggle>i:last-child{font-size:.74em;opacity:.65}
+.folio-people-menu[open] .folio-people-menu-toggle,.folio-people-menu-toggle:hover{background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 12%,transparent)}
+.folio-people-menu-list{position:absolute;z-index:4;top:calc(100% + 5px);right:0;min-width:184px;width:max-content;max-width:min(260px,calc(100vw - 55px));padding:4px;border-radius:calc(var(--folio-people-radius)*.8);border:1px solid var(--folio-people-line);background:var(--folio-people-surface);background:rgb(from var(--folio-people-surface) r g b / 1);box-shadow:0 5px 18px #0003;display:grid;gap:2px}
+.folio-people-menu-item{justify-content:flex-start;width:100%;gap:9px;min-height:32px;padding:6px 9px;background:transparent;border:0;text-align:left;font-size:1em;border-radius:5px;white-space:normal}
+.folio-people-menu-item>i:first-child{width:16px;text-align:center;opacity:.82}
+.folio-people-menu-item>span{flex:1;text-align:start}
+.folio-people-menu-item>i:last-child:not(:first-child){font-size:.75em;opacity:.65}
+.folio-people-menu-item.is-danger{color:var(--SmartThemeErrorColor,#bf5151);border-top:1px solid var(--folio-people-line);border-radius:0 0 5px 5px}
+.folio-people-menu-item:disabled{cursor:not-allowed}
+.folio-people-menu:not([open])>.folio-people-menu-list{display:none}
+.folio-people-menu:only-child .folio-people-menu-list{right:auto;left:50%;transform:translateX(-50%)}
+.folio-people-field{gap:6px}
+.folio-people-field-bar{flex-wrap:nowrap;gap:3px;min-height:28px}
+.folio-people-field-bar>strong{font-size:.94em;flex:1 1 auto;min-width:0}
+.folio-people-field-bar .folio-people-icon{font-size:.86em}
+.folio-people-field-bar .folio-people-mode-button{flex:0 0 auto;font-size:.82em;min-height:24px;padding:3px 7px;background:var(--folio-people-fill);border:1px solid var(--folio-people-line)}
+.folio-people-mode-button>i{font-size:.95em}
+.folio-people-field textarea{
+    background:color-mix(in srgb,var(--folio-people-surface) 96%,var(--SmartThemeBodyColor,#aaa) 4%);
+    border-radius:calc(var(--folio-people-radius)*.65);padding:10px 11px;line-height:1.62;min-height:88px;font-size:.91em;
+}
+.folio-people-inline-section,.folio-people-position{
+    display:flex;flex-direction:column;gap:8px;
+    border:0;border-top:1px solid var(--folio-people-line);padding-top:11px;
+}
+.folio-people-section-heading,.folio-people-position-heading{display:flex;align-items:center;gap:7px;min-height:22px;font-size:.92em}
+.folio-people-section-heading>i{font-size:.9em;opacity:.68}
+.folio-people-position-heading>strong{font-size:1em}
+.folio-people-inline-body{min-width:0}
+.folio-people-tags{gap:5px}
+.folio-people-tags .folio-people-chip{font-size:.82em;border-radius:5px;padding:3px 7px;min-height:24px;background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 8%,transparent)}
+.folio-people-tags select{min-height:27px;font-size:.84em;padding:4px 7px}
+.folio-people-position>select{font-size:.9em;padding:6px 8px;min-height:30px}
+.folio-people-connection-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.folio-people-connection-actions>.folio-people-secondary{flex:0 1 auto;min-height:28px}
+.folio-people-connection-actions>[aria-pressed="true"]{background:color-mix(in srgb,var(--folio-people-accent) 15%,transparent);border-color:color-mix(in srgb,var(--folio-people-accent) 45%,transparent);font-weight:600}
+.folio-people-connected-preview{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:18px}
+.folio-people-linked-chip{display:inline-flex;align-items:center;gap:5px;font-size:.82em;padding:3px 7px 3px 3px;border-radius:6px;background:var(--folio-people-fill)}
+.folio-people-linked-chip img{width:24px;height:28px;object-fit:cover;border-radius:4px}
+.folio-people-greeting-line{display:flex;justify-content:flex-end;margin-top:-5px}
+.folio-people-bottom{display:flex;align-items:center;gap:8px;border-top:1px solid var(--folio-people-line);padding:7px 12px;flex:0 0 auto}
+.folio-people-bottom .folio-people-status{flex:1 1 auto;min-height:0;padding:0;border:0;font-size:.81em}
+.folio-people-bottom .folio-people-button{flex:0 0 auto}
+.folio-people-sub-overlay::backdrop{background:rgba(0,0,0,.32)}
+.folio-people-sub-panel{width:min(414px,100%)}
+.folio-people-sub-panel.is-wide{width:min(680px,100%);height:min(100%,850px)}
+.folio-people-sub-panel.is-wide .folio-people-body{display:flex}
+.folio-people-sub-panel.is-wide .folio-people-field{flex:1 1 auto;min-height:0}
+.folio-people-sub-panel.is-wide .folio-people-field textarea{flex:1 1 auto;min-height:100px;height:auto;resize:none}
+.folio-people-export-options{display:flex;gap:9px}
+.folio-people-export-options>*{flex:1}
+@media(max-width:608px){
+    .folio-people-overlay{padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+    .folio-people-panel{width:min(448px,100%);max-height:100%}
+    .folio-people-header{padding:9px 12px}
+    .folio-people-body{padding:12px 13px 14px;gap:13px}
+    .folio-people-photo{width:104px}
+    .folio-people-photo img{width:104px}
+    .folio-people-button{min-height:28px}
+    .folio-people-icon{width:28px;height:28px;min-height:28px;flex-basis:28px}
+    .folio-people-menu-item{min-height:34px}
+    .folio-people-sub-panel{width:min(414px,100%)}
+    .folio-people-sub-panel.is-wide{width:100%;height:100%}
+}
+
+.folio-people-menu-list{max-height:min(360px,45dvh);overflow-y:auto;overscroll-behavior:contain}
+
+/* Folio people: full portrait, compact identity and menu, readable type. */
+#character-folio-root .folio-mode-button{
+    background:transparent!important;text-decoration:none!important;
+    transition:transform .15s ease;transform-origin:center;
+}
+#character-folio-root .folio-mode-button:hover,
+#character-folio-root .folio-mode-button:focus-visible{
+    background:transparent!important;text-decoration:none!important;transform:scale(1.07);
+}
+/* Main management dialogs keep a bounded height; content scrolls inside. */
+dialog.folio-people-management>.folio-people-panel{
+    height:min(720px,84dvh);max-height:100%;
+}
+dialog.folio-people-management .folio-people-photo{
+    width:min(92%,370px);flex:0 0 auto;max-width:100%;
+}
+dialog.folio-people-management .folio-people-photo img{
+    width:100%;height:auto;aspect-ratio:2/3;object-fit:cover;
+    display:block;border-radius:var(--folio-people-radius);box-shadow:0 3px 14px #0002;
+}
+.folio-people-top{gap:7px;padding-bottom:1px}
+.folio-people-identity{gap:4px}
+.folio-people-name-display{
+    background:transparent!important;border:0!important;box-shadow:none!important;
+    width:auto;max-width:100%;min-height:0;padding:2px 6px;font-size:1.13em;
+    font-weight:650;line-height:1.35;overflow-wrap:anywhere;
+}
+.folio-people-name-display:hover{opacity:.8}
+.folio-people-name-editor{display:flex;align-items:center;justify-content:center;gap:3px;max-width:100%}
+.folio-people-panel .folio-people-name-editor input.folio-people-name{
+    width:auto!important;max-width:calc(100% - 28px);min-width:6ch;
+    field-sizing:content;padding:3px 8px;font-size:1em;font-weight:600;
+}
+.folio-people-person-toolbar{gap:4px}
+.folio-people-menu{font-size:.94em}
+.folio-people-menu-toggle{min-height:24px;padding:3px 7px;gap:5px;line-height:1.2}
+.folio-people-menu-list{width:max-content;min-width:158px;max-width:min(215px,calc(100vw - 54px));gap:1px;padding:3px}
+.folio-people-menu-item{min-height:26px;padding:4px 7px;gap:7px;line-height:1.25;font-size:.96em}
+.folio-people-menu-item>i:first-child{width:15px}
+.folio-people-header h2{font-size:1em}
+.folio-people-field-bar>strong,.folio-people-section-heading,.folio-people-position-heading{font-size:1em}
+.folio-people-overlay .folio-people-panel textarea{font-size:1em;line-height:1.55}
+.folio-people-overlay .folio-people-panel select{font-size:.96em}
+.folio-people-secondary,.folio-people-field-bar .folio-people-mode-button{font-size:.92em}
+.folio-people-linked-chip,.folio-people-tags .folio-people-chip{font-size:.91em}
+.folio-people-hint,.folio-people-bottom .folio-people-status{font-size:.88em}
+.folio-people-link-section{display:flex;flex-direction:column;gap:9px;min-width:0}
+.folio-people-link-section+.folio-people-link-section{border-top:1px solid var(--folio-people-line);padding-top:12px}
+.folio-people-link-rows{display:flex;flex-direction:column;gap:4px}
+.folio-people-link-row{display:flex;align-items:center;gap:8px;padding:5px 7px;border:1px solid var(--folio-people-line);border-radius:6px;background:var(--folio-people-fill);min-width:0}
+.folio-people-link-row img{width:30px;height:40px;object-fit:cover;border-radius:4px;flex:0 0 auto}
+.folio-people-link-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.95em}
+.folio-people-link-picker{display:flex;gap:5px;align-items:center;min-width:0}
+.folio-people-link-picker select{flex:1;min-width:0}
+.folio-people-link-picker button{flex:0 0 auto}
+.folio-people-settings-help{font-size:.9em;line-height:1.5;margin:0;opacity:.85;overflow-wrap:anywhere}
+.folio-people-prompt-input{width:100%;resize:vertical;min-height:70px;font:inherit;line-height:1.4}
+@media(max-width:608px){
+    .folio-people-menu-item{min-height:27px}
+    .folio-people-menu-toggle{min-height:25px}
+    .folio-people-body{gap:12px}
+}
+/* Compact common settings, using the same two-column controls as PC/mobile. */
+.folio-settings .folio-people-translation-settings{
+    margin:0;padding:0;border:0;border-radius:0;background:transparent;
+    border-top:1px solid color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 9%,transparent);
+}
+.folio-settings .folio-people-translation-settings>summary{
+    list-style:none;user-select:none;border:0;
+}
+.folio-settings .folio-people-translation-settings>summary:hover{
+    color:var(--SmartThemeQuoteColor,currentColor);
+}
+.folio-settings .folio-people-translation-settings>summary::-webkit-details-marker{display:none}
+.folio-settings .folio-people-translation-settings>summary::marker{content:''}
+.folio-settings .folio-people-translation-settings[open]>summary>.folio-settings-chevron{transform:rotate(45deg)}
+.folio-settings .folio-people-translation-settings>.folio-people-section-body{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:9px 10px;
+    margin:0 0 5px;border-radius:6px;
+    background:color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 4%,transparent);
+}
+.folio-settings .folio-people-translation-settings:not([open])>.folio-people-section-body{display:none}
+.folio-settings .folio-people-translation-settings .folio-column-options{gap:7px}
+.folio-settings .folio-people-translation-settings .folio-column-option{font-size:.9em;gap:3px}
+.folio-settings .folio-people-translation-settings :is(input:not([type="checkbox"]),select,textarea){
+    box-sizing:border-box;font:inherit;line-height:1.35;min-width:0;max-width:100%;width:100%;margin:0;
+}
+.folio-settings .folio-people-translation-settings :is(select,input[type="number"]){min-height:26px;padding:3px 6px}
+.folio-settings .folio-people-translation-settings [hidden]{display:none!important}
+.folio-settings .folio-people-provider-row.is-single{grid-template-columns:minmax(0,1fr)}
+.folio-people-auto-settings{display:flex;flex-direction:column;gap:5px}
+.folio-settings .folio-people-setting-check{
+    display:flex;align-items:flex-start;gap:6px;margin:0;padding:0;min-width:0;font-size:.9em;line-height:1.4;
+}
+.folio-settings .folio-people-setting-check>input{flex:0 0 auto;margin:2px 0 0}
+.folio-people-setting-heading{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:.9em;line-height:1.35;min-width:0}
+.folio-people-setting-heading>strong{font-weight:600;min-width:0}
+.folio-people-setting-help{display:inline-block;min-width:0;line-height:1.3;font-size:inherit}
+.folio-people-setting-help>summary{
+    display:inline-flex;align-items:center;justify-content:center;list-style:none;cursor:pointer;
+    padding:2px 4px;border-radius:4px;opacity:.7;font-size:.9em;min-height:20px;
+}
+.folio-people-setting-help>summary::-webkit-details-marker{display:none}
+.folio-people-setting-help>summary:hover,.folio-people-setting-help[open]>summary{opacity:1}
+.folio-people-setting-help:not([open])>.folio-people-setting-help-body{display:none}
+.folio-people-setting-help[open]{flex:1 1 100%;order:5}
+.folio-people-setting-help-body{
+    margin-top:3px;padding:7px 9px;border-radius:5px;
+    border:1px solid var(--SmartThemeBorderColor,var(--folio-people-line,#7774));
+    background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 5%,transparent);
+    line-height:1.5;font-size:.95em;font-weight:400;overflow-wrap:anywhere;
+}
+.folio-people-setting-help-body p{margin:0 0 6px}
+.folio-people-setting-help-body p:last-child{margin:0}
+.folio-people-prompt-setting{display:grid;gap:4px;min-width:0}
+.folio-people-prompt-setting .folio-people-setting-heading>.folio-people-icon{
+    margin-inline-start:auto;min-width:23px;width:23px;height:23px;min-height:23px;flex-basis:23px;
+}
+.folio-settings .folio-people-prompt-input{min-height:70px;padding:6px 7px;font-size:.9em!important}
+.folio-settings .folio-people-token-setting{grid-template-columns:minmax(0,1fr) minmax(65px,100px);align-items:center}
+.folio-settings .folio-people-translation-settings .folio-people-section-body>.folio-people-auto-settings{padding-bottom:6px;border-bottom:1px solid var(--SmartThemeBorderColor,#7773)}
+
+/* Shared bulk translation picker: compact, scrollable, theme-native. */
+.folio-people-bulk-settings{display:grid;gap:6px;min-width:0}
+.folio-people-bulk-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr));gap:6px;min-width:0}
+/* Layout only: keep the native menu_button's theme-owned appearance. */
+.folio-people-bulk-buttons>.menu_button,
+.folio-people-bulk-actions>.menu_button,
+.folio-people-bulk-tools>.menu_button{
+    display:inline-flex;flex-direction:row;align-items:center;justify-content:center;
+    gap:5px;min-width:0;max-width:100%;margin:0;white-space:normal;
+}
+.folio-people-bulk-buttons>.menu_button,.folio-people-bulk-actions>.menu_button{width:100%}
+.folio-people-bulk-tools>.menu_button{width:max-content;flex:0 1 auto}
+:is(.folio-people-bulk-buttons,.folio-people-bulk-actions)>.menu_button>i{flex:0 0 auto;align-self:center}
+:is(.folio-people-bulk-buttons,.folio-people-bulk-actions)>.menu_button>span{min-width:0;overflow-wrap:normal;word-break:keep-all}
+.folio-people-bulk-status{font-size:.88em;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+.folio-people-bulk-body{gap:8px}
+.folio-people-bulk-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.folio-people-bulk-count{overflow-wrap:anywhere;text-align:end}
+.folio-people-bulk-list{max-height:min(30dvh,204px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--folio-people-line);border-radius:6px;padding:4px 7px}
+.folio-people-bulk-option{display:flex;align-items:center;gap:8px;min-height:28px;width:100%;margin:0;cursor:pointer}
+.folio-people-bulk-option>input{flex:0 0 auto;margin:0}
+.folio-people-bulk-option>span{min-width:0;overflow-wrap:anywhere;text-align:start}
+.folio-people-bulk-actions{display:grid;grid-template-columns:1fr;gap:6px}
+.folio-people-bulk-body>input{min-width:0;width:100%}
+
+/* Portrait stays centered, but the name and menu read as a left-aligned card header. */
+.folio-people-identity{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;text-align:left;
+}
+.folio-people-identity>.folio-people-name-display{
+    grid-column:1;grid-row:1;justify-content:flex-start;justify-self:stretch;
+    text-align:left;padding:2px 0;min-width:0;font-size:1.13em;
+}
+.folio-people-name-display:hover{opacity:.82}
+.folio-people-name-editor{grid-column:1;grid-row:1;justify-content:flex-start;min-width:0}
+.folio-people-panel .folio-people-name-editor input.folio-people-name{text-align:left;max-width:calc(100% - 28px);min-width:0}
+.folio-people-identity>.folio-people-person-toolbar{grid-column:2;grid-row:1;justify-content:flex-end;width:auto;min-width:0}
+.folio-people-identity>.folio-people-active-label{grid-column:1;grid-row:2;justify-self:start}
+.folio-people-person-toolbar .folio-people-menu:only-child .folio-people-menu-list{right:0;left:auto;transform:none}
+.folio-people-top{gap:10px}
+.folio-people-tag-chips{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0}
+.folio-people-tag-chip{
+    display:inline-flex;align-items:center;gap:4px;min-height:25px;
+    font-size:.92em;padding:2px 4px 2px 8px;background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 8%,transparent);
+    border:1px solid var(--folio-people-line);border-radius:6px;max-width:100%;overflow-wrap:anywhere
+}
+.folio-people-tag-chip>.folio-people-icon{width:19px;height:19px;min-height:19px;flex:0 0 19px;font-size:.8em}
+.folio-people-tag-picker{display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 145px}
+.folio-people-tag-picker>input{flex:1;min-width:0}
+.folio-people-tag-picker>.folio-people-icon{border:1px solid var(--folio-people-line);background:var(--folio-people-fill)}
+.folio-people-inline-section>.folio-people-section-heading{flex-wrap:wrap}
+.folio-people-connection-section{gap:9px}
+.folio-people-connection-actions{display:grid;grid-template-columns:1fr 1.2fr;gap:6px}
+.folio-people-connection-actions>.folio-people-secondary{
+    min-width:0;min-height:33px;padding:6px 8px;gap:6px;border-radius:7px;white-space:normal;
+    justify-content:flex-start;background:var(--folio-people-fill)
+}
+.folio-people-connection-actions>.folio-people-default-toggle[aria-pressed="true"]{
+    background:color-mix(in srgb,var(--folio-people-accent) 13%,transparent);
+    color:var(--folio-people-accent);border-color:color-mix(in srgb,var(--folio-people-accent) 35%,transparent)
+}
+.folio-people-link-count{
+    margin-inline-start:auto;font-size:.86em;line-height:1;
+    padding:3px 5px;border-radius:5px;background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 10%,transparent)
+}
+.folio-people-link-open>i:last-child{font-size:.73em;opacity:.65}
+.folio-people-connected-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.folio-people-connected-preview[hidden]{display:none!important}
+.folio-people-linked-chip{
+    display:flex;align-items:center;gap:7px;padding:5px 7px 5px 5px;min-width:0;
+    color:inherit;border:1px solid var(--folio-people-line);text-align:left;cursor:pointer;font:inherit;font-size:.9em;
+    background:var(--folio-people-fill);border-radius:7px
+}
+.folio-people-linked-chip:hover{background:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 10%,transparent)}
+.folio-people-linked-chip img{width:32px;height:40px;flex:0 0 auto;border-radius:4px}
+.folio-people-linked-chip span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.folio-people-multi-connection{display:flex;align-items:flex-start;gap:6px;font-size:.9em;margin:0}
+.folio-people-multi-connection input{flex:0 0 auto;margin-top:2px}
+@media(max-width:360px){
+    .folio-people-connection-actions>.folio-people-secondary{padding-inline:5px;gap:4px;font-size:.87em}
+    .folio-people-connected-preview{grid-template-columns:minmax(0,1fr)}
+}
+
+#character-folio-root .folio-mode-button{
+    width:28px;height:28px;padding:3px 5px;margin-inline-start:-2px;
+    justify-content:center;font-size:20px;line-height:1;
+}
+#character-folio-root .folio-mode-button>i{pointer-events:none}
+@media(max-width:608px){
+    #character-folio-root .folio-mode-button{width:26px;height:26px;font-size:18px}
+}
+
+/* Keep controls aligned even when localized labels wrap. */
+.folio-settings .folio-people-language-row,
+.folio-settings .folio-people-provider-row{align-items:end}
+.folio-settings .folio-people-language-row>.folio-column-option,
+.folio-settings .folio-people-provider-row>.folio-column-option{align-self:end}
+
+/* Shared editor typography and lightweight section actions. */
+.folio-people-menu-toggle{
+    width:28px;height:28px;min-height:28px;padding:0;
+    background:transparent;border-color:transparent;font-size:1.1em;
+}
+.folio-people-menu-toggle>i:last-child{font-size:1em;opacity:.85}
+.folio-people-menu-toggle:hover,.folio-people-menu[open] .folio-people-menu-toggle{
+    background:var(--folio-people-fill);border-color:var(--folio-people-line)
+}
+.folio-people-body{gap:13px}
+.folio-people-inline-section,.folio-people-position{padding-top:9px;gap:6px}
+.folio-people-section-heading,.folio-people-position-heading,.folio-people-field-bar{
+    min-height:25px;gap:5px;align-items:center;font-size:1em
+}
+.folio-people-field-title{display:flex;align-items:center;gap:7px;min-width:0;font-size:1em}
+.folio-people-field-title>i,.folio-people-position-heading>i:first-child{
+    font-size:.9em;opacity:.68;flex:0 0 auto
+}
+.folio-people-field-title>span{min-width:0;overflow-wrap:anywhere}
+.folio-people-field-bar .folio-people-mode-button{border:0;background:transparent;padding:3px 6px}
+.folio-people-field-bar .folio-people-mode-button:hover{background:var(--folio-people-fill)}
+.folio-people-panel .folio-people-field textarea{
+    border-color:color-mix(in srgb,var(--SmartThemeBodyColor,#777) 17%,transparent);
+    border-radius:8px;box-shadow:none;line-height:1.58;
+    background:color-mix(in srgb,var(--folio-people-surface) 94%,var(--SmartThemeBodyColor,#777) 6%);
+}
+.folio-people-tag-section{gap:4px}
+.folio-people-tag-toggle{margin-inline-start:auto}
+.folio-people-tag-section .folio-people-inline-body{min-height:0}
+.folio-people-tag-chips{gap:4px;flex:1 1 auto}
+.folio-people-tag-chip{border:0;border-radius:5px;min-height:24px;padding:2px 4px 2px 7px}
+.folio-people-tag-picker{flex:1 1 100%}
+.folio-people-tag-picker>input,.folio-people-tags>select{min-height:28px;padding:4px 7px}
+.folio-people-tag-empty{font-size:.87em;min-height:23px;border:0;background:transparent;padding:2px 0;opacity:.68}
+.folio-people-tag-empty:hover{opacity:1;background:transparent}
+.folio-people-position{
+    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px
+}
+.folio-people-position-heading{display:flex;flex-wrap:nowrap;min-width:0}
+.folio-people-position-heading>strong{white-space:nowrap}
+.folio-people-position-heading>.folio-people-position-info{flex:0 0 auto}
+.folio-people-position>select{min-height:28px;font-size:.94em;padding:4px 6px}
+.folio-people-position>.folio-people-depth{grid-column:1/-1}
+.folio-people-connection-section>.folio-people-section-heading{display:flex;flex-wrap:wrap;gap:6px}
+.folio-people-connection-actions{display:flex;align-items:center;gap:4px;margin-inline-start:auto;min-width:0}
+.folio-people-connection-actions>.folio-people-link-open{
+    min-height:26px;min-width:0;padding:3px 5px;gap:5px;
+    background:transparent;border-color:transparent;font-size:.88em
+}
+.folio-people-connection-actions>.folio-people-link-open:hover{background:var(--folio-people-fill)}
+.folio-people-link-count{margin:0;background:var(--folio-people-fill);padding:3px 5px}
+.folio-people-default-toggle[aria-pressed="true"]{color:var(--folio-people-accent);background:var(--folio-people-fill);border-color:var(--folio-people-line)}
+.folio-people-connected-preview{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(83px,1fr));align-items:start;gap:8px 6px;
+    padding-top:2px
+}
+.folio-people-linked-chip{
+    display:flex;flex-direction:column;align-items:center;justify-content:start;gap:4px;
+    padding:4px 2px;border:0;background:transparent;border-radius:6px;font-size:.85em;min-width:0
+}
+.folio-people-linked-chip img{width:46px;height:58px;border-radius:6px}
+.folio-people-linked-chip span{display:block;max-width:100%;text-align:center}
+@media(max-width:360px){
+    .folio-people-position{grid-template-columns:auto minmax(0,1fr)}
+    .folio-people-connected-preview{grid-template-columns:repeat(auto-fill,minmax(74px,1fr))}
+    .folio-people-connection-actions>.folio-people-link-open{font-size:.84em}
+}
+
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-common-translation-row > .folio-settings-chevron{
+    margin-inline-start:auto;margin-inline-end:4px;
+}
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-enabled-setting > input[type="checkbox"]{
+    margin-inline-end:1px;
+}
+
+/* The native disclosure owns the full row. Expanding it leaves the
+   cleanup button and its info icon at their original coordinates. */
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-settings-actions{
+    display:grid;grid-template-columns:minmax(0,1fr);
+    align-items:start;padding:5px 2px 4px;
+}
+.folio-settings .folio-settings-actions>.folio-data-cleanup-button{
+    float:none;grid-area:1/1;justify-self:end;align-self:start;
+    max-width:calc(100% - 25px);min-height:28px;
+    width:max-content;padding:4px 8px;margin:0 25px 0 0;gap:5px;box-sizing:border-box;
+    border:1px solid var(--SmartThemeBorderColor,#7774);
+    background:color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 5%,transparent);
+    font-size:.9em;line-height:1.35;white-space:normal;z-index:1;
+}
+.folio-settings .folio-data-cleanup-button>i{width:auto;flex:0 0 auto}
+.folio-settings .folio-settings-actions>.folio-cleanup-help{
+    grid-area:1/1;display:block;min-width:0;width:100%;
+}
+.folio-settings .folio-cleanup-help>summary{
+    display:flex;margin-inline-start:auto;width:20px;height:28px;font-size:.82em;line-height:1;
+}
+.folio-settings .folio-cleanup-help>.folio-cleanup-help-text{
+    margin:5px 0 0;clear:none;box-sizing:border-box;
+}
+/* A separate in-flow help body avoids wrapping or moving header controls. */
+.folio-settings .folio-people-setting-title-group{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0
+}
+.folio-settings .folio-people-setting-heading{
+    display:flex;align-items:center;flex-wrap:nowrap;gap:5px;min-width:0
+}
+.folio-settings .folio-people-setting-heading>strong{
+    flex:0 1 auto;min-width:0;overflow-wrap:anywhere
+}
+.folio-settings .folio-people-setting-heading>.folio-people-setting-info{
+    display:inline-flex;align-items:center;justify-content:center;
+    flex:0 0 20px;width:20px;height:22px;min-height:22px;
+    padding:0;border:0;background:transparent;box-shadow:none;color:inherit;
+    font-size:.82em;line-height:1;opacity:.7
+}
+.folio-settings .folio-people-setting-info:hover,
+.folio-settings .folio-people-setting-info[aria-expanded="true"]{opacity:1}
+.folio-settings .folio-people-setting-title-group>.folio-people-setting-help-body{
+    margin:0;min-width:0;max-width:100%;box-sizing:border-box
+}
+.folio-settings .folio-people-setting-title-group>.folio-people-setting-help-body[hidden]{display:none!important}
+.folio-settings .folio-people-prompt-setting .folio-people-setting-heading>.folio-people-icon{
+    flex:0 0 24px;margin-inline-start:auto
+}
+.folio-settings .folio-people-prompt-input{font-size:.92em!important;line-height:1.5;min-height:70px}
+/* MovingUI adds a transparent 20px top border to every scrollbar thumb.
+   Undo only that inset for Folio textareas; retain the theme's other styles. */
+body.movingUI .folio-settings textarea::-webkit-scrollbar-thumb:vertical,
+body.movingUI .folio-people-overlay textarea::-webkit-scrollbar-thumb:vertical{
+    border-top-width:2px;
+}
+
+/* Multi Avatar uses the same native modal and theme, without a second image store. */
+.folio-people-identity>.folio-people-person-toolbar{flex-wrap:nowrap}
+.folio-people-person-toolbar>.folio-avatar-open{
+    display:inline-flex;align-items:center;gap:5px;padding:3px 5px;
+    min-height:27px;background:transparent;border-color:transparent;
+    white-space:nowrap;font-size:.86em
+}
+.folio-people-person-toolbar>.folio-avatar-open:hover{background:var(--folio-people-fill)}
+.folio-avatar-count:not(:empty){
+    background:var(--folio-people-fill);border-radius:5px;padding:2px 5px;
+    font-size:.87em;line-height:1.1
+}
+.folio-avatar-count:empty{display:none}
+.folio-avatar-library-heading{
+    display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0
+}
+.folio-avatar-library-heading>strong{font-size:1em}
+.folio-avatar-library-heading>.folio-avatar-add{margin-inline-start:auto}
+.folio-avatar-grid{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 7px
+}
+.folio-avatar-tile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.folio-avatar-select.folio-people-button{
+    position:relative;display:block;width:100%;min-width:0;aspect-ratio:2/3;
+    border:2px solid transparent;border-radius:8px;padding:0;
+    overflow:hidden;background:var(--folio-people-fill);box-shadow:none;
+}
+.folio-avatar-select>img{
+    width:100%;height:100%;display:block;object-fit:cover;border-radius:5px
+}
+.folio-avatar-select>img[hidden],.folio-avatar-missing[hidden]{display:none!important}
+.folio-avatar-tile.is-selected .folio-avatar-select{
+    border-color:var(--folio-people-accent);box-shadow:0 0 0 1px var(--folio-people-accent)
+}
+.folio-avatar-select:hover{border-color:var(--folio-people-line)}
+.folio-avatar-star{
+    position:absolute;inset-block-start:5px;inset-inline-end:5px;
+    display:flex;align-items:center;justify-content:center;width:22px;height:22px;
+    border-radius:50%;background:var(--folio-people-surface);color:var(--SmartThemeBodyColor,currentColor);
+    opacity:0;font-size:.8em
+}
+.folio-avatar-select:hover .folio-avatar-star,.folio-avatar-select:focus-visible .folio-avatar-star{opacity:.85}
+.folio-avatar-tile.is-selected .folio-avatar-star{opacity:1;color:var(--folio-people-accent)}
+.folio-avatar-tile-foot{display:flex;align-items:center;gap:3px;min-width:0;min-height:23px}
+.folio-avatar-tile-foot>span{font-size:.87em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folio-avatar-delete{flex:0 0 24px;width:24px;min-height:24px;height:24px;padding:0}
+.folio-avatar-missing{
+    display:flex;position:absolute;inset:0;align-items:center;justify-content:center;
+    padding:7px;white-space:normal;overflow-wrap:anywhere;text-align:center;font-size:.83em
+}
+.folio-avatar-random-row{
+    display:flex;align-items:center;flex-wrap:wrap;gap:5px;
+    border-top:1px solid var(--folio-people-line);padding-top:10px
+}
+.folio-avatar-random-row>.checkbox_label{
+    display:inline-flex;align-items:center;gap:6px;margin:0;font-size:.96em;line-height:1.35
+}
+@media(max-width:360px){
+    .folio-people-person-toolbar>.folio-avatar-open{gap:3px;padding-inline:3px;font-size:.83em}
+    .folio-avatar-grid{gap:7px 5px}
+    .folio-avatar-tile-foot>span{font-size:.8em}
+}
+
+/* A close control should use the full theme foreground, including in the search header. */
+.folio-drawer-header-with-search .folio-close,
+.folio-close {
+    color: var(--SmartThemeBodyColor, inherit) !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+}
+.folio-close > i { color: inherit !important; }
+
+/* Native-token summary for character and persona management. */
+.folio-people-token-summary{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0;font-size:.8em;color:var(--SmartThemeBodyColor,inherit);font-variant-numeric:tabular-nums}
+.folio-people-token-item{display:inline-flex;align-items:baseline;gap:5px;min-width:0}
+.folio-people-token-item>span{opacity:.75;overflow-wrap:anywhere}
+.folio-people-token-item>strong{font-weight:600;white-space:nowrap}
+.folio-people-field-title>.folio-people-field-tokens{flex:0 0 auto;font-size:.78em;font-weight:400;opacity:.66;font-variant-numeric:tabular-nums;white-space:nowrap}
+.folio-people-field-tokens:empty{display:none}
+@media(max-width:420px){.folio-people-field-title>.folio-people-field-tokens{font-size:.76em}}
+
+/* Hide only the native panel that Folio has successfully replaced. */
+#chat > .welcomePanel.folio-welcome-replaced { display: none !important; }
+.folio-settings .folio-enabled-row {
+    display: grid;
+    grid-template-columns: 16px max-content 20px minmax(0, 1fr) max-content;
+    column-gap: 5px;
+    min-width: 0;
+    padding-inline: 2px;
+    align-items: start;
+}
+.folio-settings [aria-labelledby="folio-settings-common-title"] .folio-enabled-row > .folio-enabled-setting {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-area: 1 / 1 / 2 / -1;
+    column-gap: 5px;
+    padding: 0;
+    align-items: center;
+}
+.folio-settings .folio-enabled-setting > i { grid-column: 1; }
+.folio-settings .folio-enabled-setting > .folio-setting-label {
+    grid-column: 2;
+    white-space: nowrap;
+    overflow-wrap: normal;
+}
+.folio-settings .folio-enabled-setting > input[type="checkbox"] {
+    grid-column: 5;
+    justify-self: end;
+}
+.folio-settings .folio-enabled-row > .folio-enabled-help {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-area: 1 / 1 / 2 / -1;
+    column-gap: 5px;
+    pointer-events: none;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.folio-settings .folio-enabled-help > summary {
+    grid-area: 1 / 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 34px;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    list-style: none;
+    cursor: pointer;
+    opacity: .65;
+    font-size: .82em;
+    pointer-events: auto;
+}
+.folio-settings .folio-enabled-help::details-content {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+}
+.folio-settings .folio-enabled-help > .folio-enabled-help-text {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+}
+.folio-settings .folio-enabled-help > summary::-webkit-details-marker { display: none; }
+.folio-settings .folio-enabled-help > summary::marker { content: ''; }
+.folio-settings .folio-enabled-help > summary:hover, .folio-settings .folio-enabled-help[open] > summary { opacity: 1; }
+.folio-settings .folio-enabled-help > summary:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor,currentColor); outline-offset: -2px; }
+.folio-settings .folio-enabled-help:not([open]) > .folio-enabled-help-text { display: none; }
+.folio-settings .folio-enabled-help-text { margin: 0 0 5px; padding: 7px 9px; border-radius: 5px; background: color-mix(in srgb,var(--SmartThemeBodyColor,currentColor) 4%,transparent); font-size: .9em; line-height: 1.5; opacity: .85; overflow-wrap: anywhere; pointer-events: auto; }
+
+/* Bounded people subdialogs; their headers and save status stay visible. */
+.folio-people-sub-panel.is-advanced,
+.folio-people-sub-panel.is-lore{max-height:min(720px,84dvh,100%)}
+.folio-people-sub-panel.is-advanced .folio-people-body{gap:10px}
+.folio-people-sub-panel.is-advanced .folio-people-field:not(.is-expanded) textarea{min-height:76px}
+.folio-people-lore-open{width:100%;justify-content:flex-start;min-width:0;min-height:34px}
+.folio-people-lore-open>span:first-of-type{flex:1;text-align:start;white-space:normal}
+.folio-people-lore-count,.folio-people-lore-total{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.8}
+.is-lore .folio-people-section-heading>strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.folio-people-lore-row>.folio-people-link-name{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.folio-people-lore-list{display:flex;flex-direction:column;gap:4px;max-height:min(190px,27dvh);min-height:0;overflow:auto;overscroll-behavior:contain}
+.folio-people-lore-picker{display:flex;flex-direction:column;gap:6px;min-width:0}
+.folio-people-lore-picker>.text_pole{width:100%;min-width:0}
+.folio-people-lore-choice,.folio-people-lore-option{display:flex;align-items:center;gap:8px;text-align:start;justify-content:flex-start;min-height:34px;padding:5px 8px;border-radius:6px;background:var(--folio-people-fill);min-width:0;white-space:normal;overflow-wrap:anywhere}
+.folio-people-lore-choice>input{flex:none}
+.folio-people-lore-choice>span{min-width:0;overflow-wrap:anywhere}
+.folio-people-lore-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--folio-people-line);padding:8px 14px;flex:none;font-size:.88em}
+.folio-people-lore-footer>.folio-people-status{border:0;padding:0;min-height:0;overflow-wrap:anywhere;font-size:inherit}
+
+/* Main/persona selection is a single field. The searchable menu floats above
+   the existing modal rather than reflowing its content. */
+.folio-people-lore-main-row{padding:0 7px 0 0;gap:4px}
+.folio-people-lore-select.folio-people-button{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0;width:100%;min-height:34px;border:0;background:transparent;box-shadow:none;text-align:start;padding:6px 7px;border-radius:5px}
+.folio-people-lore-select>span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.folio-people-lore-select>i{flex:none;opacity:.7;font-size:.85em}
+.folio-people-lore-select[aria-expanded="true"]>i{transform:rotate(180deg)}
+.folio-people-lore-dropdown.folio-people-panel{position:absolute;z-index:2;gap:5px;padding:6px;width:auto;max-height:260px;min-height:0;box-shadow:0 5px 16px #0004}
+.folio-people-lore-dropdown .folio-people-lore-picker{flex:1;min-height:0}
+.folio-people-lore-dropdown .folio-people-lore-search{flex:none}
+.folio-people-lore-dropdown .folio-people-lore-list{flex:1;max-height:none}
+.folio-people-lore-dropdown>.folio-people-status{padding:3px 5px;min-height:0;font-size:.82em;border:0;flex:none}
+.folio-people-lore-dropdown>.folio-people-status:empty{display:none}
+.folio-people-lore-option.folio-people-button{flex:none;border:0;background:transparent;text-align:start;min-height:30px;padding:5px 8px}
+.folio-people-lore-option:hover,.folio-people-lore-option:focus-visible,.folio-people-lore-select:hover{background:var(--folio-people-fill)}
+.folio-people-sub-panel.is-lore-picker{max-height:min(460px,74dvh,100%);width:min(380px,100%)}
+.is-lore-picker>.folio-people-body{min-height:0;overflow:hidden}
+.is-lore-picker .folio-people-lore-picker{flex:1;min-height:0}
+.is-lore-picker .folio-people-lore-search{flex:none}
+.is-lore-picker .folio-people-lore-list{flex:1;max-height:none}
+.is-lore-picker .folio-people-lore-choice{flex:none}
+.is-lore-picker .folio-people-lore-footer>.folio-people-secondary{flex:none;margin-inline-start:auto}
+
+
+/* Explicit global chat search; hidden on hosts without the all-chat API. */
+#character-folio-root .folio-search-mode,
+#character-folio-root .folio-global-chat-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 23px;
+    width: 23px;
+    height: 27px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--folio-radius-medium);
+    background: transparent;
+    color: var(--folio-muted);
+    cursor: pointer;
+}
+#character-folio-root .folio-search-mode {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    z-index: 1;
+    width: 23px;
+    height: 100%;
+    border-radius: 0;
+    margin: 0;
+    box-shadow: none;
+    font-size: 11px;
+    line-height: 1;
+}
+#character-folio-root .folio-search-mode > i {
+    font-size: inherit;
+    line-height: 1;
+}
+#character-folio-root .folio-global-chat-submit:disabled { opacity: .45; cursor: default; }
+#character-folio-root .folio-filter-controls [hidden],
+#character-folio-root .folio-grid[hidden],
+#character-folio-root .folio-global-chat-results[hidden] { display: none !important; }
+#character-folio-root[data-search-mode="chat"] .folio-search-wrap { flex: 1 1 160px; width: auto; }
+.folio-global-chat-results { min-width: 0; padding: 4px 0; }
+.folio-global-chat-prompt-detail { display: block; font-size: .88em; color: var(--folio-muted); margin-top: 4px; }
+.folio-global-chat-limit { color: var(--folio-muted); font-size: .85em; margin: 3px 0 7px; }
+.folio-global-chat-list { display: flex; flex-direction: column; gap: 5px; }
+#character-folio-root .folio-global-chat-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: start;
+    gap: 4px;
+    min-width: 0;
+    width: 100%;
+    border: 1px solid var(--folio-search-line);
+    border-radius: var(--folio-radius-medium);
+    background: var(--folio-search-fill);
+    color: var(--folio-ink);
+    padding: 8px 10px;
+    cursor: pointer;
+}
+.folio-global-chat-owner, .folio-global-chat-title, .folio-global-chat-excerpt {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.folio-global-chat-owner { color: var(--folio-muted); font-size: .85em; }
+.folio-global-chat-owner i { margin-inline-end: 5px; }
+.folio-global-chat-excerpt { color: var(--folio-muted); text-align: start; }
+@media (max-width: 607px) {
+    #character-folio-root[data-search-mode="chat"] .folio-filter-controls { flex: 1 1 auto; }
+}

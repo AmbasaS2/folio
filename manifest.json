@@ -1,0 +1,27 @@
+{
+  "display_name": "Folio",
+  "loading_order": 60,
+  "requires": [],
+  "optional": [],
+  "dependencies": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "AmbasaS2",
+  "version": "1.9.1",
+  "name": "Folio",
+  "homePage": "https://github.com/AmbasaS2/folio",
+  "auto_update": false,
+  "minimum_client_version": "1.18.0",
+  "hooks": {
+    "activate": "onActivate",
+    "enable": "onEnable",
+    "disable": "onDisable"
+  },
+  "i18n": {
+    "ko-kr": "i18n/ko-kr.json",
+    "ja-jp": "i18n/ja-jp.json",
+    "zh-cn": "i18n/zh-cn.json",
+    "zh-tw": "i18n/zh-tw.json",
+    "es-es": "i18n/es-es.json"
+  }
+}
