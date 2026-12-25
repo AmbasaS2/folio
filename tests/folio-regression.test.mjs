@@ -7,6 +7,7 @@ const source = await readFile(new URL('../index.js', import.meta.url), 'utf8');
 const debugSource = await readFile(new URL('../slothDebug.mjs', import.meta.url), 'utf8');
 const peopleCore = await readFile(new URL('../people-core.mjs', import.meta.url), 'utf8');
 const peopleUi = await readFile(new URL('../people-ui.mjs', import.meta.url), 'utf8');
+const requestText = await readFile(new URL('../request-text.mjs', import.meta.url), 'utf8');
 const peopleTranslation = await readFile(new URL('../people-translation.mjs', import.meta.url), 'utf8');
 const multiAvatar = await readFile(new URL('../multi-avatar.mjs', import.meta.url), 'utf8');
 const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
@@ -66,7 +67,8 @@ async function fixture({
             '/scripts/welcome-screen.js': ['text/javascript', 'export async function openWelcomeScreen({force=false}={}) { if(force && !window.host.ctx.getCurrentChatId()) window.host.stats.nativeWelcomeRefreshes++; }'],
             [modulePath.replace('index.js','people-core.mjs')]: ['text/javascript', peopleCore],
             [modulePath.replace('index.js','people-ui.mjs')]: ['text/javascript', peopleUi],
-            [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
+            [modulePath.replace('index.js','request-text.mjs')]: ['text/javascript', requestText],
+        [modulePath.replace('index.js','people-translation.mjs')]: ['text/javascript', peopleTranslation],
             [modulePath.replace('index.js','multi-avatar.mjs')]: ['text/javascript', multiAvatar],
             '/scripts/personas.js': ['text/javascript', 'export let user_avatar = "persona-a.png"; export async function setUserAvatar(id){user_avatar=id;window.host.activePersona=id;window.host.emit("PERSONA_CHANGED",id);} export function setPersonaDescription(){} export async function getUserAvatars(){window.host.stats.avatarRefreshes++;}'],
             '/scripts/tokenizers.js': ['text/javascript', 'export async function getTokenCountAsync(value){return String(value).length;}'],

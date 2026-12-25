@@ -1,7 +1,5 @@
+import { wireJson } from './request-text.mjs';
 import { slothDebug } from './slothDebug.mjs';
-// Adapted from AmbasaS2/lore-manager/lore-translation.js (796fee9).
-// Shared structural validation; the task prompt is specialized for Folio cards
-// and incorporates Phrase Desk's fidelity/voice rules (7d816a0).
 // Pure translation helpers; never write original cards or settings.
 const KINDS = new Set(['content','comment','key','keysecondary']);
 export const normalizedLoreField = field => KINDS.has(field) ? field : 'content';
@@ -714,7 +712,7 @@ export function buildPeopleFieldBatchPrompt(entries,{targetLanguage='ko',additio
     }
     const hints=Array.from(groups,([hint,keys])=>keys.join(', ')+': '+hint);
     const protections=[...hints,[...plans.values()].some(plan=>plan.anchors.length)?LORE_ANCHOR_RULE:''].filter(Boolean).join('\n');
-    return buildLoreTranslationPrompt({source:JSON.stringify(source),targetLanguage,additionalInstructions,protectedRules:protections,outputMode:'json'});
+    return buildLoreTranslationPrompt({source:wireJson(source),targetLanguage,additionalInstructions,protectedRules:protections,outputMode:'json'});
 }
 
 // Plan before generation. A range is never submitted twice in a reading job.

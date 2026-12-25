@@ -12,7 +12,7 @@ test('native auxiliary lorebook storage preserves independent links and detects 
     const oldFetch=globalThis.fetch,oldContext=globalThis.SillyTavern;
     try{
         await writeFile(join(root,'package.json'),'{"type":"module"}');
-        for(const file of ['people-core.mjs','people-translation.mjs','slothDebug.mjs'])await copyFile(new URL('../'+file,import.meta.url),join(ext,file));
+        for(const file of ['request-text.mjs','people-core.mjs','people-translation.mjs','slothDebug.mjs'])await copyFile(new URL('../'+file,import.meta.url),join(ext,file));
         await writeFile(join(root,'scripts/world-info.js'),'export const world_info=globalThis.fixture.world; export const world_names=["A","B","C"];');
         await writeFile(join(root,'script.js'),'export async function saveSettings(){if(!globalThis.fixture.fail)globalThis.fixture.disk=structuredClone(globalThis.fixture.world);}');
         const world={globalSelect:['A'],charLore:[{name:'name.with.dots',extraBooks:['B'],metadata:1},{name:'other',extraBooks:['A']}]};
