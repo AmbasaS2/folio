@@ -228,7 +228,7 @@
   "folio.people.saved": "저장됨",
   "folio.people.translating": "번역 중…",
   "folio.people.missing": "번역문 없음 · 원문 표시",
-  "folio.people.stale": "원문이 변경됐어. 다시 번역해 주세요.",
+  "folio.people.stale": "원문이 변경되었습니다. 다시 번역해 주세요.",
   "folio.people.pending": "원문에 미반영된 번역문",
   "folio.people.translationTruncated": "일부만 번역됨 · 재번역 가능",
   "folio.people.translationFieldFailed": "번역 실패 · 원문 표시",

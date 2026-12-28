@@ -38,7 +38,7 @@ const words={
  'retranslate':['재번역','Retranslate'],'characterSheet':['캐릭터 시트','Character sheet'],'personaSheet':['페르소나 시트','Persona sheet'],'translationDone':['번역 완료','translation complete'],'translationFailed':['번역 실패','translation failed'],'reflecting':['원문 반영 중…','original update in progress…'],'reflectionDone':['원문 반영 완료','original updated'],'reflectionFailed':['원문 반영 실패','original update failed'],'reflect':['원문에 반영','Apply to original'],'expand':['크게 편집','Expand editor'],'save':['저장','Save'],'close':['닫기','Close'],
  'loading':['불러오는 중…','Loading…'],'translationLoading':['번역문 불러오는 중…','Loading saved translation…'],'saving':['저장 중…','Saving…'],'saved':['저장됨','Saved'],
  'translating':['번역 중…','translation in progress…'],'missing':['번역문 없음 · 원문 표시','No translation · showing original'],
- 'stale':['원문이 변경됐어. 다시 번역해 주세요.','Original changed. Translate again.'],
+ 'stale':['원문이 변경되었습니다. 다시 번역해 주세요.','Original changed. Translate again.'],
  'pending':['원문에 미반영된 번역문','Translation not yet applied to original'],
  'translationTruncated':['일부만 번역됨 · 재번역 가능','Partial translation · retry available'],
  'translationFieldFailed':['번역 실패 · 원문 표시','Translation failed · showing original'],
