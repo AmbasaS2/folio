@@ -734,7 +734,7 @@ export async function translateReadingField({
 }
 
 export async function translatePeopleFieldBatch(entries,{
-    targetLanguage='ko',additionalInstructions='',tokens,request,fallback,onResult=()=>{},onFailure=()=>{},signal,
+    targetLanguage='ko',additionalInstructions='',tokens,request,fallback,onResult=()=>{},onFailure=()=>{},onStart=()=>{},signal,
 }={}){
     const guard=()=>{if(signal?.aborted)throw new Error('error.cancelled');};
     const budget=readingBudget(tokens),groups=[],plans=new Map(),failed=[];
@@ -750,32 +750,45 @@ export async function translatePeopleFieldBatch(entries,{
     }
     const fail=async(key,error)=>{guard();failed.push({key,error});await onFailure(key,error);};
     const accept=async(key,text,review=[])=>{guard();await onResult(key,text,review);completed++;};
-    for(const group of groups){
+    // Parallelize independent prompts only. Serialize the editor's read-modify-write callbacks.
+    let writes=Promise.resolve(),index=0,stopped=false;
+    const commit=fn=>{writes=writes.then(fn);return writes;};
+    async function translateGroup(group){
         guard();
+        onStart(group.map(entry=>entry.key));
         if(group.length===1){
             const {key,source}=group[0];
             let result;
             try{result=await fallback(key,source);}
-            catch(error){await fail(key,error);continue;}
-            if(result?.text?.trim())await accept(key,result.text,result.review);
-            else await fail(key,new Error('error.translation'));
-            continue;
+            catch(error){await commit(()=>fail(key,error));return;}
+            if(result?.text?.trim())await commit(()=>accept(key,result.text,result.review));
+            else await commit(()=>fail(key,new Error('error.translation')));
+            return;
         }
         let answer;
         try{answer=await request(buildPeopleFieldBatchPrompt(group,{targetLanguage,additionalInstructions,plans}));}
-        catch(error){for(const {key} of group)await fail(key,error);continue;}
+        catch(error){for(const {key} of group)await commit(()=>fail(key,error));return;}
         guard();
-        const names=new Map(group.map(({key})=>[key.toLowerCase(),key]));
-        const {values,partial}=parsePeopleFieldResponse(answer,names);
-        for(const {key,source} of group){
-            const value=values.get(key),cut=partial.has(key);
-            if(!value?.trim()){await fail(key,new Error(answer?.truncated?'error.truncated':'error.translation'));continue;}
-            const {text,verification}=finalizeLoreTranslation(source,value,'content',plans.get(key),cut);
-            if(!text.trim()||untranslatedPeopleOutput(source,text,targetLanguage)){
-                await fail(key,new Error('error.untranslated'));continue;
+        return commit(async()=>{
+            const names=new Map(group.map(({key})=>[key.toLowerCase(),key]));
+            const {values,partial}=parsePeopleFieldResponse(answer,names);
+            for(const {key,source} of group){
+                const value=values.get(key),cut=partial.has(key);
+                if(!value?.trim()){await fail(key,new Error(answer?.truncated?'error.truncated':'error.translation'));continue;}
+                const {text,verification}=finalizeLoreTranslation(source,value,'content',plans.get(key),cut);
+                if(!text.trim()||untranslatedPeopleOutput(source,text,targetLanguage)){
+                    await fail(key,new Error('error.untranslated'));continue;
+                }
+                await accept(key,text,[...verification.issues,...(cut?['truncated']:[])]);
             }
-            await accept(key,text,[...verification.issues,...(cut?['truncated']:[])]);
-        }
+        });
     }
+    async function worker(){
+        try{while(!stopped&&index<groups.length)await translateGroup(groups[index++]);}
+        catch(error){stopped=true;throw error;}
+    }
+    const outcomes=await Promise.allSettled(Array.from({length:Math.min(2,groups.length)},worker));
+    const crash=outcomes.find(item=>item.status==='rejected');
+    if(crash)throw crash.reason;
     return {completed,failed};
 }

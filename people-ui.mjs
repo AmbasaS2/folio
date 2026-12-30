@@ -283,13 +283,63 @@ function openBulkPicker(kind){
     document.body.append(dialog);paint();
     try{dialog.showModal();syncNativeToasts();}catch{close();bulkNotice(pt('error.unknown'),'error');}
 }
+function clearOwnedToast(handle){
+    if(!handle)return;
+    try{
+        if(typeof globalThis.toastr?.clear==='function')globalThis.toastr.clear(handle,{force:true});
+        else if(typeof handle.hide==='function'){handle.stop?.(true,true);handle.hide();globalThis.toastr?.remove?.(handle);}
+        else globalThis.toastr?.remove?.(handle);
+    }catch{}
+    // toastr 2.1.3 remove() ignores a still-visible toast. Remove only
+    // this job's element if the host clear animation did not do so.
+    const node=handle instanceof Element?handle:handle[0];
+    if(node?.isConnected){try{handle.stop?.(true,true);handle.hide?.();globalThis.toastr?.remove?.(handle);}catch{}if(node.isConnected)node.remove();}
+
+}
+function translationFields(kind,keys){
+    const labels=keys.slice(0,3).map(key=>key.startsWith('greeting:')
+        ?pt('alternate_greetings')+' '+(Number(key.slice(9))+1)
+        :pt(kind==='persona'&&key==='description'?'personaDescription':key));
+    return labels.length?' · '+labels.join(', ')+(keys.length>3?' +'+(keys.length-3):''):'';
+}
+function translationToast(signal){
+    let handle=null,message='',closed=false;
+    const started=Date.now();
+    function render(){
+        if(closed||!message)return;
+        const elapsed=Math.floor((Date.now()-started)/1000);
+        const value=message+' · '+Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+        try{
+            const node=handle?.[0]??handle;
+            if(!handle||node.isConnected===false){
+                syncNativeToasts();
+                handle=globalThis.toastr?.info?.(value,'Folio',{escapeHtml:true,timeOut:0,extendedTimeOut:0,
+                    tapToDismiss:false,closeButton:false,closeOnHover:false,progressBar:false,hideDuration:0,preventDuplicates:false});
+                syncNativeToasts();
+            }else{
+                const body=node.querySelector?.('.toast-message');
+                if(body)body.textContent=value;
+            }
+        }catch{}
+    }
+    const timer=setInterval(render,1000);
+    function close(){
+        if(closed)return;
+        closed=true;clearInterval(timer);signal.removeEventListener('abort',close);
+        clearOwnedToast(handle);handle=null;
+    }
+    signal.addEventListener('abort',close,{once:true});
+    if(signal.aborted)close();
+    return {update(text){message=text;render();},close};
+}
 function startBulkTranslation(kind,targets,mode,cfg){
     if(bulkJob||!targets.length)return;
     const job={kind,ids:new Set(targets.map(t=>t.id)),controller:new AbortController(),promise:null};bulkJob=job;
     const sum={succeeded:0,partial:0,failed:0,skipped:0};
+    const toast=translationToast(job.controller.signal);
     const progress=(index,name,fields='')=>{
         if(job.controller.signal.aborted)return;
-        bulkMessage='['+(index+1)+'/'+targets.length+'] '+name+' · '+pt('translating')+fields;renderBulkTranslation();
+        bulkMessage='['+(index+1)+'/'+targets.length+'] '+name+' · '+pt('translating')+fields;toast.update(bulkMessage);renderBulkTranslation();
     };
     job.promise=(async()=>{
         try{
@@ -297,11 +347,12 @@ function startBulkTranslation(kind,targets,mode,cfg){
                 if(job.controller.signal.aborted)break;
                 progress(index,target.name);
                 try{
-                    const result=await core.translatePersonBulk(kind,target.id,mode,cfg,job.controller.signal,{onProgress:(done,total)=>progress(index,target.name,' ('+done+'/'+total+')')});
+                    const result=await core.translatePersonBulk(kind,target.id,mode,cfg,job.controller.signal,{onProgress:(done,total,keys=[])=>progress(index,target.name,' ('+done+'/'+total+')'+translationFields(kind,keys))});
                     for(const key of Object.keys(sum))sum[key]+=result[key];
                 }catch(error){if(!job.controller.signal.aborted)sum.failed++;}
             }
         }finally{
+            toast.close();
             const cancelled=job.controller.signal.aborted;
             bulkMessage=pt(cancelled?'bulkStopped':'bulkFinished')+' · '+bulkText('bulkSummary',sum.succeeded,sum.partial,sum.failed,sum.skipped);
             if(bulkJob===job)bulkJob=null;
@@ -599,29 +650,17 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         },{restore:()=>{avatarContent=null;}});
     }
     const sheet=()=>pt(kind==='char'?'characterSheet':'personaSheet');
-    function clearOwnedToast(handle){
-        if(!handle)return;
-        try{
-            if(typeof globalThis.toastr?.clear==='function')globalThis.toastr.clear(handle,{force:true});
-            else if(typeof handle.hide==='function'){handle.stop?.(true,true);handle.hide();globalThis.toastr?.remove?.(handle);}
-            else globalThis.toastr?.remove?.(handle);
-        }catch{}
-        // toastr 2.1.3 remove() ignores a still-visible toast. Remove only
-        // this job's element if the host clear animation did not do so.
-        const node=handle instanceof Element?handle:handle[0];
-        if(node?.isConnected){try{handle.stop?.(true,true);handle.hide?.();globalThis.toastr?.remove?.(handle);}catch{}if(node.isConnected)node.remove();}
-
-    }
-    function clearProgressToast(){const handle=progressToast;progressToast=null;clearOwnedToast(handle);}
+    function clearProgressToast(){progressToast?.close();progressToast=null;}
     function clearResultToast(){const handle=resultToast;resultToast=null;clearOwnedToast(handle);}
     const canCancel=()=>cancellableRun||!!translationJob;
     function cancelTranslation(){controller.abort();clearProgressToast();clearResultToast();}
-    function beginTranslation(type='translate'){
+    function beginTranslation(type='translate',key=null){
         if(translationJob)return;
         clearResultToast();translationJob=type;translationPartial=false;
-        const message=sheet()+' '+pt(type==='reflect'?'reflecting':'translating');
-        setStatus(message);syncNativeToasts();
-        try{progressToast=globalThis.toastr?.info?.(message,'Folio',{timeOut:0,extendedTimeOut:0,tapToDismiss:false,closeOnHover:false,progressBar:false,hideDuration:0,preventDuplicates:false});syncNativeToasts();}catch{}
+        const message=sheet()+' '+pt(type==='reflect'?'reflecting':'translating')+translationFields(kind,key?[key]:[]);
+        setStatus(message);
+        progressToast=translationToast(controller.signal);
+        progressToast.update((initial?.name||id)+' · '+message);
     }
     function finishTranslation(ok,error){
         if(!translationJob)return;
@@ -738,7 +777,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         if(record&&record.source===previous&&!record.pending&&record.sourceLanguage===cfg.source&&record.targetLanguage===cfg.target){
             try{
                 if(closed)throw new Error('error.cancelled');
-                beginTranslation();
+                beginTranslation('translate',key);
                 const review=[];
                 const translated=await core.translateChanged(record.text,previous,text,cfg.target,cfg,controller.signal,{
                     fieldKey:key,onReview:issues=>review.push(...issues),
@@ -756,7 +795,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         const source=currentSource(key),cfg=core.translationSettings();
         const before=await records(),existing=before.fields[key];
         if(existing?.pending&&!window.confirm(pt('replaceTranslation')))return;
-        if(source.trim())beginTranslation();
+        if(source.trim())beginTranslation('translate',key);
         const review=[];
         const text=source.trim()?await core.translateText(source,cfg.target,cfg,controller.signal,{fieldKey:key,onReview:issues=>review.push(...issues)}):source;
         if(closed||controller.signal.aborted)throw new Error('error.cancelled');
@@ -774,7 +813,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         // never destroys either the original or the edited translation.
         if(!await recordField(key,pending))return;
         if(!pending.pending||(!force&&!cfg.sync))return;
-        beginTranslation('reflect');
+        beginTranslation('reflect',key);
         let source;
         try{
             source=await core.translateChanged(rec.source,rec.baseline,text,cfg.source,cfg,controller.signal,{reverse:true,fieldKey:key,review:rec.review});
@@ -903,22 +942,31 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
         await run(async()=>{
             let failure=null,completed=0,processed=0;
             const cfg=core.translationSettings();
-            const progress=()=>setStatus(sheet()+' '+pt('translating')+' ('+processed+'/'+keys.length+')');
+            const active=new Set();
+            const progress=key=>{
+                if(key)active.delete(key);
+                const message=sheet()+' '+pt('translating')+' ('+processed+'/'+keys.length+')';
+                setStatus(message);
+                progressToast?.update((initial?.name||id)+' · '+message+translationFields(kind,[...active]));
+            };
+            const onStart=items=>{items.forEach(key=>active.add(key));progress();};
             const markFailed=(key,error)=>{
                 translationFailures.set(key,error);const field=editors.get(key);if(field)paintField(field);
-                processed++;progress();
+                processed++;progress(key);
             };
             beginTranslation();progress();
             try{
                 if(cfg.provider==='google'){
                     for(const key of keys){
                         if(closed||controller.signal.aborted)throw new Error('error.cancelled');
-                        try{await translateField(key,{defer:true});const field=editors.get(key);if(field)paintField(field);completed++;processed++;progress();}
+                        onStart([key]);
+                        try{await translateField(key,{defer:true});const field=editors.get(key);if(field)paintField(field);completed++;processed++;progress(key);}
                         catch(error){if(closed||controller.signal.aborted)throw error;failure??=error;markFailed(key,error);}
                     }
                 }else{
                     const sources=keys.map(key=>({key,source:currentSource(key)}));
                     const result=await core.translateFields(sources,cfg.target,cfg,controller.signal,{
+                        onStart,
                         onResult:async(key,text,review)=>{
                             if(closed||controller.signal.aborted)throw new Error('error.cancelled');
                             const source=sources.find(item=>item.key===key).source;
@@ -926,7 +974,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
                             await recordField(key,{source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues},{defer:true});
                             if(issues.includes('truncated'))translationPartial=true;
                             const field=editors.get(key);if(field)paintField(field);
-                            processed++;progress();
+                            processed++;progress(key);
                         },
                         onFailure:markFailed,
                     });

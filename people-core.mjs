@@ -875,7 +875,17 @@ export async function translateText(text,lang,settings,signal,options={}){
     let result;
     if(settings.provider==='google'){
         const chunks=splitLongLoreSource(source,2000),out=[];
-        for(const part of chunks)out.push(await googleChunkWithFallback(part,lang,signal,options));
+        // Keep strict reflection sequential. Reading chunks can finish out of order.
+        let cursor=0,failure;
+        async function worker(){
+            while(!failure&&cursor<chunks.length){
+                const index=cursor++;
+                try{out[index]=await googleChunkWithFallback(chunks[index],lang,signal,options);}
+                catch(error){failure=error;return;}
+            }
+        }
+        await Promise.all(Array.from({length:strict?1:Math.min(3,chunks.length)},worker));
+        if(failure)throw failure;
         result=out.join('');
     }else{
         if(!settings.profile)fail('error.profile');
@@ -910,7 +920,7 @@ export async function translateText(text,lang,settings,signal,options={}){
     return result;
 }
 // Share the same transport, output budget and validation as individual fields.
-export async function translateFields(entries,lang,settings,signal,{onResult,onFailure}={}){
+export async function translateFields(entries,lang,settings,signal,{onResult,onFailure,onStart}={}){
     throwIfCancelled(signal);
     if(!LANGUAGE_OPTIONS.some(([code])=>code===lang))fail('error.language');
     if(sameLanguage(settings.source,settings.target))fail('error.sameLanguage');
@@ -924,7 +934,7 @@ export async function translateFields(entries,lang,settings,signal,{onResult,onF
             const text=await translateText(source,lang,settings,signal,{fieldKey:key,onReview:issues=>review.push(...issues)});
             return {text,review};
         },
-        onResult,onFailure,signal,
+        onResult,onFailure,onStart,signal,
     });
 }
 
@@ -961,20 +971,23 @@ export function translatePersonBulk(kind,id,mode,cfg,signal,{onProgress=()=>{}}=
         }
         if(!entries.length)return result;
         const sources=new Map(entries.map(({key,source})=>[key,source]));
-        const report=()=>onProgress(done.size+failed.size,entries.length);
+        const active=new Set();
+        const report=()=>onProgress(done.size+failed.size,entries.length,[...active]);
+        const onStart=keys=>{keys.forEach(key=>active.add(key));report();};
         const accept=(key,text,review=[])=>{
             throwIfCancelled(signal);
             const source=sources.get(key);
             const issues=[...new Set([...review,...reviewTranslation(source,text)])];
             next.fields[key]={source,text,baseline:text,sourceLanguage:cfg.source,targetLanguage:cfg.target,pending:false,review:issues};
-            done.add(key);report();
+            active.delete(key);done.add(key);report();
         };
-        const reject=key=>{failed.add(key);report();};
+        const reject=key=>{active.delete(key);failed.add(key);report();};
         report();
         try{
             if(cfg.provider==='google'){
                 for(const {key,source} of entries){
                     throwIfCancelled(signal);
+                    onStart([key]);
                     try{
                         const review=[];
                         const text=await translateText(source,cfg.target,cfg,signal,{fieldKey:key,onReview:issues=>review.push(...issues)});
@@ -982,7 +995,7 @@ export function translatePersonBulk(kind,id,mode,cfg,signal,{onProgress=()=>{}}=
                     }catch(error){if(signal?.aborted)throw error;reject(key);}
                 }
             }else{
-                await translateFields(entries,cfg.target,cfg,signal,{onResult:accept,onFailure:reject});
+                await translateFields(entries,cfg.target,cfg,signal,{onStart,onResult:accept,onFailure:reject});
             }
         }catch(error){
             if(!signal?.aborted)for(const {key} of entries)if(!done.has(key)&&!failed.has(key))reject(key);
