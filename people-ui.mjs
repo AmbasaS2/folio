@@ -296,11 +296,20 @@ function clearOwnedToast(handle){
     if(node?.isConnected){try{handle.stop?.(true,true);handle.hide?.();globalThis.toastr?.remove?.(handle);}catch{}if(node.isConnected)node.remove();}
 
 }
+const progressKorean=()=>/^ko/i.test(c().getCurrentLocale?.()||document.documentElement.lang||navigator.language);
 function translationFields(kind,keys){
-    const labels=keys.slice(0,3).map(key=>key.startsWith('greeting:')
-        ?pt('alternate_greetings')+' '+(Number(key.slice(9))+1)
-        :pt(kind==='persona'&&key==='description'?'personaDescription':key));
-    return labels.length?' · '+labels.join(', ')+(keys.length>3?' +'+(keys.length-3):''):'';
+    const ko=progressKorean();
+    const labels=keys.map(key=>key.startsWith('greeting:')
+        ?(ko?'대체 인사말':pt('alternate_greetings'))+(keys.length===1?' '+(Number(key.slice(9))+1):'')
+        :ko&&key==='first_mes'?'첫 메시지':pt(kind==='persona'&&key==='description'?'personaDescription':key));
+    return [...new Set(labels)].join(', ');
+}
+function translationSummary(kind,name,done,total,keys,index=1,count=1){
+    const ko=progressKorean();
+    const order=count>1?(ko?count+'개 중 '+index+'번째 · ':'Sheet '+index+' of '+count+' · '):'';
+    const status=total&&done===total?pt('saving'):pt('translating');
+    const units=total>1?(ko?total+'개 중 '+done+'개 처리':done+' of '+total+' processed'):'';
+    return [order+name+' '+status,units,translationFields(kind,keys)].join('\n');
 }
 function translationToast(signal){
     let handle=null,message='',closed=false;
@@ -308,7 +317,10 @@ function translationToast(signal){
     function render(){
         if(closed||!message)return;
         const elapsed=Math.floor((Date.now()-started)/1000);
-        const value=message+' · '+Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+        const ko=progressKorean();
+        const duration=ko?(elapsed>=60?Math.floor(elapsed/60)+'분 ':'')+elapsed%60+'초 경과':Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0')+' elapsed';
+        const [heading,units,fields]=message.split('\n');
+        const value=[heading,[units,duration].filter(Boolean).join(' · '),fields].filter(Boolean).join('\n');
         try{
             const node=handle?.[0]??handle;
             if(!handle||node.isConnected===false){
@@ -316,10 +328,9 @@ function translationToast(signal){
                 handle=globalThis.toastr?.info?.(value,'Folio',{escapeHtml:true,timeOut:0,extendedTimeOut:0,
                     tapToDismiss:false,closeButton:false,closeOnHover:false,progressBar:false,hideDuration:0,preventDuplicates:false});
                 syncNativeToasts();
-            }else{
-                const body=node.querySelector?.('.toast-message');
-                if(body)body.textContent=value;
             }
+            const body=(handle?.[0]??handle)?.querySelector?.('.toast-message');
+            if(body){body.textContent=value;if(body.style)body.style.whiteSpace='pre-line';}
         }catch{}
     }
     const timer=setInterval(render,1000);
@@ -337,9 +348,10 @@ function startBulkTranslation(kind,targets,mode,cfg){
     const job={kind,ids:new Set(targets.map(t=>t.id)),controller:new AbortController(),promise:null};bulkJob=job;
     const sum={succeeded:0,partial:0,failed:0,skipped:0};
     const toast=translationToast(job.controller.signal);
-    const progress=(index,name,fields='')=>{
+    const progress=(index,name,done=0,total=0,keys=[])=>{
         if(job.controller.signal.aborted)return;
-        bulkMessage='['+(index+1)+'/'+targets.length+'] '+name+' · '+pt('translating')+fields;toast.update(bulkMessage);renderBulkTranslation();
+        bulkMessage=translationSummary(kind,name,done,total,keys,index+1,targets.length);
+        toast.update(bulkMessage);renderBulkTranslation();
     };
     job.promise=(async()=>{
         try{
@@ -347,7 +359,7 @@ function startBulkTranslation(kind,targets,mode,cfg){
                 if(job.controller.signal.aborted)break;
                 progress(index,target.name);
                 try{
-                    const result=await core.translatePersonBulk(kind,target.id,mode,cfg,job.controller.signal,{onProgress:(done,total,keys=[])=>progress(index,target.name,' ('+done+'/'+total+')'+translationFields(kind,keys))});
+                    const result=await core.translatePersonBulk(kind,target.id,mode,cfg,job.controller.signal,{onProgress:(done,total,keys=[])=>progress(index,target.name,done,total,keys)});
                     for(const key of Object.keys(sum))sum[key]+=result[key];
                 }catch(error){if(!job.controller.signal.aborted)sum.failed++;}
             }
@@ -657,10 +669,10 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
     function beginTranslation(type='translate',key=null){
         if(translationJob)return;
         clearResultToast();translationJob=type;translationPartial=false;
-        const message=sheet()+' '+pt(type==='reflect'?'reflecting':'translating')+translationFields(kind,key?[key]:[]);
+        const message=sheet()+' '+pt(type==='reflect'?'reflecting':'translating');
         setStatus(message);
         progressToast=translationToast(controller.signal);
-        progressToast.update((initial?.name||id)+' · '+message);
+        progressToast.update([(initial?.name||id)+' '+pt(type==='reflect'?'reflecting':'translating'),'',translationFields(kind,key?[key]:[])].join('\n'));
     }
     function finishTranslation(ok,error){
         if(!translationJob)return;
@@ -947,7 +959,7 @@ export async function openPeopleEditor({kind,id,refresh=()=>{},portraitVersion='
                 if(key)active.delete(key);
                 const message=sheet()+' '+pt('translating')+' ('+processed+'/'+keys.length+')';
                 setStatus(message);
-                progressToast?.update((initial?.name||id)+' · '+message+translationFields(kind,[...active]));
+                progressToast?.update(translationSummary(kind,initial?.name||id,processed,keys.length,[...active]));
             };
             const onStart=items=>{items.forEach(key=>active.add(key));progress();};
             const markFailed=(key,error)=>{
